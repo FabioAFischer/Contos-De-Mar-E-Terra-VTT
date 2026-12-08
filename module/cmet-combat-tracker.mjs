@@ -2,6 +2,7 @@ import { CombatActionService } from "./services/combat-action-service.mjs";
 import { isAuthoritativeGM } from "./services/combat-authority-service.mjs";
 import { clearWeaponCombatState } from "./services/weapon-combat-state-service.mjs";
 import { expireDazedConditions } from "./services/combat-condition-service.mjs";
+import { handleSpellTurnEnd } from "./services/spell-casting-service.mjs";
 
 let combatHooksRegistered = false;
 
@@ -84,6 +85,10 @@ export function registerCombatHooks() {
     if (!forward) return;
 
     if (previousCombatant?.actor) {
+      const previousTurnKey = combat.id && Number.isInteger(prior.round) && Number.isInteger(prior.turn)
+        ? `${combat.id}:${prior.round}:${prior.turn}:${previousCombatant.id}`
+        : null;
+      await handleSpellTurnEnd(previousCombatant, { turnKey: previousTurnKey });
       await CombatActionService.reserveRemainingActions(previousCombatant);
     }
 

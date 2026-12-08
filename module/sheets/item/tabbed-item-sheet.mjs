@@ -21,6 +21,7 @@ export class CmetTabbedItemSheet extends CmetItemSheet {
   };
 
   async _preRender(context, options) {
+    if (this._uiState.activeTab) this.tabGroups.primary = this._uiState.activeTab;
     this.#captureScroll();
     this._scrollContainer?.removeEventListener("scroll", this._onScroll);
     this._scrollContainer = null;
@@ -45,13 +46,16 @@ export class CmetTabbedItemSheet extends CmetItemSheet {
         if (this.tabGroups.primary !== button.dataset.tab) this.changeTab(button.dataset.tab, "primary", { event, navElement: button.closest("nav") });
       });
     }, { signal: this._renderListeners.signal });
-    this.element.addEventListener("change", (event) => this.#onChange(event), { signal: this._renderListeners.signal });
+    this.element.addEventListener("change", (event) => this._onFieldChange(event), { signal: this._renderListeners.signal });
   }
 
   changeTab(tab, group, options) {
     if (group === "primary" && tab !== this.tabGroups.primary) this.#captureScroll();
     super.changeTab(tab, group, options);
-    if (group === "primary") this.#restoreScroll(tab);
+    if (group === "primary") {
+      this._uiState.activeTab = tab;
+      this.#restoreScroll(tab);
+    }
   }
 
   #captureScroll() {
@@ -74,7 +78,7 @@ export class CmetTabbedItemSheet extends CmetItemSheet {
     });
   }
 
-  async #onChange(event) {
+  async _onFieldChange(event) {
     const input = event.target.closest("[name]");
     if (!input) return;
     const path = input.name;

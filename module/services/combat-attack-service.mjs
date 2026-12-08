@@ -261,7 +261,14 @@ function getDaDefenseModifier(defender, attacker, skillKey) {
     .reduce((total, modifier) => total + (Number(modifier.amount) || 0), 0) + getMarcoAttackModifier(attacker, defender, skillKey);
 }
 
-function openDefenseChoice({ defender, attacker, combatant, attackerToken = null, respond, allowBlock = true, spell = null, attack = null, projectile = false }) {
+function getDefenseSkillValue(defender, skillKey, definition = findSkillDefinition(skillKey)) {
+  const value = definition && defender?.system?.attributes?.[definition.key]?.skills?.[skillKey];
+  if (Number.isFinite(Number(value))) return Number(value);
+  const simplified = defender?.system?.[skillKey] ?? defender?.system?.attributes?.[skillKey]?.value ?? defender?.system?.attributes?.[skillKey];
+  return Number.isFinite(Number(simplified)) ? Number(simplified) : null;
+}
+
+function openDefenseChoice({ defender, attacker, combatant, attackerToken = null, respond, allowBlock = true, spell = null, attack = null, projectile = false, allowedDefenses = null, dialogContext = null }) {
   const { DialogV2 } = foundry.applications.api;
   const localize = (key) => game.i18n.localize(`CMET.CombatAttack.${key}`);
   let answered = false;
@@ -272,11 +279,11 @@ function openDefenseChoice({ defender, attacker, combatant, attackerToken = null
     respond(payload);
   };
   const dialog = new DialogV2({
-    window: { title: localize("ChooseDefense") },
-    content: `<p>${localize("ChooseDefense")}</p>`,
+    window: { title: dialogContext?.title ?? localize("ChooseDefense") },
+    content: dialogContext?.content ?? `<p>${localize("ChooseDefense")}</p>`,
     buttons: [
-      { action: "dodge", label: localize("Dodge"), type: "button", callback: () => "dodge" },
-      ...(allowBlock ? [{ action: "block", label: localize("Block"), type: "button", callback: () => "block" }] : []),
+      ...(!allowedDefenses || allowedDefenses.includes("esquivar") ? [{ action: "dodge", label: localize("Dodge"), type: "button", callback: () => "dodge" }] : []),
+      ...(allowBlock && (!allowedDefenses || allowedDefenses.includes("bloquear")) ? [{ action: "block", label: localize("Block"), type: "button", callback: () => "block" }] : []),
       ...(spell ? [{ action: "redistribute", label: "Redistribuição de Magia", type: "button", callback: () => "redistribute" }] : []),
       { action: "none", label: localize("NoDefense"), type: "button", callback: () => "none" }
     ],
@@ -290,7 +297,13 @@ function openDefenseChoice({ defender, attacker, combatant, attackerToken = null
         choiceStarted = true;
         const skillKey = choice === "dodge" ? "esquivar" : "bloquear";
         const definition = findSkillDefinition(skillKey);
-        const baseValue = resolveActorSkillValue(defender, skillKey, { context: "defense" });
+        const baseValue = allowedDefenses
+          ? getDefenseSkillValue(defender, skillKey, definition)
+          : resolveActorSkillValue(defender, skillKey, { context: "defense" });
+        if (!Number.isFinite(baseValue)) {
+          ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.DefenseSkillUnavailable"));
+          return answer({ choice: "none" });
+        }
         return openSkillRollDialog({
           actor: defender,
           skillKey,
@@ -358,7 +371,7 @@ function openDefenseChoice({ defender, attacker, combatant, attackerToken = null
   return dialog.render({ force: true });
 }
 
-async function requestDefense({ combatantId, defenderId, requestId, projectile = false }) {
+async function requestDefense({ combatantId, defenderId, requestId, projectile = false, allowedDefenses = null, dialogContext = null }) {
   return new Promise((resolve) => {
     const handler = (message) => {
       if (message?.type !== "combat-defense-response" || message.requestId !== requestId) return;
@@ -366,7 +379,7 @@ async function requestDefense({ combatantId, defenderId, requestId, projectile =
       resolve(message);
     };
     Hooks.on("cmetCombatDefenseResponse", handler);
-    game.socket.emit(SOCKET_CHANNEL, { type: "combat-defense-request", requestId, combatantId, defenderId, requesterId: game.user.id, projectile });
+    game.socket.emit(SOCKET_CHANNEL, { type: "combat-defense-request", requestId, combatantId, defenderId, requesterId: game.user.id, projectile, allowedDefenses, dialogContext });
     setTimeout(() => {
       Hooks.off("cmetCombatDefenseResponse", handler);
       resolve({ choice: "none" });
@@ -374,7 +387,7 @@ async function requestDefense({ combatantId, defenderId, requestId, projectile =
   });
 }
 
-async function resolveDefense({ targetCombatant, targetActor, attacker, item, attack, projectile = false, spell = null }) {
+async function resolveDefense({ targetCombatant, targetActor, attacker, item, attack, projectile = false, spell = null, allowedDefenses = null, dialogContext = null }) {
   const state = CombatActionService.getState(targetCombatant);
   if (state.reserved <= 0) return { defense: null, reason: "noReserved" };
   const requestId = foundry.utils.randomID();
@@ -383,20 +396,35 @@ async function resolveDefense({ targetCombatant, targetActor, attacker, item, at
   const respond = (payload) => game.socket.emit(SOCKET_CHANNEL, { type: "combat-defense-response", requestId, requesterId: game.user.id, ...payload });
   let response;
   if (responsible.id === game.user.id) {
-    openDefenseChoice({ defender: targetActor, attacker, combatant: targetCombatant, attackerToken: getAttackerToken(attacker, game.combat), attack, spell, projectile, allowBlock: !projectile || hasEmpunhedCutterWeapon(targetActor), respond: (payload) => { response = payload; } });
+    openDefenseChoice({ defender: targetActor, attacker, combatant: targetCombatant, attackerToken: getAttackerToken(attacker, game.combat), attack, spell, projectile, allowedDefenses, dialogContext, allowBlock: !projectile || hasEmpunhedCutterWeapon(targetActor), respond: (payload) => { response = payload; } });
     response = await new Promise((resolve) => {
       const check = () => response ? resolve(response) : setTimeout(check, 50);
       check();
     });
   } else {
-    response = await requestDefense({ combatantId: targetCombatant.id, defenderId: targetActor.id, requestId, projectile });
+    response = await requestDefense({ combatantId: targetCombatant.id, defenderId: targetActor.id, requestId, projectile, allowedDefenses, dialogContext });
   }
   return {
     defense: response.rollResult ?? null,
     reason: response.choice === "none" ? "noDefense" : "defense",
+    choice: response.choice ?? "none",
     messageId: response.messageId ?? null,
     responsibleId: responsible.id
   };
+}
+
+/** Use the combat reaction flow for optional magical defenses. */
+export async function requestSpellDefense({ targetCombatant, targetActor, caster, item, allowedDefenses }) {
+  if (!targetCombatant || !targetActor) return { defense: null, reason: "noCombatant", choice: "none" };
+  const allowed = [...new Set((allowedDefenses ?? []).filter((key) => ["esquivar", "bloquear"].includes(key)))];
+  if (!allowed.length) return { defense: null, reason: "noAllowedDefense", choice: "none" };
+  if (CombatActionService.getState(targetCombatant).reserved < 1) return { defense: null, reason: "noReserved", choice: "none" };
+  const escape = (value) => foundry.utils.escapeHTML(String(value ?? ""));
+  const dialogContext = {
+    title: game.i18n.format("CMET.CombatAttack.SpellDefenseTitle", { spell: escape(item?.name) }),
+    content: `<p>${game.i18n.format("CMET.CombatAttack.SpellDefensePrompt", { caster: escape(caster?.name), spell: escape(item?.name) })}</p>`
+  };
+  return resolveDefense({ targetCombatant, targetActor, attacker: caster, item, attack: null, allowedDefenses: allowed, dialogContext });
 }
 
 async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = null, combat, reaction = false, thrownAttack = false, attackMode = "normal", combinedAttack = false, actionGate = null, disableCharacteristics = false, unarmed = false, ignoreSequentialState = false, attackerToken: providedAttackerToken = null, attackerCombatant: providedAttackerCombatant = null, onComplete = null }) {
@@ -1152,7 +1180,7 @@ export function registerCombatAttackSocket() {
     const actor = combatant?.actor;
     const responsible = actor && getActorUpdateAuthority(actor);
     if (!combatant || !actor || responsible?.id !== game.user.id) return;
-    openDefenseChoice({ defender: actor, combatant, allowBlock: !message.projectile || hasEmpunhedCutterWeapon(actor), respond: (payload) => game.socket.emit(SOCKET_CHANNEL, { type: "combat-defense-response", requesterId: message.requesterId, requestId: message.requestId, ...payload }) });
+    openDefenseChoice({ defender: actor, combatant, allowBlock: !message.projectile || hasEmpunhedCutterWeapon(actor), allowedDefenses: message.allowedDefenses, dialogContext: message.dialogContext, respond: (payload) => game.socket.emit(SOCKET_CHANNEL, { type: "combat-defense-response", requesterId: message.requesterId, requestId: message.requestId, ...payload }) });
   });
 }
 

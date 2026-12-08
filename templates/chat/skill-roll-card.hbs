@@ -1,6 +1,7 @@
 <article class="cmet-roll-card {{#if success}}cmet-roll-card--success{{else}}cmet-roll-card--failure{{/if}}">
   {{#if contextTitle}}<h3 class="cmet-roll-context">{{contextTitle}}</h3>{{/if}}
   {{#if contextWeapon}}<p class="cmet-roll-context-weapon">{{contextWeapon}}</p>{{/if}}
+  {{#if contextSubtitle}}<p class="cmet-roll-context-weapon">{{contextSubtitle}}</p>{{/if}}
   <details class="cmet-roll-details">
     <summary class="cmet-roll-skill">{{skillLabel}}</summary>
     <div class="cmet-roll-breakdown">
