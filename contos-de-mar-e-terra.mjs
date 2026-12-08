@@ -1,6 +1,7 @@
 import { registerDataModels } from "./module/data-models/register.mjs";
 import { registerSheets } from "./module/sheets/register.mjs";
 import { migrateWeaponRanges } from "./module/hooks/migrate-weapon-range.mjs";
+import { migrateSpellFields } from "./module/hooks/migrate-spell-fields.mjs";
 import { registerCombatInitiative } from "./module/combat-initiative.mjs";
 import { registerCombatHooks } from "./module/cmet-combat-tracker.mjs";
 import { registerCombatAttackHooks, registerCombatAttackSocket } from "./module/services/combat-attack-service.mjs";
@@ -9,6 +10,7 @@ import { registerItemHotbarApi, registerItemHotbarHook } from "./module/services
 import { registerAbilityDaHooks } from "./module/services/ability-da-trigger-service.mjs";
 import { migrateAbilityDaCopies, registerAbilityDaSocket } from "./module/services/ability-da-service.mjs";
 import { ensureNorisFrenzyResource } from "./module/services/ability-da-noris-service.mjs";
+import { registerSpellCastingHooks } from "./module/services/spell-casting-service.mjs";
 
 Hooks.once("init", () => {
   registerDataModels();
@@ -22,6 +24,7 @@ Hooks.once("init", () => {
   registerItemHotbarHook();
   registerAbilityDaHooks();
   registerAbilityDaSocket();
+  registerSpellCastingHooks();
   CONFIG.contosDeMarETerra = {
     systemId: "contos-de-mar-e-terra"
   };
@@ -30,6 +33,7 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", async () => {
   await migrateWeaponRanges();
+  await migrateSpellFields();
   await migrateAbilityDaCopies();
   for (const actor of game.actors?.contents ?? []) {
     if ([...(actor.items?.contents ?? [])].some((item) => item.type === "habilidadeDa" && item.system?.associatedCharacter === "Noris")) await ensureNorisFrenzyResource(actor);

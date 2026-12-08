@@ -77,6 +77,9 @@
       "Dodge": "Dodge",
       "Block": "Block",
       "NoDefense": "Do not Defend",
+      "DefenseSkillUnavailable": "This target has no valid value for that defense.",
+      "SpellDefenseTitle": "Defend against {spell}",
+      "SpellDefensePrompt": "{caster} cast {spell}. Choose a defensive reaction or do not defend.",
       "NoReservedAction": "No reserved action",
       "SelectTargetToContinue": "Select a target to continue the attack.",
       "AttackNoLongerValid": "The pending attack is no longer valid.",
@@ -206,6 +209,9 @@
     "DamageNatures": { "Physical": "Physical", "Magical": "Magical" },
     "Damage": {
       "CausedDamageTo": "caused damage to",
+      "CausedDamageWithSpell": "caused damage with",
+      "SharedRoll": "Shared roll",
+      "Formula": "Formula",
       "Details": "Details",
       "RawTotal": "Raw damage",
       "RawShort": "raw",
@@ -225,6 +231,7 @@
       "RawComponent": "Component raw damage",
       "Sources": {
         "Base": "Base damage",
+        "Spell": "Spell damage",
         "Alcance": "Range",
         "Sequencial": "Sequential",
         "ArmaDeHaste": "Polearm",
@@ -349,8 +356,25 @@
         "Duration": "Duration",
         "Description": "Description",
         "Effect": "Effect",
-        "Upgrade": "Upgrade"
-      }
+        "Upgrade": "Upgrade",
+        "Mechanics": "Mechanics", "TargetType": "Targeting type", "RangeSpaces": "Range in spaces", "AreaShape": "Area shape", "AreaSize": "Area size", "Defense": "Defense", "DefenseSkill": "Defense skill", "DefenseOutcome": "Defense consequence", "DefenseInstructions": "Resolution instructions", "RequiresConcentration": "Requires concentration", "ConcentrationTurns": "Concentration turns", "ConcentrationRemaining": "Concentration remaining", "DurationTurns": "Duration in turns", "ActiveSpells": "Active spells", "Turns": "turns", "Effects": "Mechanical effects", "Operation": "Operation", "Formula": "Formula", "DamageNature": "Damage nature", "DamageType": "Damage type", "Condition": "Condition", "ManualInstructions": "Manual instructions", "Upgrades": "Upgrades", "AdditionalMana": "Additional Mana", "MaxApplications": "Application limit", "UntitledUpgrade": "Untitled upgrade", "UntitledEffect": "Untitled effect", "TargetRelation": "Target relation", "TargetCount": "Number of targets", "DurationQuantity": "Quantity", "ManualDurationHint": "This unit requires manual resolution; only turns are automated.", "UpgradeModifiers": "Mechanical modifications", "PropertyKey": "Affected property", "ModifierValue": "Modifier value", "Repeatability": "Upgrade type", "Unique": "Unique", "Repeatable": "Repeatable"
+      },
+      "Tabs": { "Effects": "Effects", "Upgrades": "Upgrades" },
+      "Actions": { "Cast": "Cast", "Confirm": "Confirm casting", "AddEffect": "+ Add effect", "AddUpgrade": "+ Add upgrade", "Maintain": "Maintain concentration", "EndConcentration": "End concentration", "MoveUp": "Move up", "MoveDown": "Move down" },
+      "Sections": { "Targeting": "Targeting", "Defense": "Defense and resistance", "Duration": "Duration and concentration", "Legacy": "Previous data (reference)" },
+      "Relations": { "Any": "Any creature", "Self": "Caster", "Ally": "Ally", "Enemy": "Enemy", "Object": "Object", "Manual": "Other relation" },
+      "RangeModes": { "Self": "Personal", "Touch": "Touch", "Distance": "Distance", "Special": "Special" },
+      "DurationUnits": { "Instant": "Instant", "Turns": "Turns", "Rounds": "Rounds", "Minutes": "Minutes", "Hours": "Hours", "Special": "Special" },
+      "TargetTypes": { "Self": "Caster", "Single": "Single target", "Multiple": "Multiple targets", "Area": "Area", "Point": "Point on scene", "Manual": "Manual resolution" },
+      "AreaShapes": { "Radius": "Radius", "Cone": "Cone", "Line": "Line", "Template": "Template" },
+      "Defenses": { "None": "None", "DodgeOrBlock": "Dodge or Block", "OtherSkill": "Other skill", "Manual": "Manual resolution" },
+      "DefenseOutcomes": { "Avoid": "Avoid completely", "HalfDamage": "Half damage", "Partial": "Partial effect", "AvoidSecondary": "Avoid secondary effect", "Manual": "Manual consequence" },
+      "Operations": { "Damage": "Deal damage", "Heal": "Recover Health", "AddCondition": "Apply condition", "RemoveCondition": "Remove condition", "Manual": "Manual / special", "Resource": "Recover resource", "Modifier": "Apply modifier", "Barrier": "Create barrier", "Summon": "Summon creature" },
+      "Targets": { "Selected": "Selected targets", "None": "No targets selected", "Target": "Target" },
+      "SimplifiedMagicAttack": "Magic attack",
+      "Chat": { "AttemptWarning": "Mana and an action are consumed when the attempt is confirmed.", "ManualDefense": "Defense requires manual resolution:", "DefenseUnavailable": "Defense unavailable", "DefenseSuccess": "Success", "DefenseFailure": "Failure", "NoDefense": "Did not defend", "HealApplied": "recovered {amount} Health ({hpBefore} → {hpAfter})", "EffectApplied": "effect applied" },
+      "Notifications": { "invalidSpell": "Invalid spell item.", "invalidSchool": "The spell has no valid school for this caster.", "insufficientMana": "Not enough Mana.", "insufficientActions": "Not enough actions.", "notInCombat": "The caster is not in combat.", "notActiveTurn": "It is not the caster's turn.", "invalidTargets": "Select the targets required by the spell.", "rangeExceeded": "One or more targets are beyond the spell's range.", "alreadyConcentrating": "You are already concentrating on another spell. End the current concentration before casting this spell.", "duplicateAttempt": "This casting attempt is already in progress.", "invalidFormula": "The spell effect formula is invalid.", "missingDamageFormula": "A spell damage effect has no valid formula.", "noConcentration": "There is no active concentration.", "combatRequired": "Active combat is required to maintain concentration.", "alreadyMaintained": "Concentration has already been maintained this turn." },
+      "EmptyEffects": "No mechanical effects configured.", "EmptyUpgrades": "No upgrades configured."
     },
     "Ability": {
       "Create": "+ New Ability",
@@ -405,7 +429,7 @@
     },
     "Notifications": { "SkillPoolExceeded": "Not enough points for this distribution.", "DuplicateHandWeapon": "The same weapon cannot occupy both hands.", "EmpunhaduraUnavailable": "Empunhadura do Mais Forte is not available for this character.", "WeaponRequiresFreeHand": "This weapon requires a free hand to wield.", "WeaponRequiresMainHand": "A two-handed weapon must occupy the main hand.", "UpdateFailed": "The character could not be updated." },
     "Rolling": {
-      "SkillTest": "Skill Test",
+      "SkillTest": "Skill Test", "SpellCasting": "Spellcasting", "DefenseRoll": "Defense Test",
       "BaseValue": "Base value",
       "Modifier": "Modifier",
       "EffectiveValue": "Effective value",

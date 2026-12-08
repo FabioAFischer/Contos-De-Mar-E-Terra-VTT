@@ -396,10 +396,9 @@
 .chat-message .cmet-damage-detail-row b, .chat-message .cmet-damage-detail-row small { display: block; }
 .chat-message .cmet-damage-detail-row b { color: var(--cmet-text, #e7e2d8); font-weight: 700; }
 .chat-message .cmet-damage-detail-row small { color: var(--cmet-text-muted, #9faeb2); font-size: .9em; }
-.application.cmet-spell-sheet .cmet-spell-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.application.cmet-spell-sheet .cmet-spell-fields label:first-child,
-.application.cmet-spell-sheet .cmet-spell-fields label:nth-child(2) { grid-column: 1 / -1; }
-.application.cmet-spell-sheet .cmet-spell-fields input,
+.chat-message .cmet-damage-target { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cmet-border, #3b5057); }
+.chat-message .cmet-damage-target-title { margin: 0 0 5px; color: var(--cmet-accent-bright, #69b4b3); font-size: .84rem; }
+.chat-message .cmet-damage-defense { margin: 0 0 6px; color: var(--cmet-text-muted, #9faeb2); font-size: .75rem; }
 .application.cmet-spell-sheet .cmet-spell-casting input[type="text"] { width: 100%; padding: 5px 7px; }
 .application.cmet-spell-sheet .cmet-spell-components { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px; }
 .application.cmet-spell-sheet .cmet-spell-casting > label { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; color: var(--cmet-text-muted); font-size: .78rem; }
@@ -617,4 +616,53 @@
 .application.cmet-polearm-reaction-dialog .dialog-buttons button:hover {
   border-color: var(--cmet-accent-bright);
   color: var(--cmet-text);
+}
+
+.application.cmet-spell-sheet .cmet-spell-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.application.cmet-spell-sheet .cmet-spell-grid label,
+.application.cmet-spell-sheet .cmet-spell-card-body > label,
+.application.cmet-spell-sheet .cmet-spell-full-field { display: flex; flex-direction: column; gap: 4px; color: var(--cmet-text-muted); font-size: .75rem; }
+.application.cmet-spell-sheet .cmet-spell-grid input,
+.application.cmet-spell-sheet .cmet-spell-grid select,
+.application.cmet-spell-sheet .cmet-spell-effect-card input,
+.application.cmet-spell-sheet .cmet-spell-effect-card select,
+.application.cmet-spell-sheet .cmet-spell-effect-card textarea,
+.application.cmet-spell-sheet .cmet-spell-upgrade-card input,
+.application.cmet-spell-sheet .cmet-spell-upgrade-card textarea,
+.application.cmet-spell-sheet .cmet-spell-upgrade-card select { width: 100%; min-width: 0; color: var(--cmet-text); background: var(--cmet-surface-raised); border: 1px solid var(--cmet-border); }
+.application.cmet-spell-sheet .cmet-spell-effect-card,
+.application.cmet-spell-sheet .cmet-spell-upgrade-card { display: grid; gap: 8px; margin-top: 8px; padding: 10px; background: var(--cmet-surface); border: 1px solid var(--cmet-border-soft); border-radius: 6px; }
+.application.cmet-spell-sheet .cmet-spell-effect-card--nested { background: var(--cmet-surface-alt); }
+.application.cmet-spell-sheet .cmet-spell-card-body { display: grid; gap: 8px; }
+.application.cmet-spell-sheet .cmet-spell-card-body[hidden] { display: none; }
+.application.cmet-spell-sheet .cmet-spell-card-title { display: grid; min-width: 0; gap: 2px; }
+.application.cmet-spell-sheet .cmet-spell-card-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.application.cmet-spell-sheet .cmet-spell-card-title span,
+.application.cmet-spell-sheet .cmet-spell-hint { color: var(--cmet-text-muted); font-size: .72rem; }
+.application.cmet-spell-sheet .cmet-spell-card-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.application.cmet-spell-sheet .cmet-spell-full-field { margin-top: 8px; }
+.application.cmet-spell-sheet .cmet-spell-full-field textarea { min-height: 54px; }
+.application.cmet-spell-sheet .cmet-spell-casting > label { display: flex; flex-direction: column; gap: 4px; }
+.application.cmet-spell-sheet .cmet-spell-legacy { padding: 10px; color: var(--cmet-text-muted); background: var(--cmet-surface); border: 1px solid var(--cmet-border); }
+.application.cmet-spell-sheet .cmet-spell-legacy h2 { font-size: .8rem; }
+.application.cmet-spell-sheet .cmet-spell-legacy p { margin: 4px 0; overflow-wrap: anywhere; }
+.application.cmet-spell-sheet .cmet-spell-grid input,
+.application.cmet-spell-sheet .cmet-spell-grid select { min-height: 29px; }
+.application.cmet-spell-sheet .cmet-spell-effect-card > header,
+.application.cmet-spell-sheet .cmet-spell-upgrade-card > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--cmet-text); }
+.application.cmet-spell-sheet .cmet-spell-effect-card header button,
+.application.cmet-spell-sheet .cmet-spell-upgrade-card header button { min-height: 25px; padding: 2px 6px; color: var(--cmet-text-muted); background: transparent; border: 1px solid var(--cmet-border-soft); }
+.application.cmet-spell-sheet .cmet-spell-upgrade-effect { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; }
+.application.cmet-actor-sheet .cmet-active-concentration { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 7px 9px; color: var(--cmet-text); background: var(--cmet-surface); border: 1px solid var(--cmet-gold); border-radius: 5px; }
+.application.cmet-actor-sheet .cmet-active-concentration span { color: var(--cmet-text-muted); }
+.application.cmet-actor-sheet .cmet-active-concentration button { margin-left: auto; }
+.application.cmet-actor-sheet .cmet-active-concentration button + button { margin-left: 0; }
+.application.cmet-actor-sheet .cmet-active-spells { display: flex; flex-wrap: wrap; gap: 5px 9px; margin-bottom: 8px; padding: 6px 9px; color: var(--cmet-text-muted); background: var(--cmet-surface-alt); border: 1px solid var(--cmet-border-soft); border-radius: 5px; font-size: .75rem; }
+.application.cmet-actor-sheet .cmet-active-spells strong { color: var(--cmet-accent-bright); }
+
+@media (max-width: 620px) {
+  .application.cmet-spell-sheet .cmet-spell-grid { grid-template-columns: 1fr; }
+  .application.cmet-spell-sheet .cmet-spell-card-actions { justify-content: flex-start; }
+  .application.cmet-spell-sheet .cmet-spell-upgrade-effect { grid-template-columns: 1fr; }
+  .application.cmet-actor-sheet .cmet-active-concentration { align-items: stretch; flex-wrap: wrap; }
 }
