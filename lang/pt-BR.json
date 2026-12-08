@@ -94,6 +94,9 @@
       "Dodge": "Esquivar",
       "Block": "Bloquear",
       "NoDefense": "Não se Defender",
+      "DefenseSkillUnavailable": "Este alvo não possui um valor válido para essa defesa.",
+      "SpellDefenseTitle": "Defender-se de {spell}",
+      "SpellDefensePrompt": "{caster} conjurou {spell}. Escolha uma reação defensiva ou não se defenda.",
       "NoReservedAction": "Sem ação reservada",
       "SelectTargetToContinue": "Selecione um alvo para continuar o ataque.",
       "AttackNoLongerValid": "O ataque pendente não é mais válido.",
@@ -224,6 +227,9 @@
     "DamageNatures": { "Physical": "Físico", "Magical": "Mágico" },
     "Damage": {
       "CausedDamageTo": "causou dano em",
+      "CausedDamageWithSpell": "causou dano com",
+      "SharedRoll": "Rolagem compartilhada",
+      "Formula": "Fórmula",
       "Details": "Detalhes",
       "RawTotal": "Dano bruto",
       "RawShort": "bruto",
@@ -243,6 +249,7 @@
       "RawComponent": "Bruto da parcela",
       "Sources": {
         "Base": "Dano base",
+        "Spell": "Dano da magia",
         "Alcance": "Alcance",
         "Sequencial": "Sequencial",
         "ArmaDeHaste": "Arma de Haste",
@@ -378,8 +385,25 @@
         "Duration": "Duração",
         "Description": "Descrição",
         "Effect": "Efeito",
-        "Upgrade": "Aprimoramento"
-      }
+        "Upgrade": "Aprimoramento",
+        "Mechanics": "Mecânica", "TargetType": "Tipo de alvejamento", "RangeSpaces": "Alcance em espaços", "AreaShape": "Geometria da área", "AreaSize": "Tamanho da área", "Defense": "Defesa", "DefenseSkill": "Perícia da defesa", "DefenseOutcome": "Consequência da defesa", "DefenseInstructions": "Instruções de resolução", "RequiresConcentration": "Exige concentração", "ConcentrationTurns": "Turnos de concentração", "ConcentrationRemaining": "Concentração restante", "DurationTurns": "Duração em turnos", "ActiveSpells": "Magias ativas", "Turns": "turnos", "Effects": "Efeitos mecânicos", "Operation": "Operação", "Formula": "Fórmula", "DamageNature": "Natureza do dano", "DamageType": "Tipo de dano", "Condition": "Condição", "ManualInstructions": "Instruções manuais", "Upgrades": "Aprimoramentos", "AdditionalMana": "Mana adicional", "MaxApplications": "Limite de aplicações", "UntitledUpgrade": "Aprimoramento sem nome", "UntitledEffect": "Efeito sem nome", "TargetRelation": "Relação do alvo", "TargetCount": "Quantidade de alvos", "DurationQuantity": "Quantidade", "ManualDurationHint": "Esta unidade exige resolução manual; somente turnos são automatizados.", "UpgradeModifiers": "Modificações mecânicas", "PropertyKey": "Propriedade afetada", "ModifierValue": "Valor do modificador", "Repeatability": "Tipo de aprimoramento", "Unique": "Único", "Repeatable": "Repetível"
+      },
+      "Tabs": { "Effects": "Efeitos", "Upgrades": "Aprimoramentos" },
+      "Actions": { "Cast": "Conjurar", "Confirm": "Confirmar conjuração", "AddEffect": "+ Adicionar efeito", "AddUpgrade": "+ Adicionar aprimoramento", "Maintain": "Manter concentração", "EndConcentration": "Encerrar concentração", "MoveUp": "Mover para cima", "MoveDown": "Mover para baixo" },
+      "Sections": { "Targeting": "Alvejamento", "Defense": "Defesa e resistência", "Duration": "Duração e concentração", "Legacy": "Dados anteriores (consulta)" },
+      "Relations": { "Any": "Qualquer criatura", "Self": "Próprio conjurador", "Ally": "Aliado", "Enemy": "Inimigo", "Object": "Objeto", "Manual": "Outra relação" },
+      "RangeModes": { "Self": "Pessoal", "Touch": "Toque", "Distance": "Distância", "Special": "Especial" },
+      "DurationUnits": { "Instant": "Instantânea", "Turns": "Turnos", "Rounds": "Rodadas", "Minutes": "Minutos", "Hours": "Horas", "Special": "Especial" },
+      "TargetTypes": { "Self": "Próprio conjurador", "Single": "Um alvo", "Multiple": "Vários alvos", "Area": "Área", "Point": "Ponto no cenário", "Manual": "Resolução manual" },
+      "AreaShapes": { "Radius": "Raio", "Cone": "Cone", "Line": "Linha", "Template": "Template" },
+      "Defenses": { "None": "Nenhuma", "DodgeOrBlock": "Esquiva ou Bloqueio", "OtherSkill": "Outra perícia", "Manual": "Resolução manual" },
+      "DefenseOutcomes": { "Avoid": "Evita completamente", "HalfDamage": "Metade do dano", "Partial": "Efeito parcial", "AvoidSecondary": "Evita efeito secundário", "Manual": "Consequência manual" },
+      "Operations": { "Damage": "Causar dano", "Heal": "Recuperar Vida", "AddCondition": "Aplicar condição", "RemoveCondition": "Remover condição", "Manual": "Manual / especial", "Resource": "Recuperar recurso", "Modifier": "Aplicar modificador", "Barrier": "Criar barreira", "Summon": "Invocar criatura" },
+      "Targets": { "Selected": "Alvos selecionados", "None": "Nenhum alvo selecionado", "Target": "Alvo" },
+      "SimplifiedMagicAttack": "Ataque mágico",
+      "Chat": { "AttemptWarning": "Mana e ação são consumidas quando a tentativa for confirmada.", "ManualDefense": "Defesa pendente de resolução manual:", "DefenseUnavailable": "Defesa indisponível", "DefenseSuccess": "Sucesso", "DefenseFailure": "Falha", "NoDefense": "Não defendeu", "HealApplied": "recuperou {amount} de Vida ({hpBefore} → {hpAfter})", "EffectApplied": "efeito aplicado" },
+      "Notifications": { "invalidSpell": "Item de magia inválido.", "invalidSchool": "A magia não possui uma escola válida para o conjurador.", "insufficientMana": "Mana insuficiente.", "insufficientActions": "Ações insuficientes.", "notInCombat": "O conjurador não está no combate.", "notActiveTurn": "Não é o turno do conjurador.", "invalidTargets": "Selecione os alvos exigidos pela magia.", "rangeExceeded": "Um ou mais alvos estão além do alcance da magia.", "alreadyConcentrating": "Você já está concentrado em outra magia. Encerre a concentração atual antes de conjurar esta magia.", "duplicateAttempt": "Esta tentativa de conjuração já está em andamento.", "invalidFormula": "A fórmula de efeito da magia é inválida.", "missingDamageFormula": "A magia possui um efeito de dano sem fórmula válida.", "noConcentration": "Não há concentração ativa.", "combatRequired": "É necessário um combate ativo para manter a concentração.", "alreadyMaintained": "A concentração já foi mantida neste turno." },
+      "EmptyEffects": "Nenhum efeito mecânico configurado.", "EmptyUpgrades": "Nenhum aprimoramento configurado."
     },
     "Ability": {
       "Create": "+ Nova Habilidade",
@@ -444,7 +468,7 @@
       "OverPool": "Distribuição acima do pool disponível. Reduza alguma perícia antes de continuar."
     },
     "Rolling": {
-      "SkillTest": "Teste de Perícia",
+      "SkillTest": "Teste de Perícia", "SpellCasting": "Conjuração", "DefenseRoll": "Teste de Defesa",
       "BaseValue": "Valor base",
       "Modifier": "Modificador",
       "EffectiveValue": "Valor efetivo",
