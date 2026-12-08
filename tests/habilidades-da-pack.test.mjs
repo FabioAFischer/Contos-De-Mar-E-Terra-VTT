@@ -46,6 +46,11 @@ test("compêndio DA contém as seis habilidades de Hrodnar, quatro de Marco e qu
   assert.ok(hrodnar.every((item) => item.flags?.["contos-de-mar-e-terra"]?.packCharacter === "Hrodnar"));
 });
 
+test("imagens do compêndio não usam ícones SVG ausentes no Foundry v14", () => {
+  const absentIcons = new Set(["icons/svg/fist.svg", "icons/svg/energy.svg", "icons/svg/magic.svg"]);
+  assert.ok(items.every((item) => !absentIcons.has(item.img)));
+});
+
 test("o compêndio de Draumma possui quatro operações especializadas", () => {
   const draumma = items.filter((item) => item.system.associatedCharacter === "Draumma");
   assert.equal(draumma.length, 4);

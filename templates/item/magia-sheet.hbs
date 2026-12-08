@@ -82,10 +82,12 @@
             <label>{{localize "CMET.Spell.Fields.Formula"}}<input name="system.mechanics.effects.{{index}}.formula" type="text" value="{{formula}}" placeholder="2d6" /></label>
             <label>{{localize "CMET.Spell.Fields.DamageNature"}}<select name="system.mechanics.effects.{{index}}.nature">{{#each damageNatures}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
             <label>{{localize "CMET.Spell.Fields.DamageType"}}<select name="system.mechanics.effects.{{index}}.damageType">{{#each damageTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label><input type="checkbox" data-spell-conditional name="system.mechanics.effects.{{index}}.periodic" {{#if periodic}}checked{{/if}} />{{localize "CMET.Spell.Periodic"}}</label>
+            {{#if periodic}}<label>{{localize "CMET.Spell.TestSkill"}}<input name="system.mechanics.effects.{{index}}.testSkillKey" type="text" value="{{testSkillKey}}" placeholder="fortitude" /></label><label>{{localize "CMET.Spell.FailureCondition"}}<input name="system.mechanics.effects.{{index}}.failureConditionKey" type="text" value="{{failureConditionKey}}" placeholder="queimado" /></label>{{/if}}
           </div>{{/if}}
           {{#if isHeal}}<label>{{localize "CMET.Spell.Fields.Formula"}}<input name="system.mechanics.effects.{{index}}.formula" type="text" value="{{formula}}" placeholder="2d4" /></label>{{/if}}
           {{#if isCondition}}<div class="cmet-spell-grid">
-            <label>{{localize "CMET.Spell.Fields.Condition"}}<input name="system.mechanics.effects.{{index}}.conditionKey" type="text" value="{{conditionKey}}" /></label>
+            <label>{{localize "CMET.Spell.Fields.Condition"}}<select name="system.mechanics.effects.{{index}}.conditionKey">{{#each conditionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>{{#if conditionInvalid}}<small class="cmet-field-warning">{{localize "CMET.Spell.Fields.UnknownCondition"}}: {{conditionInput}}</small>{{/if}}</label>
             <label>{{localize "CMET.Spell.Fields.Duration"}}<input name="system.mechanics.effects.{{index}}.duration" type="text" value="{{duration}}" /></label>
           </div>{{/if}}
           {{#if isModifier}}<div class="cmet-spell-grid">
@@ -141,10 +143,12 @@
                 <label>{{localize "CMET.Spell.Fields.Formula"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.formula" type="text" value="{{formula}}" placeholder="1d6" /></label>
                 <label>{{localize "CMET.Spell.Fields.DamageNature"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.nature">{{#each damageNatures}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
                 <label>{{localize "CMET.Spell.Fields.DamageType"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.damageType">{{#each damageTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                <label><input type="checkbox" data-spell-conditional name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.periodic" {{#if periodic}}checked{{/if}} />{{localize "CMET.Spell.Periodic"}}</label>
+                {{#if periodic}}<label>{{localize "CMET.Spell.TestSkill"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.testSkillKey" type="text" value="{{testSkillKey}}" /></label><label>{{localize "CMET.Spell.FailureCondition"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.failureConditionKey" type="text" value="{{failureConditionKey}}" /></label>{{/if}}
               </div>{{/if}}
               {{#if isHeal}}<label>{{localize "CMET.Spell.Fields.Formula"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.formula" type="text" value="{{formula}}" placeholder="1d4" /></label>{{/if}}
               {{#if isCondition}}<div class="cmet-spell-grid">
-                <label>{{localize "CMET.Spell.Fields.Condition"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.conditionKey" type="text" value="{{conditionKey}}" /></label>
+                <label>{{localize "CMET.Spell.Fields.Condition"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.conditionKey">{{#each conditionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>{{#if conditionInvalid}}<small class="cmet-field-warning">{{localize "CMET.Spell.Fields.UnknownCondition"}}: {{conditionInput}}</small>{{/if}}</label>
                 <label>{{localize "CMET.Spell.Fields.Duration"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.duration" type="text" value="{{duration}}" /></label>
               </div>{{/if}}
               {{#if isModifier}}<div class="cmet-spell-grid">

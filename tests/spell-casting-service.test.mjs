@@ -7,6 +7,7 @@ import {
   normalizeSpellMechanics,
   resolveDefenseConsequence,
   resolveSpellCastingSkill,
+  validateSpellConditionKeys,
   validateSpellCast
 } from "../module/services/spell-casting-service.mjs";
 import { requestSpellDefense } from "../module/services/combat-attack-service.mjs";
@@ -95,6 +96,29 @@ test("validação aceita magia sem concentração durante outra concentração",
   caster.getFlag = () => ({ active: true, instanceId: "old" });
   const result = validateSpellCast({ actor: caster, item: spell(), targetTokens: [{ actor: { id: "target" } }] });
   assert.equal(result.valid, true);
+});
+
+test("condição desconhecida bloqueia a tentativa antes de Mana e ação", async () => {
+  const caster = actor({ mana: 20 });
+  const item = spell();
+  item.system.mechanics.effects = [{ id: "unknown-condition", type: "conditionAdd", conditionKey: "Queimada" }];
+  const validation = validateSpellCast({ actor: caster, item, targetTokens: [{ actor: { id: "target" } }] });
+  assert.equal(validation.valid, false);
+  assert.equal(validation.code, "invalidCondition");
+  assert.equal(validation.invalidConditions[0].conditionKey, "Queimada");
+  await assert.rejects(() => beginSpellAttempt({ actor: caster, item, targetTokens: [{ actor: { id: "target" } }] }), (error) => error.code === "invalidCondition");
+  assert.equal(caster.system.resources.mana.value, 20);
+});
+
+test("IDs legados e labels localizados viram o mesmo ID canônico", () => {
+  const previous = game.i18n.localize;
+  game.i18n.localize = (key) => key === "CMET.Conditions.Burning" ? "Queimado" : key;
+  try {
+    const mechanics = { effects: [{ type: "conditionAdd", conditionKey: "Queimadura" }, { type: "conditionRemove", conditionKey: "QUEIMADO" }], upgrades: [] };
+    assert.deepEqual(validateSpellConditionKeys(mechanics), { valid: true, invalid: [] });
+  } finally {
+    game.i18n.localize = previous;
+  }
 });
 
 test("teste de personagem usa a perícia da escola", () => {
