@@ -1,9 +1,26 @@
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
 import { createSpellEffect, SPELL_AREA_SHAPES, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_DURATION_UNITS, SPELL_OPERATION_TYPES, SPELL_RANGE_MODES, SPELL_TARGET_RELATIONS, SPELL_TARGET_TYPES } from "../../config/spell-config.mjs";
 import { assignSpellArrayField } from "../../services/spell-sheet-data.mjs";
+import { getConditionStatusOptions, resolveConditionKey } from "../../services/combat-condition-service.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
 
 const choices = (entries, selected) => entries.map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === selected }));
+const conditionField = (input) => {
+  const raw = String(input ?? "");
+  const resolution = resolveConditionKey(raw);
+  const selected = resolution.key ?? (raw.trim() ? raw : "");
+  const options = [
+    { key: "", label: "CMET.Spell.Fields.SelectCondition" },
+    ...getConditionStatusOptions()
+  ];
+  if (raw.trim() && !resolution.key) options.push({ key: raw, label: raw });
+  return {
+    conditionKey: resolution.key ?? raw,
+    conditionInput: raw,
+    conditionInvalid: Boolean(raw.trim() && !resolution.key),
+    conditionOptions: choices(options, selected)
+  };
+};
 const readInput = (input) => {
   if (input.type === "checkbox") return input.checked;
   if (input.type !== "number") return input.value;
@@ -46,7 +63,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
     const defense = mechanics.defense;
     const durationUnit = !this.item._source?.system?.mechanics?.durationUnit && mechanics.durationTurns > 0 ? "turns" : mechanics.durationUnit;
     const decorateEffect = (effect, index, prefix) => ({
-      ...effect, index, prefix, cardKey: `${prefix}:${effect.id || index}`,
+      ...effect, ...conditionField(effect.conditionKey), index, prefix, cardKey: `${prefix}:${effect.id || index}`,
       collapsed: this._collapsedCards.has(`${prefix}:${effect.id || index}`),
       operationLabel: game.i18n.localize(SPELL_OPERATION_TYPES.find((entry) => entry.key === effect.type)?.label ?? "CMET.Spell.Operations.Manual"),
       operationTypes: choices(SPELL_OPERATION_TYPES, effect.type),

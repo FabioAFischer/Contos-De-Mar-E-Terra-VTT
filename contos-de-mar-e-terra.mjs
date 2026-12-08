@@ -2,6 +2,7 @@ import { registerDataModels } from "./module/data-models/register.mjs";
 import { registerSheets } from "./module/sheets/register.mjs";
 import { migrateWeaponRanges } from "./module/hooks/migrate-weapon-range.mjs";
 import { migrateSpellFields } from "./module/hooks/migrate-spell-fields.mjs";
+import { migrateSpellConditionKeys } from "./module/hooks/migrate-spell-conditions.mjs";
 import { registerCombatInitiative } from "./module/combat-initiative.mjs";
 import { registerCombatHooks } from "./module/cmet-combat-tracker.mjs";
 import { registerCombatAttackHooks, registerCombatAttackSocket } from "./module/services/combat-attack-service.mjs";
@@ -11,9 +12,14 @@ import { registerAbilityDaHooks } from "./module/services/ability-da-trigger-ser
 import { migrateAbilityDaCopies, registerAbilityDaSocket } from "./module/services/ability-da-service.mjs";
 import { ensureNorisFrenzyResource } from "./module/services/ability-da-noris-service.mjs";
 import { registerSpellCastingHooks } from "./module/services/spell-casting-service.mjs";
+import { registerConditionHooks, registerConditionSocket, registerConditionStatusEffects, syncExistingConditionEffects } from "./module/services/combat-condition-service.mjs";
+import { isAuthoritativeGM } from "./module/services/combat-authority-service.mjs";
 
 Hooks.once("init", () => {
   registerDataModels();
+  registerConditionStatusEffects();
+  registerConditionHooks();
+  registerConditionSocket();
   registerSheets();
   registerCombatInitiative();
   registerCombatHooks();
@@ -32,8 +38,13 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", async () => {
+  if (isAuthoritativeGM()) await syncExistingConditionEffects([
+    ...(game.actors?.contents ?? []),
+    ...(globalThis.canvas?.tokens?.placeables ?? []).map((token) => token.actor).filter(Boolean)
+  ]);
   await migrateWeaponRanges();
   await migrateSpellFields();
+  await migrateSpellConditionKeys();
   await migrateAbilityDaCopies();
   for (const actor of game.actors?.contents ?? []) {
     if ([...(actor.items?.contents ?? [])].some((item) => item.type === "habilidadeDa" && item.system?.associatedCharacter === "Noris")) await ensureNorisFrenzyResource(actor);

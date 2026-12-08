@@ -19,6 +19,9 @@ function effectSchema() {
     propertyKey: new StringField({ initial: "", blank: true }),
     modifierValue: new NumberField({ initial: 0 }),
     duration: new StringField({ initial: "", blank: true }),
+    periodic: new BooleanField({ initial: false }),
+    testSkillKey: new StringField({ initial: "", blank: true }),
+    failureConditionKey: new StringField({ initial: "", blank: true }),
     description: new StringField({ initial: "", blank: true })
   });
 }

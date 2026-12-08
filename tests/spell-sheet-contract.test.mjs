@@ -19,4 +19,8 @@ test("efeitos e aprimoramentos possuem controles seguros e campos aninhados", ()
   }
   assert.match(template, /name="system\.mechanics\.effects\.\{\{index\}\}\.formula"/);
   assert.match(template, /name="system\.mechanics\.upgrades\.\{\{\.\.\/index\}\}\.effects\.\{\{index\}\}\.formula"/);
+  assert.match(template, /<select name="system\.mechanics\.effects\.\{\{index\}\}\.conditionKey">/);
+  assert.match(template, /<select name="system\.mechanics\.upgrades\.\{\{\.\.\/index\}\}\.effects\.\{\{index\}\}\.conditionKey">/);
+  assert.doesNotMatch(template, /name="system\.mechanics\.effects\.\{\{index\}\}\.conditionKey" type="text"/);
+  assert.doesNotMatch(template, /name="system\.mechanics\.upgrades\.\{\{\.\.\/index\}\}\.effects\.\{\{index\}\}\.conditionKey" type="text"/);
 });
