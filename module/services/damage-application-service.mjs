@@ -33,6 +33,7 @@ async function applyDamageDirect(actor, amount) {
   const result = calculateDamageApplication({ hpBefore: actor.system.resources.vida.value, amount });
   if (result.hpAfter !== result.hpBefore) {
     await actor.update({ "system.resources.vida.value": result.hpAfter });
+    globalThis.Hooks?.callAll?.("cmetSpellDamageTaken", actor, result);
   }
   return result;
 }

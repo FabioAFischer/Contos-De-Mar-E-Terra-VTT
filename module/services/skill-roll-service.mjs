@@ -173,6 +173,9 @@ function getContextTitle(context) {
   if (context?.type === "defense") {
     return `${context.defenderName} ${game.i18n.localize("CMET.CombatAttack.Defended")}`;
   }
+  if (context?.type === "spell") {
+    return `${context.actorName ?? ""} — ${context.itemName ?? ""}`.trim();
+  }
   return "";
 }
 
@@ -187,8 +190,9 @@ export async function sendSkillRollToChat(result, { context: rollContext = resul
     rollModeLabel,
     showRollMode: Boolean(rollModeLabel),
     rolls: presentationResult.rollResults.map(({ value, active, discarded }) => ({ value, selected: active, discarded })),
-    contextTitle: getContextTitle(rollContext),
+    contextTitle: getContextTitle({ ...rollContext, actorName: rollContext?.actorName ?? presentationResult.actorName }),
     contextWeapon: rollContext?.type === "attack" ? rollContext.weaponName : "",
+    contextSubtitle: rollContext?.type === "spell" ? rollContext.schoolLabel ?? result.skillLabel : "",
     modifierSources: (rollContext?.modifierSources ?? []).map((source) => ({ ...source, dice: source.dice ?? [], amount: Number(source.amount) || 0 }))
   };
   const { renderTemplate } = foundry.applications.handlebars;

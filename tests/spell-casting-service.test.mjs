@@ -1,0 +1,185 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  beginSpellAttempt,
+  calculateSpellManaCost,
+  normalizeSpellMechanics,
+  resolveDefenseConsequence,
+  resolveSpellCastingSkill,
+  validateSpellCast
+} from "../module/services/spell-casting-service.mjs";
+import { requestSpellDefense } from "../module/services/combat-attack-service.mjs";
+
+globalThis.game = {
+  system: { id: "contos-de-mar-e-terra" },
+  i18n: { localize: (key) => key, format: (key) => key }
+};
+
+function actor({ mana = 20, school = "evocacao", skill = 50 } = {}) {
+  return {
+    id: "caster",
+    uuid: "Actor.caster",
+    type: "personagem",
+    name: "Conjurador",
+    system: {
+      attributes: {
+        magia: { skills: { [school]: skill } },
+        fisico: { value: 0, skills: { fortitude: 10 } },
+        mental: { value: 0, skills: {} },
+        social: { value: 0, skills: {} },
+        combate: { value: 0, skills: {} }
+      },
+      resources: { mana: { value: mana } },
+      actions: { max: 1 }
+    },
+    async update(data) { this.system.resources.mana.value = data["system.resources.mana.value"]; },
+    testUserPermission() { return true; }
+  };
+}
+
+function spell({ manaCost = 6, concentration = false, upgrades = [] } = {}) {
+  return {
+    id: "spell",
+    uuid: "Item.spell",
+    type: "magia",
+    name: "Bola de Fogo",
+    system: {
+      school: "evocacao",
+      manaCost,
+      mechanics: {
+        targeting: { type: "area", range: 6, areaSize: 3 },
+        defense: { type: "esquivar", successOutcome: "halfDamage" },
+        concentration: { required: concentration, turns: concentration ? 4 : 0 },
+        effects: [{ type: "damage", formula: "2d6", nature: "magical", damageType: "fogo" }],
+        upgrades
+      }
+    }
+  };
+}
+
+test("custo de Mana inclui aplicações limitadas de aprimoramentos", () => {
+  const item = spell({ upgrades: [{ id: "alcance", manaCost: 5, maxApplications: 2, effects: [] }] });
+  assert.equal(calculateSpellManaCost(item, [{ id: "alcance", applications: 2 }]), 16);
+  assert.equal(calculateSpellManaCost(item, [{ id: "alcance", applications: 4 }]), 16);
+});
+
+test("alcance não numérico não herda distância antiga e duração manual não conta turnos", () => {
+  const item = spell();
+  item.system.mechanics.targeting.rangeMode = "touch";
+  item.system.mechanics.durationUnit = "minutes";
+  item.system.mechanics.durationTurns = 4;
+  const mechanics = normalizeSpellMechanics(item);
+  assert.equal(mechanics.targeting.range, 0);
+  assert.equal(mechanics.durationTurns, 0);
+});
+
+test("magia antiga mantém duração em turnos mesmo antes da migração do GM", () => {
+  const item = spell();
+  item._source = { system: { mechanics: { durationTurns: 4 } } };
+  item.system.mechanics.durationUnit = "instant";
+  item.system.mechanics.durationTurns = 4;
+  assert.equal(normalizeSpellMechanics(item).durationTurns, 4);
+});
+
+test("validação bloqueia segunda concentração antes dos recursos", () => {
+  const caster = actor();
+  caster.getFlag = () => ({ active: true, instanceId: "old" });
+  const result = validateSpellCast({ actor: caster, item: spell({ concentration: true }) });
+  assert.equal(result.valid, false);
+  assert.equal(result.code, "alreadyConcentrating");
+});
+
+test("validação aceita magia sem concentração durante outra concentração", () => {
+  const caster = actor();
+  caster.getFlag = () => ({ active: true, instanceId: "old" });
+  const result = validateSpellCast({ actor: caster, item: spell(), targetTokens: [{ actor: { id: "target" } }] });
+  assert.equal(result.valid, true);
+});
+
+test("teste de personagem usa a perícia da escola", () => {
+  const result = resolveSpellCastingSkill(actor(), spell());
+  assert.deepEqual({ kind: result.kind, skillKey: result.skillKey, baseValue: result.baseValue }, { kind: "skill", skillKey: "evocacao", baseValue: 50 });
+});
+
+test("NPC usa o atributo simplificado ataqueMagico", () => {
+  const npc = { ...actor(), type: "npc", system: { ataqueMagico: 65, resources: { mana: { value: 20 } }, actions: { max: 1 } } };
+  const result = resolveSpellCastingSkill(npc, spell());
+  assert.deepEqual({ kind: result.kind, skillKey: result.skillKey, baseValue: result.baseValue }, { kind: "attribute", skillKey: "ataqueMagico", baseValue: 65 });
+});
+
+test("conjuração iniciada consome Mana mesmo antes de um resultado de falha", async () => {
+  const caster = actor();
+  const result = await beginSpellAttempt({ actor: caster, item: spell(), targetTokens: [{ actor: { id: "target" } }] });
+  assert.equal(result.cost, 6);
+  assert.equal(caster.system.resources.mana.value, 14);
+});
+
+test("defesa configurada como metade reduz somente o multiplicador", () => {
+  const result = resolveDefenseConsequence({
+    castingResult: { success: true, degree: "normalSuccess", selectedRoll: 40 },
+    defenseResult: { success: true, degree: "normalSuccess", selectedRoll: 20, skillKey: "esquivar" },
+    outcome: "halfDamage"
+  });
+  assert.equal(result.prevented, false);
+  assert.equal(result.multiplier, 0.5);
+});
+
+test("reação mágica sem ação reservada não abre defesa nem consome ação", async () => {
+  const target = actor({ id: "defender" });
+  const combatant = {
+    id: "combatant-defender",
+    actor: target,
+    getFlag: () => ({ current: 1, reserved: 0, turnKey: "turn" })
+  };
+  const result = await requestSpellDefense({
+    targetCombatant: combatant,
+    targetActor: target,
+    caster: actor({ id: "caster" }),
+    item: spell([]),
+    allowedDefenses: ["esquivar"]
+  });
+  assert.equal(result.reason, "noReserved");
+  assert.equal(result.choice, "none");
+});
+
+test("diálogo de reação mostra somente as defesas permitidas pela magia", async () => {
+  let dialogOptions;
+  const previousFoundry = globalThis.foundry;
+  const previousUsers = globalThis.game.users;
+  const previousUser = globalThis.game.user;
+  globalThis.game.users = [{ id: "player", active: true, isGM: false }];
+  globalThis.game.user = { id: "player" };
+  globalThis.foundry = {
+    utils: { escapeHTML: (value) => String(value), randomID: () => "defense-request" },
+    applications: { api: { DialogV2: class {
+      constructor(options) { dialogOptions = options; }
+      addEventListener() {}
+      async render() { await dialogOptions.submit("none"); }
+    } } }
+  };
+  try {
+    const target = actor({ id: "defender" });
+    const combatant = {
+      id: "combatant-defender",
+      actor: target,
+      getFlag: () => ({ current: 0, reserved: 1, turnKey: "turn" })
+    };
+    const result = await requestSpellDefense({
+      targetCombatant: combatant,
+      targetActor: target,
+      caster: actor({ id: "caster" }),
+      item: spell([]),
+      allowedDefenses: ["esquivar"]
+    });
+    assert.deepEqual(dialogOptions.buttons.map(({ action }) => action), ["dodge", "none"]);
+    assert.equal(result.reason, "noDefense");
+  } finally {
+    if (previousUsers === undefined) delete globalThis.game.users;
+    else globalThis.game.users = previousUsers;
+    if (previousUser === undefined) delete globalThis.game.user;
+    else globalThis.game.user = previousUser;
+    if (previousFoundry === undefined) delete globalThis.foundry;
+    else globalThis.foundry = previousFoundry;
+  }
+});
