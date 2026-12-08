@@ -15,6 +15,7 @@ import { getAbilityDaEffects, activateAbilityDaEffect, activateNorisAbilityActio
 import { CombatActionService } from "../../services/combat-action-service.mjs";
 import { actorHasEmpunhaduraDoMaisForte, getWeaponGripOptions, resolveEffectiveWeaponWielding } from "../../services/weapon-wielding-service.mjs";
 import { NORIS_FRENZY_ID, NORIS_FRENZY_MAX } from "../../services/ability-da-noris-service.mjs";
+import { endConcentration, getActiveSpellConcentration, maintainConcentration, openSpellCastingDialog } from "../../services/spell-casting-service.mjs";
 
 function getSheetCombatant(actor) {
   const combat = globalThis.game?.combat;
@@ -63,7 +64,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           const typeEntry = DAMAGE_TYPES.find(({ key }) => key === type);
           return `${natureLabel} / ${typeEntry ? game.i18n.localize(typeEntry.label) : type}`;
         }).join(", ");
-        const range = system.characteristics.alcance;
+            const range = system.characteristics?.alcance ?? { enabled: false, spaces: 0 };
         const pull = system.characteristics.puxar;
         return {
           id: item.id,
@@ -96,7 +97,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const system = item.system;
         const quality = WEAPON_QUALITIES.find(({ key }) => key === system.quality);
         const category = ARMOR_CATEGORIES.find(({ key }) => key === system.category);
-        const detailLabel = ARMOR_CHARACTERISTICS.filter(({ key }) => system.characteristics[key].enabled).map(({ key, label }) => {
+        const detailLabel = ARMOR_CHARACTERISTICS.filter(({ key }) => system.characteristics?.[key]?.enabled === true).map(({ key, label }) => {
           const characteristic = system.characteristics[key];
           const name = game.i18n.localize(label);
           if (key === "revestimento") {
@@ -160,6 +161,10 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           detailLabel: [item.system.range, item.system.duration].filter(Boolean).join(" • "),
           sideLabel: "",
           canRoll: Boolean(roll),
+          canCast: Boolean(roll) || Number.isFinite(Number(this.actor.system.ataqueMagico ?? this.actor.system.attributes?.ataqueMagico?.value)),
+          concentrationLabel: item.system.mechanics?.concentration?.required
+            ? `${game.i18n.localize("CMET.Spell.Fields.Concentration")}: ${item.system.mechanics.concentration.turns || "∞"}`
+            : "",
           rollSkillKey: roll?.skillKey ?? "",
           rollSkillLabel: roll?.skillLabel ?? ""
         };
@@ -184,13 +189,16 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       actions: this.actor.system.actions.max
     };
     const customResources = Array.isArray(this.actor.system.resources.custom) ? this.actor.system.resources.custom : [];
+    const activeConcentration = getActiveSpellConcentration(this.actor);
+    const activeSpellFlag = this.actor.getFlag?.(game.system.id, "spellEffects");
+    const activeSpells = Array.isArray(activeSpellFlag) ? activeSpellFlag : [];
     const weaponOptions = [{ id: "", name: game.i18n.localize("CMET.Weapon.Fields.None") }, ...groupedItems.armas.map((weapon) => ({ id: weapon.id, name: weapon.name }))];
     const mainWeapon = this.actor.items.get(hands.mainHand);
     const mainHandGripOptions = mainWeapon?.system?.characteristics?.duasMaos?.enabled === true
       ? getWeaponGripOptions(this.actor, mainWeapon, "mainHand").map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === hands.mainHandGrip }))
       : [];
     const { habilidadesDa, ...itemsWithoutSeparateDaList } = groupedItems;
-    return { ...context, actor: this.actor, attributes, derived, resources, customResources, weaponOptions, hands, mainHandGripOptions, ...itemsWithoutSeparateDaList, habilidades: [...groupedItems.habilidades, ...habilidadesDa] };
+    return { ...context, actor: this.actor, attributes, derived, resources, customResources, activeConcentration, activeSpells, weaponOptions, hands, mainHandGripOptions, ...itemsWithoutSeparateDaList, habilidades: [...groupedItems.habilidades, ...habilidadesDa] };
   }
 
   _onRender(context, options) {
@@ -374,6 +382,9 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return;
     }
     if (action.dataset.action === "rollItemSkill" && item) return rollItemSkill({ actor: this.actor, item });
+    if (action.dataset.action === "castSpell" && item?.type === ITEM_TYPES.MAGIA) return openSpellCastingDialog({ actor: this.actor, item });
+    if (action.dataset.action === "maintain-concentration") return maintainConcentration({ actor: this.actor });
+    if (action.dataset.action === "end-concentration") return endConcentration(this.actor);
     if (action.dataset.action === "attackItem" && item) return startWeaponAttack({ actor: this.actor, item });
     if (action.dataset.action === "pullItem" && item) return startWeaponAttack({ actor: this.actor, item, attackMode: "pull" });
     if (action.dataset.action === "rearStrikeItem" && item) return startWeaponAttack({ actor: this.actor, item, attackMode: "golpeDeRetaguarda" });
