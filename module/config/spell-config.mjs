@@ -128,6 +128,7 @@ export const SPELL_DEFAULT_EFFECT = Object.freeze({
   nature: "magical",
   damageType: "fogo",
   amount: 0,
+  periodic: false,
   conditionKey: "",
   propertyKey: "",
   modifierOperation: "add",
