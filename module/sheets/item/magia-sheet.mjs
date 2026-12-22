@@ -1,6 +1,7 @@
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
-import { createSpellEffect, SPELL_AREA_SHAPES, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_DURATION_UNITS, SPELL_OPERATION_TYPES, SPELL_RANGE_MODES, SPELL_TARGET_RELATIONS, SPELL_TARGET_TYPES } from "../../config/spell-config.mjs";
-import { assignSpellArrayField } from "../../services/spell-sheet-data.mjs";
+import { createSpellEffect, SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_DURATION_UNITS, SPELL_OPERATION_TYPES, SPELL_RANGE_MODES, SPELL_TARGET_RELATIONS, SPELL_TARGET_TYPES, SPELL_MODIFIER_PROPERTIES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES } from "../../config/spell-config.mjs";
+import { ARMOR_ELEMENTS } from "../../config/armor-config.mjs";
+import { assignSpellArrayField, ensureSpellEffectIds } from "../../services/spell-sheet-data.mjs";
 import { getConditionStatusOptions, resolveConditionKey } from "../../services/combat-condition-service.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
 
@@ -28,6 +29,25 @@ const readInput = (input) => {
   const value = input.value === "" ? minimum : Number(input.value);
   return Number.isFinite(value) ? Math.max(minimum, value) : minimum;
 };
+
+async function resolveSummonActor(uuid) {
+  const value = String(uuid ?? "").trim();
+  if (!value) return null;
+  const worldActor = (game.actors?.contents ?? []).find((actor) => actor.uuid === value || actor.id === value);
+  if (worldActor) return worldActor;
+  if (typeof globalThis.fromUuid !== "function") return null;
+  try {
+    const actor = await globalThis.fromUuid(value);
+    return actor?.documentName === "Actor" ? actor : null;
+  } catch {
+    return null;
+  }
+}
+
+function localizeSpell(key, fallback) {
+  const localized = game.i18n.localize(key);
+  return localized === key ? fallback : localized;
+}
 
 export class MagiaSheet extends CmetTabbedItemSheet {
   constructor(...args) {
@@ -58,32 +78,66 @@ export class MagiaSheet extends CmetTabbedItemSheet {
 
   async _prepareContext(renderOptions) {
     const context = await super._prepareContext(renderOptions);
-    const mechanics = this.item.system.mechanics;
+    const mechanics = ensureSpellEffectIds(this.item.system.toObject().mechanics);
     const targeting = mechanics.targeting;
     const defense = mechanics.defense;
     const durationUnit = !this.item._source?.system?.mechanics?.durationUnit && mechanics.durationTurns > 0 ? "turns" : mechanics.durationUnit;
-    const decorateEffect = (effect, index, prefix) => ({
-      ...effect, ...conditionField(effect.conditionKey), index, prefix, cardKey: `${prefix}:${effect.id || index}`,
-      collapsed: this._collapsedCards.has(`${prefix}:${effect.id || index}`),
-      operationLabel: game.i18n.localize(SPELL_OPERATION_TYPES.find((entry) => entry.key === effect.type)?.label ?? "CMET.Spell.Operations.Manual"),
-      operationTypes: choices(SPELL_OPERATION_TYPES, effect.type),
-      damageNatures: choices(SPELL_DAMAGE_NATURES, effect.nature),
-      damageTypes: choices(SPELL_DAMAGE_TYPES, effect.damageType),
-      isDamage: effect.type === "damage", isHeal: effect.type === "heal",
-      isCondition: ["conditionAdd", "conditionRemove"].includes(effect.type),
-      isModifier: effect.type === "modifier",
-      isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier"].includes(effect.type)
-    });
+    const summonActorsByUuid = new Map((game.actors?.contents ?? []).map((actor) => [actor.uuid, { uuid: actor.uuid, name: actor.name }]));
+    const summonEffects = [
+      ...(mechanics.effects ?? []),
+      ...(mechanics.upgrades ?? []).flatMap((upgrade) => upgrade.effects ?? [])
+    ].filter((effect) => effect.type === "summon" && effect.summon?.modelUuid);
+    for (const effect of summonEffects) {
+      const uuid = String(effect.summon.modelUuid).trim();
+      if (summonActorsByUuid.has(uuid)) continue;
+      const actor = await resolveSummonActor(uuid);
+      summonActorsByUuid.set(uuid, {
+        uuid,
+        name: actor?.name ?? localizeSpell("CMET.Spell.Summons.ActorNotFound", "Actor não encontrado")
+      });
+    }
+    const summonActors = [...summonActorsByUuid.values()];
+    const decorateEffect = async (effect, index, prefix) => {
+      const summonUuid = String(effect.summon?.modelUuid ?? "").trim();
+      const summonActor = summonUuid ? await resolveSummonActor(summonUuid) : null;
+      const summonModelName = summonActor?.name
+        ?? (summonUuid ? localizeSpell("CMET.Spell.Summons.ActorNotFound", "Actor não encontrado") : localizeSpell("CMET.Spell.Summons.ActorNotSelected", "Criatura ainda não definida"));
+      return {
+        ...effect, ...conditionField(effect.conditionKey), index, prefix, cardKey: `${prefix}:${effect.id || index}`,
+        collapsed: this._collapsedCards.has(`${prefix}:${effect.id || index}`),
+        operationLabel: game.i18n.localize(SPELL_OPERATION_TYPES.find((entry) => entry.key === effect.type)?.label ?? "CMET.Spell.Operations.Manual"),
+        operationTypes: choices(SPELL_OPERATION_TYPES, effect.type),
+        damageNatures: choices(SPELL_DAMAGE_NATURES, effect.nature),
+        damageTypes: choices(SPELL_DAMAGE_TYPES, effect.damageType),
+        isDamage: effect.type === "damage", isHeal: effect.type === "heal",
+        isCondition: ["conditionAdd", "conditionRemove"].includes(effect.type),
+        isModifier: effect.type === "modifier",
+        isBarrier: effect.type === "barrier",
+        isSummon: effect.type === "summon",
+        summonPlacements: choices(SPELL_SUMMON_PLACEMENTS, effect.summon?.placement),
+        summonMobilities: choices(SPELL_SUMMON_MOBILITIES, effect.summon?.mobility),
+        summonActors: summonActors.map((actor) => ({ ...actor, selected: actor.uuid === summonUuid })),
+        summonModelName,
+        modifierProperties: choices(SPELL_MODIFIER_PROPERTIES.map((entry) => ({ ...entry, label: entry.label })), effect.propertyKey),
+        modifierOperations: choices(SPELL_MODIFIER_OPERATIONS, effect.modifierOperation),
+        modifierTargets: choices(ARMOR_ELEMENTS, effect.modifierTarget),
+        barrierChannels: choices(SPELL_BARRIER_ABSORPTION_CHANNELS, effect.absorption?.channel),
+        showModifierTarget: effect.propertyKey === "damageReduction.revestimento",
+        isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "barrier", "summon"].includes(effect.type)
+      };
+    };
     return {
       ...context, item: this.item, system: this.item.system,
       targetTypes: choices(SPELL_TARGET_TYPES, targeting.type),
       targetRelations: choices(SPELL_TARGET_RELATIONS, targeting.relation),
       rangeModes: choices(SPELL_RANGE_MODES, targeting.rangeMode),
       areaShapes: choices(SPELL_AREA_SHAPES, targeting.areaShape),
+      areaOrigins: choices(SPELL_AREA_ORIGINS, targeting.areaOrigin),
+      areaAttachments: choices(SPELL_AREA_ATTACHMENTS, targeting.areaAttachment),
       defenseTypes: choices(SPELL_DEFENSE_TYPES, defense.type),
       defenseOutcomes: choices(SPELL_DEFENSE_OUTCOMES, defense.successOutcome),
       durationUnits: choices(SPELL_DURATION_UNITS, durationUnit),
-      showRelation: !["self", "area", "point"].includes(targeting.type),
+      showRelation: !["self", "point"].includes(targeting.type),
       showCount: targeting.type === "multiple",
       showArea: targeting.type === "area",
       showRange: targeting.rangeMode === "distance",
@@ -92,13 +146,13 @@ export class MagiaSheet extends CmetTabbedItemSheet {
       durationQuantity: durationUnit === "turns" ? mechanics.durationTurns : mechanics.durationValue,
       durationIsManual: ["rounds", "minutes", "hours", "special"].includes(durationUnit),
       legacyNotes: ["target", "range", "concentration", "duration"].filter((key) => this.item.system[key]).map((key) => ({ label: game.i18n.localize(`CMET.Spell.Fields.${key[0].toUpperCase()}${key.slice(1)}`), value: this.item.system[key] })),
-      effects: (mechanics.effects ?? []).map((effect, index) => decorateEffect(effect, index, "effect")),
-      upgrades: (mechanics.upgrades ?? []).map((upgrade, index) => ({
+      effects: await Promise.all((mechanics.effects ?? []).map((effect, index) => decorateEffect(effect, index, "effect"))),
+      upgrades: await Promise.all((mechanics.upgrades ?? []).map(async (upgrade, index) => ({
         ...upgrade, index, cardKey: `upgrade:${upgrade.id || index}`,
         collapsed: this._collapsedCards.has(`upgrade:${upgrade.id || index}`),
         repeatable: upgrade.maxApplications > 1,
-        nestedEffects: (upgrade.effects ?? []).map((effect, effectIndex) => decorateEffect(effect, effectIndex, `upgrade:${upgrade.id || index}`))
-      })),
+        nestedEffects: await Promise.all((upgrade.effects ?? []).map((effect, effectIndex) => decorateEffect(effect, effectIndex, `upgrade:${upgrade.id || index}`)))
+      }))),
       schools: ATTRIBUTE_DEFINITIONS.find(({ key }) => key === "magia").skills.map((key) => ({ key, label: game.i18n.localize(`CMET.Spell.Schools.${key}`), selected: key === this.item.system.school }))
     };
   }
@@ -133,6 +187,31 @@ export class MagiaSheet extends CmetTabbedItemSheet {
     return this._editQueue;
   }
 
+  #arrayFieldContext(input) {
+    const effectCard = input.closest("[data-spell-effect-id]");
+    const upgradeCard = input.closest("[data-spell-upgrade-id]");
+    return {
+      effectId: effectCard?.dataset.spellEffectId ?? "",
+      upgradeId: upgradeCard?.dataset.spellUpgradeId ?? ""
+    };
+  }
+
+  #effectForField(mechanics, path, { effectId = "", upgradeId = "" } = {}) {
+    const segments = path.split(".").slice(2);
+    if (segments[0] === "effects") {
+      return mechanics.effects?.find((effect) => effect.id === effectId) ?? mechanics.effects?.[Number(segments[1])] ?? null;
+    }
+    if (segments[0] !== "upgrades") return null;
+    const upgrade = mechanics.upgrades?.find((entry) => entry.id === upgradeId) ?? mechanics.upgrades?.[Number(segments[1])];
+    if (segments[2] !== "effects" || !upgrade) return null;
+    return upgrade.effects?.find((effect) => effect.id === effectId) ?? upgrade.effects?.[Number(segments[3])] ?? null;
+  }
+
+  async #renderEdited() {
+    this._uiState.activeTab = this.tabGroups.primary ?? this._uiState.activeTab;
+    await this.render();
+  }
+
   async _onFieldChange(event) {
     const input = event.target.closest("[name]");
     if (!input) return;
@@ -140,15 +219,24 @@ export class MagiaSheet extends CmetTabbedItemSheet {
     const value = readInput(input);
     const conditional = input.matches("[data-spell-conditional]");
     this.#enqueue(async () => {
-      const mechanics = this.item.system.toObject().mechanics;
+      const mechanics = ensureSpellEffectIds(this.item.system.toObject().mechanics);
+      const arrayContext = this.#arrayFieldContext(input);
       if (conditional) {
         const update = this.#draftUpdate(mechanics);
         await this.item.update(update, { render: false });
-        await this.render();
+        await this.#renderEdited();
         return;
       }
-      const array = assignSpellArrayField(mechanics, path, value);
-      if (array) await this.item.update({ [`system.mechanics.${array}`]: mechanics[array] }, { render: false });
+      const array = assignSpellArrayField(mechanics, path, value, arrayContext);
+      if (array) {
+        if (path.endsWith(".summon.modelUuid")) {
+          const actor = await resolveSummonActor(value);
+          const effect = this.#effectForField(mechanics, path, arrayContext);
+          if (effect?.summon) effect.summon.modelName = actor?.name ?? "";
+        }
+        await this.item.update({ [`system.mechanics.${array}`]: mechanics[array] }, { render: false });
+        if (path.endsWith(".summon.modelUuid")) await this.#renderEdited();
+      }
       else if (path === "system.mechanics.concentration.turns") {
         const turns = Math.max(1, Math.trunc(value));
         input.value = String(turns);
@@ -169,15 +257,17 @@ export class MagiaSheet extends CmetTabbedItemSheet {
     const card = input.closest("[data-spell-card]");
     const title = card?.querySelector("[data-spell-card-title]");
     const emptyKey = card?.classList.contains("cmet-spell-upgrade-card") ? "UntitledUpgrade" : "UntitledEffect";
-    if (title) title.textContent = value || game.i18n.localize(`CMET.Spell.Fields.${emptyKey}`);
+    const summonName = card?.querySelector("[data-spell-summon-model-name]")?.value;
+    if (title) title.textContent = value || summonName || game.i18n.localize(`CMET.Spell.Fields.${emptyKey}`);
   }
 
   #draftUpdate(mechanics) {
+    ensureSpellEffectIds(mechanics);
     const update = {};
     for (const input of this.element.querySelectorAll('[name]')) {
       const path = input.name;
       const value = readInput(input);
-      if (assignSpellArrayField(mechanics, path, value)) continue;
+      if (assignSpellArrayField(mechanics, path, value, this.#arrayFieldContext(input))) continue;
       if (path === "system.mechanics.durationQuantity") {
         const unit = this.element.querySelector('[name="system.mechanics.durationUnit"]')?.value;
         update[unit === "turns" ? "system.mechanics.durationTurns" : "system.mechanics.durationValue"] = value;
@@ -208,15 +298,27 @@ export class MagiaSheet extends CmetTabbedItemSheet {
       button.textContent = collapsed ? "+" : "−";
       return;
     }
-    const mechanics = this.item.system.toObject().mechanics;
+    const mechanics = ensureSpellEffectIds(this.item.system.toObject().mechanics);
     const update = this.#draftUpdate(mechanics);
     const index = Number(button.dataset.index);
     const upgradeIndex = Number(button.dataset.upgradeIndex);
     const valid = (array, i) => Number.isInteger(i) && i >= 0 && i < array.length;
+    const entryIndex = (array, entryId, fallback) => {
+      const byId = entryId ? array.findIndex((entry) => entry.id === entryId) : -1;
+      return byId >= 0 ? byId : fallback;
+    };
     const move = (array, i, delta) => {
       if (!valid(array, i) || !valid(array, i + delta)) return;
       [array[i], array[i + delta]] = [array[i + delta], array[i]];
     };
+    const effectId = button.dataset.effectId ?? "";
+    const upgradeId = button.dataset.upgradeId ?? "";
+    const effectIndex = entryIndex(mechanics.effects, effectId, index);
+    const selectedUpgradeIndex = entryIndex(mechanics.upgrades, upgradeId, Number.isInteger(upgradeIndex) ? upgradeIndex : index);
+    const selectedUpgrade = mechanics.upgrades[selectedUpgradeIndex];
+    const nestedEffectIndex = selectedUpgrade
+      ? entryIndex(selectedUpgrade.effects ?? [], effectId, index)
+      : -1;
     let createdKey = null;
     switch (action) {
       case "add-effect": {
@@ -225,26 +327,26 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         createdKey = `effect:${effect.id}`;
         break;
       }
-      case "remove-effect": if (valid(mechanics.effects, index)) mechanics.effects.splice(index, 1); break;
-      case "move-effect-up": move(mechanics.effects, index, -1); break;
-      case "move-effect-down": move(mechanics.effects, index, 1); break;
+      case "remove-effect": if (valid(mechanics.effects, effectIndex)) mechanics.effects.splice(effectIndex, 1); break;
+      case "move-effect-up": move(mechanics.effects, effectIndex, -1); break;
+      case "move-effect-down": move(mechanics.effects, effectIndex, 1); break;
       case "add-upgrade": {
         const upgrade = { id: foundry.utils.randomID(), name: "", description: "", manaCost: 0, applications: 1, maxApplications: 1, effects: [] };
         mechanics.upgrades.push(upgrade);
         createdKey = `upgrade:${upgrade.id}`;
         break;
       }
-      case "remove-upgrade": if (valid(mechanics.upgrades, index)) mechanics.upgrades.splice(index, 1); break;
-      case "move-upgrade-up": move(mechanics.upgrades, index, -1); break;
-      case "move-upgrade-down": move(mechanics.upgrades, index, 1); break;
-      case "add-upgrade-effect": if (valid(mechanics.upgrades, index)) {
+      case "remove-upgrade": if (valid(mechanics.upgrades, selectedUpgradeIndex)) mechanics.upgrades.splice(selectedUpgradeIndex, 1); break;
+      case "move-upgrade-up": move(mechanics.upgrades, selectedUpgradeIndex, -1); break;
+      case "move-upgrade-down": move(mechanics.upgrades, selectedUpgradeIndex, 1); break;
+      case "add-upgrade-effect": if (valid(mechanics.upgrades, selectedUpgradeIndex)) {
         const effect = createSpellEffect();
-        mechanics.upgrades[index].effects.push(effect);
-        createdKey = `upgrade:${mechanics.upgrades[index].id}:${effect.id}`;
+        mechanics.upgrades[selectedUpgradeIndex].effects.push(effect);
+        createdKey = `upgrade:${mechanics.upgrades[selectedUpgradeIndex].id}:${effect.id}`;
       } break;
-      case "remove-upgrade-effect": if (valid(mechanics.upgrades, upgradeIndex) && valid(mechanics.upgrades[upgradeIndex].effects, index)) mechanics.upgrades[upgradeIndex].effects.splice(index, 1); break;
-      case "move-upgrade-effect-up": if (valid(mechanics.upgrades, upgradeIndex)) move(mechanics.upgrades[upgradeIndex].effects, index, -1); break;
-      case "move-upgrade-effect-down": if (valid(mechanics.upgrades, upgradeIndex)) move(mechanics.upgrades[upgradeIndex].effects, index, 1); break;
+      case "remove-upgrade-effect": if (selectedUpgrade && valid(selectedUpgrade.effects, nestedEffectIndex)) selectedUpgrade.effects.splice(nestedEffectIndex, 1); break;
+      case "move-upgrade-effect-up": if (selectedUpgrade) move(selectedUpgrade.effects, nestedEffectIndex, -1); break;
+      case "move-upgrade-effect-down": if (selectedUpgrade) move(selectedUpgrade.effects, nestedEffectIndex, 1); break;
       default: return;
     }
     this._uiState.activeTab = this.tabGroups.primary ?? this._uiState.activeTab;
