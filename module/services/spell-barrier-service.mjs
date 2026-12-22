@@ -31,6 +31,10 @@ function effectCollection(actor) {
   return actor?.effects?.contents ?? actor?.effects ?? [];
 }
 
+function shouldRemoveOnZero(barrier) {
+  return barrier?.removeOnZero !== false;
+}
+
 async function deleteBarrierEffect(actor, effectId) {
   if (!effectId || !actor?.deleteEmbeddedDocuments) return;
   const effect = effectCollection(actor).find((entry) => entry.id === effectId);
@@ -72,7 +76,7 @@ export function resolveBarrierAbsorption(current, maximum, incoming) {
 }
 
 export function getActiveBarriers(actor, { now = currentWorldTime() } = {}) {
-  return barriersFrom(actor).filter((barrier) => barrier?.active !== false && !isSpellDurationExpired(barrier.duration, { now }));
+  return barriersFrom(actor).filter((barrier) => barrier?.active !== false && Number(barrier.current) > 0 && !isSpellDurationExpired(barrier.duration, { now }));
 }
 
 export async function expireBarriers(actor, { now = currentWorldTime() } = {}) {
@@ -88,10 +92,12 @@ export async function expireBarriers(actor, { now = currentWorldTime() } = {}) {
 async function createBarrierDirect({ targetActor, sourceActor, sourceItem, spellInstanceId, effect = {}, mechanics = {}, turnKey = null } = {}) {
   if (!targetActor?.setFlag) throw new Error("CMET | O Actor protegido não suporta barreiras persistentes.");
   const current = barriersFrom(targetActor);
+  const sourceKey = sourceItem?.uuid ?? sourceItem?.id ?? null;
   const existing = current.find((entry) => entry.active !== false
-    && entry.spellInstanceId === spellInstanceId
-    && entry.sourceItemUuid === sourceItem?.uuid);
-  if (existing) return { barrier: existing, created: false };
+    && sourceKey
+    && (entry.sourceItemUuid === sourceKey || entry.sourceItemId === sourceKey)
+    && effect.barrierStacking !== "stack");
+  if (existing) return { barrier: existing, created: false, alreadyActive: true };
 
   const maximum = Math.max(0, amount(effect.amount));
   if (maximum <= 0) return { barrier: null, created: false, code: "invalidBarrierAmount" };
@@ -108,6 +114,8 @@ async function createBarrierDirect({ targetActor, sourceActor, sourceItem, spell
     createdAt: currentWorldTime(),
     duration: createSpellDuration(mechanics, { turnKey }),
     absorption: effect.absorption ?? null,
+    barrierStacking: effect.barrierStacking ?? "preserve",
+    removeOnZero: effect.removeOnZero !== false,
     active: true,
     destroyed: false,
     activeEffectId: null
@@ -160,6 +168,8 @@ function createAreaBarrierRecord({ sourceActor, sourceItem, targetScene, spellIn
     createdAt: currentWorldTime(),
     duration: createSpellDuration(mechanics),
     absorption: effect.absorption ?? null,
+    barrierStacking: effect.barrierStacking ?? "preserve",
+    removeOnZero: effect.removeOnZero !== false,
     active: maximum > 0,
     destroyed: false,
     regionId: null,
@@ -191,7 +201,7 @@ export function getActiveAreaBarriers({ token = null, actor = null, scene = glob
   if (!candidate) return [];
   return SpellRegionService.getActiveSpellRegions({ scene }).flatMap((region) => {
     const flag = SpellRegionService.getSpellRegionFlag(region);
-    if (!flag?.barrier?.active || !SpellRegionService.isTokenInRegion(region, candidate)) return [];
+    if (!flag?.barrier?.active || Number(flag.barrier.current) <= 0 || !SpellRegionService.isTokenInRegion(region, candidate)) return [];
     return [{ region, barrier: flag.barrier }];
   });
 }
@@ -206,10 +216,14 @@ async function absorbAreaDamageDirect(candidate, incoming, { damageGroups = [] }
   const remainingDamage = input.bypassed + resolution.remainingDamage;
   const updated = { ...barrier, current: resolution.next };
   if (resolution.destroyed) {
-    updated.active = false;
+    updated.active = shouldRemoveOnZero(barrier) ? false : true;
     updated.destroyed = true;
     updated.destroyedAt = currentWorldTime();
-    await SpellRegionService.deleteSpellRegion(region, { reason: "destroyed" });
+    if (shouldRemoveOnZero(barrier)) await SpellRegionService.deleteSpellRegion(region, { reason: "destroyed" });
+    else {
+      const flag = SpellRegionService.getSpellRegionFlag(region);
+      await SpellRegionService.updateSpellRegionFlag(region, { ...flag, barrier: updated });
+    }
   } else {
     const flag = SpellRegionService.getSpellRegionFlag(region);
     await SpellRegionService.updateSpellRegionFlag(region, { ...flag, barrier: updated });
@@ -370,11 +384,13 @@ export async function absorbDamage(actor, incoming, { barrierId = null, token = 
   const updated = { ...barrier, current: resolution.next };
   const stored = barriersFrom(actor);
   if (resolution.destroyed) {
-    updated.active = false;
+    updated.active = shouldRemoveOnZero(barrier) ? false : true;
     updated.destroyed = true;
     updated.destroyedAt = currentWorldTime();
-    if (actor?.setFlag) await actor.setFlag(scope(), BARRIER_FLAG, stored.filter((entry) => entry.id !== barrier.id));
-    await deleteBarrierEffect(actor, barrier.activeEffectId);
+    if (shouldRemoveOnZero(barrier)) {
+      if (actor?.setFlag) await actor.setFlag(scope(), BARRIER_FLAG, stored.filter((entry) => entry.id !== barrier.id));
+      await deleteBarrierEffect(actor, barrier.activeEffectId);
+    } else if (actor?.setFlag) await actor.setFlag(scope(), BARRIER_FLAG, stored.map((entry) => entry.id === barrier.id ? updated : entry));
   } else if (actor?.setFlag) {
     await actor.setFlag(scope(), BARRIER_FLAG, stored.map((entry) => entry.id === barrier.id ? updated : entry));
   }

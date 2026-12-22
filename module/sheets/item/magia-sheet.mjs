@@ -1,5 +1,5 @@
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
-import { createSpellEffect, SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_DURATION_UNITS, SPELL_OPERATION_TYPES, SPELL_RANGE_MODES, SPELL_TARGET_RELATIONS, SPELL_TARGET_TYPES, SPELL_MODIFIER_PROPERTIES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES } from "../../config/spell-config.mjs";
+import { createSpellEffect, SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_BARRIER_STACKING, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_DURATION_UNITS, SPELL_OPERATION_TYPES, SPELL_RANGE_MODES, SPELL_TARGET_RELATIONS, SPELL_TARGET_TYPES, SPELL_MODIFIER_PROPERTIES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES } from "../../config/spell-config.mjs";
 import { ARMOR_ELEMENTS } from "../../config/armor-config.mjs";
 import { assignSpellArrayField, ensureSpellEffectIds } from "../../services/spell-sheet-data.mjs";
 import { getConditionStatusOptions, resolveConditionKey } from "../../services/combat-condition-service.mjs";
@@ -142,6 +142,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         modifierOperations: choices(SPELL_MODIFIER_OPERATIONS, effect.modifierOperation),
         modifierTargets: choices(ARMOR_ELEMENTS, effect.modifierTarget),
         barrierChannels: choices(SPELL_BARRIER_ABSORPTION_CHANNELS, effect.absorption?.channel),
+        barrierStacking: choices(SPELL_BARRIER_STACKING, effect.barrierStacking),
         showModifierTarget: effect.propertyKey === "damageReduction.revestimento",
         isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "barrier", "summon"].includes(effect.type)
       };
