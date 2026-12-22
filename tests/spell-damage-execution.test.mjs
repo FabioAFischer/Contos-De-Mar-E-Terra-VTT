@@ -37,7 +37,7 @@ globalThis.ChatMessage = {
   create: async (data) => { chatMessages.push(data); return data; }
 };
 
-const { resolveSpellCast, resolveDefenseConsequence, handleSpellTurnStart, handleSpellTurnEnd } = await import("../module/services/spell-casting-service.mjs");
+const { resolveSpellCast, resolveDefenseConsequence, handleSpellTurnStart, handleSpellTurnEnd, calculateSpellManaCost } = await import("../module/services/spell-casting-service.mjs");
 const { applyNamedCondition } = await import("../module/services/combat-condition-service.mjs");
 
 function actor({ id: actorId, hp = 30, armor = [], name = actorId, fortitude = 50 } = {}) {
@@ -85,6 +85,30 @@ function reset() {
   rendered.length = 0;
 }
 
+function arcaneShieldSpell(upgrades = []) {
+  return {
+    id: "arcane-shield",
+    uuid: "Item.arcane-shield",
+    name: "Escudo Arcano",
+    type: "magia",
+    system: {
+      school: "abjuracao",
+      manaCost: 6,
+      duration: "1 hora",
+      mechanics: {
+        targeting: { type: "self", rangeMode: "touch", range: 0 },
+        defense: { type: "none" },
+        concentration: { required: false, turns: 0 },
+        durationUnit: "hours",
+        durationValue: 1,
+        durationTurns: 0,
+        effects: [{ id: "shield-base", type: "barrier", amount: 30, barrierStacking: "preserve", removeOnZero: true }],
+        upgrades
+      }
+    }
+  };
+}
+
 test("conjuração falha sem rolar dano; sucesso publica uma Roll nativa", async () => {
   reset();
   const target = actor({ id: "target" });
@@ -101,6 +125,27 @@ test("conjuração falha sem rolar dano; sucesso publica uma Roll nativa", async
   assert.equal(damageMessage.rolls.length, 1);
   assert.equal(damageMessage.rolls[0].formula, "(2d6)");
   assert.equal(target.system.resources.vida.value, 21);
+});
+
+test("Escudo Arcano usa 30 PV e soma +10 por aprimoramento de 4 Mana", async () => {
+  reset();
+  const upgrade = { id: "shield-upgrade", manaCost: 4, maxApplications: 2, effects: [{ id: "shield-extra", type: "barrier", amount: 10 }] };
+  const item = arcaneShieldSpell([upgrade]);
+  assert.equal(calculateSpellManaCost(item), 6);
+  assert.equal(calculateSpellManaCost(item, [{ id: upgrade.id }]), 10);
+  assert.equal(calculateSpellManaCost(item, [{ id: upgrade.id, applications: 2 }]), 14);
+
+  const base = actor({ id: "shield-base-target" });
+  await resolveSpellCast({ actor: base, item, targetTokens: [{ actor: base }], castingResult: { success: true } });
+  assert.equal(base.getFlag(game.system.id, "spellBarriers")[0].maximum, 30);
+
+  const oneUpgrade = actor({ id: "shield-one-upgrade" });
+  await resolveSpellCast({ actor: oneUpgrade, item, selectedUpgrades: [{ id: upgrade.id, applications: 1 }], targetTokens: [{ actor: oneUpgrade }], castingResult: { success: true } });
+  assert.equal(oneUpgrade.getFlag(game.system.id, "spellBarriers")[0].maximum, 40);
+
+  const twoUpgrades = actor({ id: "shield-two-upgrades" });
+  await resolveSpellCast({ actor: twoUpgrades, item, selectedUpgrades: [{ id: upgrade.id, applications: 2 }], targetTokens: [{ actor: twoUpgrades }], castingResult: { success: true } });
+  assert.equal(twoUpgrades.getFlag(game.system.id, "spellBarriers")[0].maximum, 50);
 });
 
 test("Evocação de alvo único aplica dano ao Actor selecionado e publica defesa e resultado", async () => {

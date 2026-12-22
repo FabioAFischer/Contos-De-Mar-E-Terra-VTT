@@ -40,7 +40,8 @@ async function applyDamageDirectUnlocked(actor, amount, options = {}) {
     damageAfterBarriers: barrier.remainingDamage,
     barrier,
     barrierAbsorbed: barrier.absorbed,
-    barrierDestroyed: barrier.destroyed.length > 0
+    barrierDestroyed: barrier.destroyed.length > 0,
+    barrierRemaining: barrier.barrier?.current ?? null
   };
   if (combined.hpAfter !== combined.hpBefore) {
     await actor.update({ "system.resources.vida.value": combined.hpAfter });

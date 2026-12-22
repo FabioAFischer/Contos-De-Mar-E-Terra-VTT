@@ -695,7 +695,7 @@ async function applySpellEffect(effect, target, multiplier, instanceId, preRolle
       turnKey
     });
     if (!result.barrier) throw new SpellCastingError("barrierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.barrierApplyFailed"));
-    return { type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created };
+    return { type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created, alreadyActive: result.alreadyActive === true };
   }
   if (effect.type === "modifier") {
     const result = await SpellModifierService.createSpellModifier({
@@ -752,7 +752,10 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
       const key = effect.type === "conditionRemove" ? "CMET.Spell.Chat.EffectRemoveFailed" : "CMET.Spell.Chat.EffectApplyFailed";
       return `<p>${targetName} — ${game.i18n.localize(key)}</p>`;
     }
-    if (effect.type === "barrier") return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.BarrierCreated", { amount: effect.maximum })}</p>`;
+    if (effect.type === "barrier") {
+      const key = effect.alreadyActive ? "CMET.Spell.BarrierAlreadyActive" : "CMET.Spell.Chat.BarrierCreated";
+      return `<p>${targetName} — ${game.i18n.format(key, { amount: effect.maximum, current: effect.current })}</p>`;
+    }
     if (effect.type === "modifier") return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.ModifierApplied", { amount: effect.value })}</p>`;
     if (effect.type === "summon") return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.SummonCreated", { quantity: effect.quantity, model: effect.modelName })}</p>`;
     if (effect.type === "conditionAdd" && effect.applied === false) return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EffectAlreadyActive")}</p>`;
