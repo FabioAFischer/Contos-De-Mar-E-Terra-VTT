@@ -22,6 +22,7 @@ const ACTIVE_SPELLS_FLAG = "spellEffects";
 const PERIODIC_EFFECTS_FLAG = "spellPeriodicEffects";
 const CONCENTRATION_FLAG = "concentration";
 const activeAttempts = new Map();
+const areaHealingMutationQueues = new Map();
 
 export class SpellCastingError extends Error {
   constructor(code, message) {
@@ -364,7 +365,13 @@ async function removeSpellInstanceEffects(instance, fallbackActor = null) {
 function areaTargetAllowed({ actor, casterToken, token, relation }) {
   if (relation === "self") return getTargetActor(token) === actor || token === casterToken;
   if (relation === "enemy") return token !== casterToken && arePotentialAdversaries(casterToken, token);
-  if (relation === "ally") return token === casterToken || !arePotentialAdversaries(casterToken, token);
+  if (relation === "ally") {
+    if (token === casterToken) return true;
+    const casterDisposition = Number(casterToken?.document?.disposition);
+    const targetDisposition = Number(token?.document?.disposition);
+    if (Number.isFinite(casterDisposition) && Number.isFinite(targetDisposition)) return casterDisposition === targetDisposition;
+    return !arePotentialAdversaries(casterToken, token);
+  }
   if (relation === "object") return Boolean(token?.document?.actor ?? token?.actor);
   return true;
 }
@@ -403,7 +410,26 @@ function persistentSpellEffects(item, mechanics, selectedUpgrades) {
   return [...configured, { id: "incendiar-periodic-damage", name: item.name, type: "damage", formula: "1d8", nature: "magical", damageType: "fogo", periodic: true, testSkillKey: "fortitude", failureConditionKey: "queimado" }];
 }
 
-function aggregatePersistentEffects(effects) {
+function aggregatePeriodicAreaHealingEffects(effects, mechanics = {}) {
+  if (mechanics?.targeting?.type !== "area") return effects;
+  const healing = effects.filter((effect) => effect.type === "heal" && effect.periodic);
+  if (healing.length < 2) return effects;
+  const formulas = healing.map((effect) => String(effect.formula ?? "").trim() || String(number(effect.amount)));
+  const combined = {
+    ...healing[0],
+    formula: formulas.map((formula) => `(${formula})`).join("+"),
+    sourceEffectIds: healing.map((effect) => effect.id).filter(Boolean)
+  };
+  let inserted = false;
+  return effects.flatMap((effect) => {
+    if (effect.type !== "heal" || !effect.periodic) return [effect];
+    if (inserted) return [];
+    inserted = true;
+    return [combined];
+  });
+}
+
+function aggregatePersistentEffects(effects, mechanics = {}) {
   const result = [];
   const aggregate = new Map();
   for (const effect of effects) {
@@ -430,7 +456,7 @@ function aggregatePersistentEffects(effects) {
     }
     result.push(effect);
   }
-  return result;
+  return aggregatePeriodicAreaHealingEffects(result, mechanics);
 }
 
 function applySelectedModifierChoices(effects, selectedModifiers = {}) {
@@ -563,7 +589,8 @@ async function applyHeal(actor, amount) {
   const current = number(actor?.system?.resources?.vida?.value, 0);
   const configuredMax = Number(actor?.system?.resources?.vida?.max);
   const derived = actor?.type === "personagem" ? calculateCharacterDerivedData(actor.system).vidaMax : null;
-  const max = Number.isFinite(configuredMax) ? configuredMax : Number.isFinite(Number(derived)) ? Number(derived) : Infinity;
+  const derivedValue = derived == null ? NaN : Number(derived);
+  const max = Number.isFinite(configuredMax) ? configuredMax : Number.isFinite(derivedValue) ? derivedValue : Infinity;
   const derivedMax = Number.isFinite(max) ? max : current + amount;
   const next = Math.min(derivedMax, Math.max(0, current + amount));
   if (actor?.update && next !== current) await actor.update({ "system.resources.vida.value": next });
@@ -577,6 +604,16 @@ async function sendSummonAuraHeal({ caster, record, target, formula, rolled, hea
   const targetName = target?.name ?? target?.id ?? "criatura";
   const amount = Number(healing?.amount ?? 0);
   const content = `<article class="cmet-roll-card cmet-spell-effect-card"><h3 class="cmet-roll-context">${escape(orbName)}</h3><p>${game.i18n.format("CMET.Spell.Chat.SummonAuraHeal", { orb: escape(orbName), target: escape(targetName), formula: escape(formula), roll: rolled, amount })}</p></article>`;
+  await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: caster }), content });
+}
+
+async function sendPeriodicHeal({ caster, spell, target, formula, rolled, healing } = {}) {
+  if (!globalThis.ChatMessage?.create) return;
+  const escape = globalThis.foundry?.utils?.escapeHTML ?? ((value) => String(value ?? ""));
+  const spellName = spell?.itemName ?? "Magia de Restauração";
+  const targetName = target?.name ?? target?.id ?? "criatura";
+  const amount = Number(healing?.amount ?? 0);
+  const content = `<article class="cmet-roll-card cmet-spell-effect-card"><h3 class="cmet-roll-context">${escape(spellName)}</h3><p>${game.i18n.format("CMET.Spell.Chat.PeriodicHeal", { spell: escape(spellName), target: escape(targetName), formula: escape(formula), roll: rolled, amount })}</p></article>`;
   await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: caster }), content });
 }
 
@@ -734,7 +771,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
   }
   const selectedEffects = applySelectedModifierChoices(persistentSpellEffects(item, mechanics, selectedUpgrades), selectedModifiers);
   validateModifierSelections(selectedEffects);
-  const effects = aggregatePersistentEffects(selectedEffects);
+  const effects = aggregatePersistentEffects(selectedEffects, mechanics);
   const summonEffects = SpellSummonService.resolveSummonEffects(effects);
   const instanceId = foundry.utils.randomID();
   let areaRegion = null;
@@ -835,6 +872,9 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
   const durationTurns = hasPeriodicEffects
     ? periodicDuration(item, mechanics, selectedUpgrades)
     : ["turns", "rounds"].includes(spellDuration.unit) ? spellDuration.value : 0;
+  const periodicEffects = effects.filter((effect) => effect.periodic).map((effect) => ({ ...effect }));
+  const hasAreaPeriodicHealing = mechanics.targeting.type === "area"
+    && periodicEffects.some((effect) => effect.type === "heal");
   for (const outcome of outcomes) {
     const periodic = effects.filter((effect) => effect.type === "damage" && effect.periodic);
     if (!periodic.length || durationTurns <= 0 || outcome.defense.effect === "manual" || outcome.defense.prevented) continue;
@@ -866,9 +906,11 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     durationValue: spellDuration.value,
     durationExpiresAt: spellDuration.expiresAt,
     duration: item.system.duration,
-    durationTurns: hasPeriodicEffects ? 0 : durationTurns,
-    durationRemaining: hasPeriodicEffects ? 0 : durationTurns,
+    durationTurns: hasAreaPeriodicHealing ? durationTurns : hasPeriodicEffects ? 0 : durationTurns,
+    durationRemaining: hasAreaPeriodicHealing ? durationTurns : hasPeriodicEffects ? 0 : durationTurns,
     lastDurationTurnKey: validation?.turnKey ?? null,
+    periodicEffects,
+    areaHealingLastTurnKeys: hasAreaPeriodicHealing ? {} : null,
     outcomes
   };
   active.summonIds = summonResult.summons.map(({ id }) => id);
@@ -1054,6 +1096,86 @@ function targetTurnKey(combatant) {
     ? `${combat.id}:${combat.round}:${combat.turn}:${combatant.id}` : null;
 }
 
+async function enqueueAreaHealingMutation(instanceId, operation) {
+  const previous = areaHealingMutationQueues.get(instanceId) ?? Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  const queued = previous.then(() => current);
+  areaHealingMutationQueues.set(instanceId, queued);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (areaHealingMutationQueues.get(instanceId) === queued) areaHealingMutationQueues.delete(instanceId);
+  }
+}
+
+function pruneAreaHealingTurnKeys(keys, turnKey) {
+  const prefix = String(turnKey ?? "").split(":").slice(0, 3).join(":");
+  if (!prefix) return {};
+  return Object.fromEntries(Object.entries(keys ?? {}).filter(([, value]) => String(value).startsWith(`${prefix}:`)));
+}
+
+function tokenForCombatant(combatant) {
+  const direct = combatant?.token?.object ?? combatant?.token;
+  if (direct) return direct;
+  const tokenId = combatant?.tokenId;
+  return tokenId
+    ? [...(globalThis.canvas?.tokens?.placeables ?? [])].find((token) => (token.document?.id ?? token.id) === tokenId) ?? null
+    : null;
+}
+
+async function processAreaPeriodicHealing({ combatant, turnKey } = {}) {
+  const targetActor = combatant?.actor;
+  const targetToken = tokenForCombatant(combatant);
+  if (!targetActor || !targetToken || !turnKey) return false;
+  const scene = combatant?.combat?.scene ?? globalThis.canvas?.scene;
+  let changed = false;
+  for (const caster of trackedActors()) {
+    const active = caster.getFlag?.(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG);
+    if (!Array.isArray(active)) continue;
+    for (const spell of active) {
+      const periodicHealing = (spell.periodicEffects ?? []).filter((effect) => effect.type === "heal" && effect.periodic);
+      if (!periodicHealing.length || spell.area?.type !== "area") continue;
+      const region = SpellRegionService.getActiveSpellRegions({ scene, instanceId: spell.id })[0];
+      if (!region || !SpellRegionService.isTokenInRegion(region, targetToken)) continue;
+      const casterToken = SpellRegionService.getActorToken(caster, globalThis.canvas);
+      if (!areaTargetAllowed({ actor: caster, casterToken, token: targetToken, relation: spell.area.relation ?? "ally" })) continue;
+      const targetTokenId = targetToken.document?.id ?? targetToken.id ?? combatant.id ?? targetActor.id;
+      const processed = await enqueueAreaHealingMutation(spell.id, async () => {
+        const currentActive = caster.getFlag?.(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG);
+        const currentSpell = Array.isArray(currentActive) ? currentActive.find((entry) => entry.id === spell.id) : null;
+        if (!currentSpell) return false;
+        const turnKeys = pruneAreaHealingTurnKeys(currentSpell.areaHealingLastTurnKeys, turnKey);
+        if (turnKeys[targetTokenId] === turnKey) return false;
+        turnKeys[targetTokenId] = turnKey;
+        const markedSpell = { ...currentSpell, areaHealingLastTurnKeys: turnKeys };
+        await caster.setFlag(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG, currentActive.map((entry) => entry.id === currentSpell.id ? markedSpell : entry));
+        const effect = periodicHealing[0];
+        const formula = String(effect.formula ?? "").trim() || String(number(effect.amount));
+        try {
+          const rolled = await evaluateFormula(formula);
+          const healing = await applyHeal(targetActor, rolled?.total ?? 0);
+          await sendPeriodicHeal({ caster, spell: markedSpell, target: targetActor, formula, rolled: rolled?.total ?? 0, healing });
+        } catch (error) {
+          console.error("CMET | Falha ao processar a cura periódica da área.", {
+            spellInstanceId: currentSpell.id,
+            itemName: currentSpell.itemName,
+            targetTokenId,
+            turnKey,
+            formula,
+            error
+          });
+        }
+        return true;
+      });
+      if (processed) changed = true;
+    }
+  }
+  return changed;
+}
+
 async function postPeriodicDamage(actor, combatant, { formula, nature, type, sourceName }) {
   const rolled = await DamageRollService.rollConfiguredDamage([{ formula, nature, type, name: sourceName }]);
   if (!rolled) return null;
@@ -1096,6 +1218,7 @@ export async function handleSpellTurnStart(combatant, { turnKey = targetTurnKey(
   const actor = combatant?.actor;
   if (!actor || !turnKey) return false;
   let changed = await SpellSummonService.processSummonTurnStart({ combatant, applyHeal, sendHeal: sendSummonAuraHeal });
+  if (await processAreaPeriodicHealing({ combatant, turnKey })) changed = true;
   const stored = actor.getFlag?.(FLAG_SCOPE(), PERIODIC_EFFECTS_FLAG);
   const entries = Array.isArray(stored) ? stored : [];
   const remaining = [];
