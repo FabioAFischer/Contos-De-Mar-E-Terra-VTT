@@ -46,3 +46,13 @@ test("modificador expira sem remover proteção de outra origem", async () => {
   const remaining = SpellModifierService.getActiveSpellModifiers(target);
   assert.deepEqual(remaining.map(({ id }) => id), ["other"]);
 });
+
+test("Armadura Arcana mantém as duas características e aplica somente a redução do canal atingido", async () => {
+  const target = actor();
+  await SpellModifierService.createSpellModifier({ targetActor: target, sourceItem: { uuid: "Item.armor", name: "Armadura Arcana" }, spellInstanceId: "instance-armor-dual", sourceEffectId: "armor:first", effect: { propertyKey: "damageReduction.encouracado", modifierValue: 6 }, mechanics: { durationUnit: "rounds", durationValue: 5 } });
+  await SpellModifierService.createSpellModifier({ targetActor: target, sourceItem: { uuid: "Item.armor", name: "Armadura Arcana" }, spellInstanceId: "instance-armor-dual", sourceEffectId: "armor:second", effect: { propertyKey: "damageReduction.absorcao", modifierValue: 5 }, mechanics: { durationUnit: "rounds", durationValue: 5 } });
+  const sources = SpellModifierService.collectSpellReductionSources(target);
+  assert.deepEqual(sources.map(({ amount, target }) => ({ amount, target })), [{ amount: 6, target: "cortante" }, { amount: 5, target: "impacto" }]);
+  assert.equal(resolveDamageGroup({ nature: "physical", type: "cortante", rawDamage: 10 }, sources).finalDamage, 4);
+  assert.equal(resolveDamageGroup({ nature: "physical", type: "impacto", rawDamage: 10 }, sources).finalDamage, 5);
+});

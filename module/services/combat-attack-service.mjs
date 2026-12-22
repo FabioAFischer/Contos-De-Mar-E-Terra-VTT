@@ -16,6 +16,7 @@ import { applyConditionalAbilityDaEffects } from "./ability-da-service.mjs";
 import { getMarcoAuraModifier } from "./ability-da-marco-service.mjs";
 import { getDraummaModifierSources, getDraummaSkillModifier, recordDraummaAttackHit, resolveDraummaMagicRedistribution } from "./ability-da-draumma-service.mjs";
 import { getNorisUnarmedDamageModifiers, getNorisFrenzy, isNorisActor, isNorisGuardActive, breakNorisGuard, recordNorisFrenzyHit, spendNorisFrenzy } from "./ability-da-noris-service.mjs";
+import { SpellEvasionService } from "./spell-evasion-service.mjs";
 
 export const SUCCESS_RANK = Object.freeze({
   [SKILL_ROLL_DEGREES.NORMAL_SUCCESS]: 1,
@@ -544,6 +545,21 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
       for (const currentTargetToken of selectedTargets) {
         const currentTargetCombatant = getCombatantForToken(combat, currentTargetToken);
         if (!currentTargetCombatant?.actor) continue;
+        let evasion = { evaded: false };
+        try {
+          evasion = await SpellEvasionService.consumeSpellEvasion({
+            targetActor: currentTargetCombatant.actor,
+            attacker: actor,
+            attackerToken,
+            targetToken: currentTargetToken
+          });
+        } catch (error) {
+          console.warn("CMET | Falha ao verificar o Manto de Dissipação; o ataque seguirá o fluxo normal.", error);
+        }
+        if (evasion.evaded) {
+          if (!multiTargetAttack) await updateSkillRollMessage(attackMessage, "AttackEvaded");
+          continue;
+        }
         const defenseResult = await resolveDefense({ targetCombatant: currentTargetCombatant, targetActor: currentTargetCombatant.actor, attacker: actor, item, attack, projectile: isPhysicalProjectileAttack(item, { thrownAttack }) });
         const { defense, reason } = defenseResult;
         const outcome = compareAttackAndDefense(attack, defense);

@@ -12,6 +12,7 @@ import { calculateCharacterDerivedData } from "./character-calculations.mjs";
 import { requestSpellDefense } from "./combat-attack-service.mjs";
 import { SpellBarrierService } from "./spell-barrier-service.mjs";
 import { SpellModifierService } from "./spell-modifier-service.mjs";
+import { SpellEvasionService } from "./spell-evasion-service.mjs";
 import { SpellRegionService } from "./spell-region-service.mjs";
 import { SpellSummonService } from "./spell-summon-service.mjs";
 import { createSpellDuration, currentWorldTime } from "./spell-effect-duration-service.mjs";
@@ -351,6 +352,7 @@ async function removeSpellInstanceEffects(instance, fallbackActor = null) {
   for (const target of targets) {
     await SpellBarrierService.removeBarriersBySpellInstance(target, instance.id, { reason: "spell-ended" });
     await SpellModifierService.removeSpellModifiersByInstance(target, instance.id, { reason: "spell-ended" });
+    await SpellEvasionService.removeSpellEvasionsByInstance(target, instance.id, { reason: "spell-ended" });
     for (const effect of instance.outcomes?.find?.((outcome) => outcome.targetId === target.id)?.effects ?? []) {
       if (effect.type === "conditionAdd") await clearNamedCondition(target, effect.conditionKey, { source: instance.id });
     }
@@ -391,7 +393,7 @@ function resolveSpellTargets({ actor, mechanics, targetTokens = [], areaRegion =
 
 function areaHasPersistentEffects(item, mechanics, effects) {
   return mechanics.durationUnit !== "instant"
-    || effects.some((effect) => effect.type === "barrier" || effect.type === "modifier" || effect.type === "conditionAdd" || effect.periodic)
+    || effects.some((effect) => ["barrier", "modifier", "armorReduction", "evasion", "conditionAdd"].includes(effect.type) || effect.periodic)
     || isIncendiar(item);
 }
 
@@ -459,10 +461,14 @@ function aggregatePersistentEffects(effects, mechanics = {}) {
   return aggregatePeriodicAreaHealingEffects(result, mechanics);
 }
 
-function applySelectedModifierChoices(effects, selectedModifiers = {}) {
+function applySelectedModifierChoices(effects, selectedModifiers = {}, selectedArmorReductions = {}) {
   return effects.map((effect) => {
-    if (effect.type !== "modifier" || !effect.id || !selectedModifiers[effect.id]) return effect;
-    return { ...effect, ...selectedModifiers[effect.id] };
+    if (!effect.id) return effect;
+    if (effect.type === "modifier" && selectedModifiers[effect.id]) return { ...effect, ...selectedModifiers[effect.id] };
+    if (effect.type === "armorReduction" && selectedArmorReductions[effect.id]) {
+      return { ...effect, armorReduction: { ...effect.armorReduction, ...selectedArmorReductions[effect.id] } };
+    }
+    return effect;
   });
 }
 
@@ -711,6 +717,36 @@ async function applySpellEffect(effect, target, multiplier, instanceId, preRolle
     if (!result.modifier) throw new SpellCastingError("modifierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.modifierApplyFailed"));
     return { type: "modifier", modifierId: result.modifier.id, propertyKey: result.modifier.propertyKey, value: result.modifier.value, target: result.modifier.target, created: result.created };
   }
+  if (effect.type === "armorReduction") {
+    const configured = effect.armorReduction ?? {};
+    const entries = [
+      { propertyKey: configured.firstProperty, modifierValue: configured.firstValue, modifierTarget: configured.firstTarget, suffix: "first" },
+      { propertyKey: configured.secondProperty, modifierValue: configured.secondValue, modifierTarget: configured.secondTarget, suffix: "second" }
+    ].filter((entry) => String(entry.propertyKey ?? "").trim());
+    const modifiers = [];
+    for (const entry of entries) {
+      if (modifiers.some((modifier) => modifier.propertyKey === entry.propertyKey && modifier.target === entry.modifierTarget)) continue;
+      const result = await SpellModifierService.createSpellModifier({
+        targetActor,
+        sourceActor,
+        sourceItem,
+        spellInstanceId: instanceId,
+        sourceEffectId: `${effect.id ?? "armor"}:${entry.suffix}`,
+        effect: { ...effect, propertyKey: entry.propertyKey, modifierValue: entry.modifierValue, modifierTarget: entry.modifierTarget, modifierOperation: "add" },
+        mechanics,
+        turnKey
+      });
+      if (!result.modifier) throw new SpellCastingError("modifierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.modifierApplyFailed"));
+      modifiers.push({ propertyKey: result.modifier.propertyKey, value: result.modifier.value, target: result.modifier.target, modifierId: result.modifier.id, created: result.created });
+    }
+    if (!modifiers.length) throw new SpellCastingError("modifierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.modifierApplyFailed"));
+    return { type: "armorReduction", modifiers };
+  }
+  if (effect.type === "evasion") {
+    const result = await SpellEvasionService.createSpellEvasion({ targetActor, sourceActor, sourceItem, spellInstanceId: instanceId, effect, mechanics, turnKey });
+    if (!result.evasion) throw new SpellCastingError("evasionApplyFailed", game.i18n.localize("CMET.Spell.Notifications.evasionApplyFailed"));
+    return { type: "evasion", evasionId: result.evasion.id, maxDistance: result.evasion.maxDistance, created: result.created, alreadyActive: result.alreadyActive === true };
+  }
   return { type: effect.type, manual: true, description: effect.description };
 }
 
@@ -762,6 +798,8 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
       return `<p>${targetName} — ${game.i18n.format(key, { amount: effect.maximum, current: effect.current })}</p>`;
     }
     if (effect.type === "modifier") return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.ModifierApplied", { amount: effect.value })}</p>`;
+    if (effect.type === "armorReduction") return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.ArmorReductionApplied")}</p>`;
+    if (effect.type === "evasion") return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EvasionApplied")}</p>`;
     if (effect.type === "summon") return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.SummonCreated", { quantity: effect.quantity, model: effect.modelName })}</p>`;
     if (effect.type === "conditionAdd" && effect.applied === false) return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EffectAlreadyActive")}</p>`;
     return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EffectApplied")}</p>`;
@@ -772,12 +810,12 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
   return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content });
 }
 
-export async function resolveSpellCast({ actor, item, selectedUpgrades = [], selectedModifiers = {}, targetTokens = [], areaPlacement = null, summonPlacement = null, castingResult, validation } = {}) {
+export async function resolveSpellCast({ actor, item, selectedUpgrades = [], selectedModifiers = {}, selectedArmorReductions = {}, targetTokens = [], areaPlacement = null, summonPlacement = null, castingResult, validation } = {}) {
   const mechanics = validation?.mechanics ?? normalizeSpellMechanics(item);
   if (!castingResult?.success) {
     return { success: false, effects: [], targets: [], concentration: null };
   }
-  const selectedEffects = applySelectedModifierChoices(persistentSpellEffects(item, mechanics, selectedUpgrades), selectedModifiers);
+  const selectedEffects = applySelectedModifierChoices(persistentSpellEffects(item, mechanics, selectedUpgrades), selectedModifiers, selectedArmorReductions);
   validateModifierSelections(selectedEffects);
   const effects = aggregatePersistentEffects(selectedEffects, mechanics);
   const summonEffects = SpellSummonService.resolveSummonEffects(effects);
@@ -965,7 +1003,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
   return { success: true, instanceId, effects: outcomes, summons: summonResult.summons, concentration };
 }
 
-async function runCastingRoll({ actor, item, validation, selectedUpgrades, selectedModifiers, targetTokens, areaPlacement = null, summonPlacement = null }) {
+async function runCastingRoll({ actor, item, validation, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement = null, summonPlacement = null }) {
   const { casting } = validation;
   if (casting.kind === "skill") {
     let started = false;
@@ -981,7 +1019,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
         catch (error) { ui.notifications.warn(error.message); return false; }
       },
       onResult: async (result) => {
-        try { resolve({ result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, targetTokens, areaPlacement, summonPlacement, castingResult: result, validation }) }); }
+        try { resolve({ result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement, summonPlacement, castingResult: result, validation }) }); }
         finally { finishSpellAttempt({ actor, item }); }
       },
       onCancel: () => { if (started) finishSpellAttempt({ actor, item }); resolve(null); }
@@ -992,7 +1030,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
     const context = { type: "spell", itemName: item.name, schoolLabel: game.i18n.localize(`CMET.Spell.Schools.${item.system.school}`) };
     const result = await rollSimplifiedTest({ actor, skillKey: casting.skillKey, baseValue: casting.baseValue, context });
     await sendSkillRollToChat(result, { actor, context });
-    try { return { result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, targetTokens, areaPlacement, summonPlacement, castingResult: result, validation }) }; }
+    try { return { result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement, summonPlacement, castingResult: result, validation }) }; }
     finally { finishSpellAttempt({ actor, item }); }
   } catch (error) {
     ui.notifications.warn(error.message);
@@ -1015,10 +1053,16 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
     : [...(globalThis.canvas?.tokens?.placeables ?? [])].filter((token) => spellTargetMatchesRelation({ actor, target: token, relation: mechanics.targeting.relation }));
   const upgrades = mechanics.upgrades.map((upgrade) => `<label><input type="number" min="0" max="${Math.max(1, upgrade.maxApplications)}" value="0" data-spell-upgrade="${upgrade.id}" />${foundry.utils.escapeHTML(upgrade.name || upgrade.id)} (+${upgrade.manaCost} Mana)</label>`).join("");
   const modifierEffects = [...mechanics.effects, ...mechanics.upgrades.flatMap((upgrade) => upgrade.effects ?? [])].filter((effect) => effect.type === "modifier");
+  const armorReductionEffects = [...mechanics.effects, ...mechanics.upgrades.flatMap((upgrade) => upgrade.effects ?? [])].filter((effect) => effect.type === "armorReduction");
   const modifierChoices = modifierEffects.map((effect, index) => {
     const options = SPELL_MODIFIER_PROPERTIES.map((property) => `<option value="${property.key}" ${property.key === effect.propertyKey ? "selected" : ""}>${foundry.utils.escapeHTML(game.i18n.localize(property.label))}</option>`).join("");
     const targetOptions = ARMOR_ELEMENTS.map((element) => `<option value="${element.key}" ${element.key === effect.modifierTarget ? "selected" : ""}>${foundry.utils.escapeHTML(game.i18n.localize(element.label))}</option>`).join("");
     return `<label>${game.i18n.localize("CMET.Spell.Fields.PropertyKey")} — ${foundry.utils.escapeHTML(effect.name || String(index + 1))}<select data-spell-modifier="${effect.id}">${options}</select></label><label>${game.i18n.localize("CMET.Spell.Fields.ModifierValue")} <strong>${effect.modifierValue}</strong></label><label>${game.i18n.localize("CMET.Armor.Fields.Element")}<select data-spell-modifier-target="${effect.id}"><option value="">—</option>${targetOptions}</select></label>`;
+  }).join("");
+  const armorReductionChoices = armorReductionEffects.map((effect, index) => {
+    const configured = effect.armorReduction ?? {};
+    const options = (selected) => SPELL_MODIFIER_PROPERTIES.map((property) => `<option value="${property.key}" ${property.key === selected ? "selected" : ""}>${foundry.utils.escapeHTML(game.i18n.localize(property.label))}</option>`).join("");
+    return `<fieldset><legend>${foundry.utils.escapeHTML(effect.name || `${game.i18n.localize("CMET.Spell.Operations.ArmorReduction")} ${index + 1}`)}</legend><label>${game.i18n.localize("CMET.Spell.Fields.ArmorFirstCharacteristic")}<select data-spell-armor="${effect.id}"><option value="">${game.i18n.localize("CMET.Armor.Fields.NoCharacteristic")}</option>${options(configured.firstProperty)}</select></label><label>${game.i18n.localize("CMET.Spell.Fields.ArmorFirstReduction")} <strong>${configured.firstValue ?? 6}</strong></label><label>${game.i18n.localize("CMET.Spell.Fields.ArmorSecondCharacteristic")}<select data-spell-armor-second="${effect.id}"><option value="">${game.i18n.localize("CMET.Armor.Fields.NoCharacteristic")}</option>${options(configured.secondProperty)}</select></label><label>${game.i18n.localize("CMET.Spell.Fields.ArmorSecondReduction")} <strong>${configured.secondValue ?? 5}</strong></label></fieldset>`;
   }).join("");
   const targetText = targets.length ? targets.map((target) => foundry.utils.escapeHTML(getTargetLabel(target))).join(", ") : game.i18n.localize("CMET.Spell.Targets.None");
   const areaText = isArea
@@ -1028,14 +1072,14 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
   const targetInputType = mechanics.targeting.type === "single" ? "radio" : "checkbox";
   const targetInputName = mechanics.targeting.type === "single" ? "spell-single-target" : "";
   const targetChoices = areaText ?? summonText ?? (candidateTokens.length ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Targets.Selected")}</legend>${candidateTokens.map((target) => `<label><input type="${targetInputType}" ${targetInputName ? `name="${targetInputName}"` : ""} data-spell-target="${target.document?.id ?? target.id}" ${targets.includes(target) ? "checked" : ""} />${foundry.utils.escapeHTML(getTargetLabel(target))}</label>`).join("")}</fieldset>` : `<p>${targetText}</p>`);
-  const content = `<div class="cmet-spell-cast-dialog"><p><strong>${foundry.utils.escapeHTML(item.name)}</strong></p><p>${game.i18n.localize("CMET.Spell.Fields.ManaCost")}: <strong data-spell-total-cost>${initial.cost}</strong></p>${targetChoices}${upgrades ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Upgrades")}</legend>${upgrades}</fieldset>` : ""}${modifierChoices ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Effects")}</legend>${modifierChoices}</fieldset>` : ""}<p>${game.i18n.localize("CMET.Spell.Chat.AttemptWarning")}</p></div>`;
+  const content = `<div class="cmet-spell-cast-dialog"><p><strong>${foundry.utils.escapeHTML(item.name)}</strong></p><p>${game.i18n.localize("CMET.Spell.Fields.ManaCost")}: <strong data-spell-total-cost>${initial.cost}</strong></p>${targetChoices}${upgrades ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Upgrades")}</legend>${upgrades}</fieldset>` : ""}${modifierChoices || armorReductionChoices ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Effects")}</legend>${modifierChoices}${armorReductionChoices}</fieldset>` : ""}<p>${game.i18n.localize("CMET.Spell.Chat.AttemptWarning")}</p></div>`;
   const { DialogV2 } = foundry.applications.api;
   const selection = await DialogV2.wait({
     window: { title: game.i18n.localize("CMET.Spell.Actions.Cast") },
     content,
     buttons: [
       { action: "cancel", label: game.i18n.localize("CMET.Hotbar.Actions.Cancel"), type: "button", callback: () => null },
-      { action: "confirm", label: game.i18n.localize("CMET.Spell.Actions.Confirm"), type: "button", default: true, callback: (_event, button) => ({ selectedUpgrades: [...button.form.querySelectorAll("[data-spell-upgrade]")].map((input) => ({ id: input.dataset.spellUpgrade, applications: Number(input.value) || 0 })).filter(({ applications }) => applications > 0), selectedModifiers: Object.fromEntries([...button.form.querySelectorAll("[data-spell-modifier]")].map((input) => [input.dataset.spellModifier, { propertyKey: input.value, ...(button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`) ? { modifierTarget: button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`).value } : {}) }])), targetTokens: [...button.form.querySelectorAll("[data-spell-target]:checked")].map((input) => candidateTokens.find((target) => (target.document?.id ?? target.id) === input.dataset.spellTarget)).filter(Boolean) }) }
+      { action: "confirm", label: game.i18n.localize("CMET.Spell.Actions.Confirm"), type: "button", default: true, callback: (_event, button) => ({ selectedUpgrades: [...button.form.querySelectorAll("[data-spell-upgrade]")].map((input) => ({ id: input.dataset.spellUpgrade, applications: Number(input.value) || 0 })).filter(({ applications }) => applications > 0), selectedModifiers: Object.fromEntries([...button.form.querySelectorAll("[data-spell-modifier]")].map((input) => [input.dataset.spellModifier, { propertyKey: input.value, ...(button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`) ? { modifierTarget: button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`).value } : {}) }])), selectedArmorReductions: Object.fromEntries([...button.form.querySelectorAll("[data-spell-armor]")].map((input) => [input.dataset.spellArmor, { firstProperty: input.value, secondProperty: button.form.querySelector(`[data-spell-armor-second=\"${input.dataset.spellArmor}\"]`)?.value ?? "" }])), targetTokens: [...button.form.querySelectorAll("[data-spell-target]:checked")].map((input) => candidateTokens.find((target) => (target.document?.id ?? target.id) === input.dataset.spellTarget)).filter(Boolean) }) }
     ]
   });
   if (!selection) return null;
@@ -1046,7 +1090,7 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
     return null;
   }
   try {
-    validateModifierSelections(applySelectedModifierChoices(persistentSpellEffects(item, targetValidation.mechanics, selection.selectedUpgrades), selection.selectedModifiers));
+    validateModifierSelections(applySelectedModifierChoices(persistentSpellEffects(item, targetValidation.mechanics, selection.selectedUpgrades), selection.selectedModifiers, selection.selectedArmorReductions));
   } catch (error) {
     ui.notifications.warn(error.message);
     return null;
@@ -1063,7 +1107,7 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
   }
   let summonPlacement = null;
   if (hasSummon) {
-    const summonEffects = SpellSummonService.resolveSummonEffects(applySelectedModifierChoices(persistentSpellEffects(item, targetValidation.mechanics, selection.selectedUpgrades), selection.selectedModifiers));
+    const summonEffects = SpellSummonService.resolveSummonEffects(applySelectedModifierChoices(persistentSpellEffects(item, targetValidation.mechanics, selection.selectedUpgrades), selection.selectedModifiers, selection.selectedArmorReductions));
     const summon = summonEffects[0];
     try {
       summonPlacement = await SpellSummonService.previewSummonPlacement({ actor, item, mechanics: targetValidation.mechanics, config: summon });
@@ -1073,7 +1117,7 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
     }
     if (!summonPlacement) return null;
   }
-  return runCastingRoll({ actor, item, validation: targetValidation, selectedUpgrades: selection.selectedUpgrades, selectedModifiers: selection.selectedModifiers, targetTokens: selectedTargets, areaPlacement, summonPlacement });
+  return runCastingRoll({ actor, item, validation: targetValidation, selectedUpgrades: selection.selectedUpgrades, selectedModifiers: selection.selectedModifiers, selectedArmorReductions: selection.selectedArmorReductions, targetTokens: selectedTargets, areaPlacement, summonPlacement });
 }
 
 export async function maintainConcentration({ actor } = {}) {
@@ -1277,6 +1321,7 @@ export async function handleSpellTurnEnd(combatant, { turnKey = currentTurnKey(c
   const actor = combatant?.actor;
   await SpellBarrierService.advanceBarrierDurations(actor, turnKey);
   await SpellModifierService.advanceSpellModifierDurations(actor, turnKey);
+  await SpellEvasionService.advanceSpellEvasionDurations(actor, turnKey);
   const concentration = getActiveSpellConcentration(actor);
   if (concentration?.active && !concentration.completed && concentration.lastTurnKey && concentration.lastTurnKey !== turnKey) {
     await endConcentration(actor);
@@ -1315,6 +1360,7 @@ export async function handleSpellWorldTimeUpdate(worldTime = currentWorldTime())
   for (const actor of trackedActors()) {
     await SpellBarrierService.expireBarriers(actor, { now: worldTime });
     await SpellModifierService.expireSpellModifiers(actor, { now: worldTime });
+    await SpellEvasionService.expireSpellEvasions(actor, { now: worldTime });
   }
   for (const actor of trackedActors()) {
     const stored = actor.getFlag?.(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG);
@@ -1329,6 +1375,7 @@ export async function handleSpellWorldTimeUpdate(worldTime = currentWorldTime())
 
 export function registerSpellCastingHooks() {
   SpellSummonService.registerSpellSummonHooks();
+  SpellEvasionService.registerSpellEvasionHooks();
   Hooks.on("cmetSpellDamageTaken", async (actor) => {
     const concentration = getActiveSpellConcentration(actor);
     if (!concentration?.active) return;
