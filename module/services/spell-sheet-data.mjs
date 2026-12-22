@@ -1,26 +1,78 @@
+function randomId() {
+  return globalThis.foundry?.utils?.randomID?.()
+    ?? `spell-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function stableEntries(entries = []) {
+  const used = new Set();
+  return entries.map((entry) => {
+    const next = { ...(entry ?? {}) };
+    let entryId = typeof next.id === "string" ? next.id.trim() : "";
+    if (!entryId || used.has(entryId)) entryId = randomId();
+    while (used.has(entryId)) entryId = randomId();
+    used.add(entryId);
+    next.id = entryId;
+    return next;
+  });
+}
+
+/**
+ * Ensures editor entities have identifiers before an ArrayField is persisted.
+ * The caller supplies a document clone, so this does not mutate the live Item.
+ */
+export function ensureSpellEffectIds(mechanics = {}) {
+  const normalized = mechanics;
+  normalized.effects = stableEntries(normalized.effects ?? []);
+  normalized.upgrades = stableEntries(normalized.upgrades ?? []).map((upgrade) => ({
+    ...upgrade,
+    effects: stableEntries(upgrade.effects ?? [])
+  }));
+  return normalized;
+}
+
+function findEntry(entries, index, entryId) {
+  if (entryId) {
+    const byId = entries?.find((entry) => entry?.id === entryId);
+    if (byId) return byId;
+  }
+  return entries?.[Number(index)] ?? null;
+}
+
+function assignNestedValue(target, path, value) {
+  let current = target;
+  for (const segment of path.slice(0, -1)) {
+    if (!current || typeof current !== "object" || !Object.hasOwn(current, segment)) return false;
+    current = current[segment];
+  }
+  const last = path.at(-1);
+  if (!current || typeof current !== "object" || !Object.hasOwn(current, last)) return false;
+  current[last] = value;
+  return true;
+}
+
 // ArrayField entries must be replaced as arrays; Foundry does not reliably merge dotted indices.
-export function assignSpellArrayField(mechanics, path, value) {
+// IDs identify the entry when available; indexes remain only as a compatibility fallback.
+export function assignSpellArrayField(mechanics, path, value, { effectId = "", upgradeId = "" } = {}) {
   const parts = path.split(".");
   if (parts[0] !== "system" || parts[1] !== "mechanics") return null;
   const segments = parts.slice(2);
   if (segments[0] === "effects" && /^\d+$/.test(segments[1]) && segments.length === 3) {
-    const effect = mechanics.effects?.[Number(segments[1])];
-    if (!effect || !(segments[2] in effect)) return null;
-    effect[segments[2]] = value;
-    return "effects";
+    const effect = findEntry(mechanics.effects, segments[1], effectId);
+    return effect && assignNestedValue(effect, segments.slice(2), value) ? "effects" : null;
+  }
+  if (segments[0] === "effects" && /^\d+$/.test(segments[1]) && segments.length > 3) {
+    const effect = findEntry(mechanics.effects, segments[1], effectId);
+    return effect && assignNestedValue(effect, segments.slice(2), value) ? "effects" : null;
   }
   if (segments[0] === "upgrades" && /^\d+$/.test(segments[1])) {
-    const upgrade = mechanics.upgrades?.[Number(segments[1])];
+    const upgrade = findEntry(mechanics.upgrades, segments[1], upgradeId);
     if (!upgrade) return null;
-    if (segments.length === 3 && segments[2] in upgrade) {
-      upgrade[segments[2]] = value;
-      return "upgrades";
+    if (segments.length === 3 && Object.hasOwn(upgrade, segments[2])) {
+      return assignNestedValue(upgrade, segments.slice(2), value) ? "upgrades" : null;
     }
-    if (segments[2] === "effects" && /^\d+$/.test(segments[3]) && segments.length === 5) {
-      const effect = upgrade.effects?.[Number(segments[3])];
-      if (!effect || !(segments[4] in effect)) return null;
-      effect[segments[4]] = value;
-      return "upgrades";
+    if (segments[2] === "effects" && /^\d+$/.test(segments[3]) && segments.length >= 5) {
+      const effect = findEntry(upgrade.effects, segments[3], effectId);
+      return effect && assignNestedValue(effect, segments.slice(4), value) ? "upgrades" : null;
     }
   }
   return null;

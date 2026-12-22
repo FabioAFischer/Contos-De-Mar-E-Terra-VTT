@@ -26,7 +26,9 @@
         {{#if showRange}}<label>{{localize "CMET.Spell.Fields.RangeSpaces"}}<input name="system.mechanics.targeting.range" type="number" min="0" step="1" value="{{system.mechanics.targeting.range}}" /></label>{{/if}}
         {{#if showCount}}<label>{{localize "CMET.Spell.Fields.TargetCount"}}<input name="system.mechanics.targeting.count" type="number" min="1" step="1" value="{{system.mechanics.targeting.count}}" /></label>{{/if}}
         {{#if showArea}}<label>{{localize "CMET.Spell.Fields.AreaShape"}}<select name="system.mechanics.targeting.areaShape">{{#each areaShapes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-        <label>{{localize "CMET.Spell.Fields.AreaSize"}}<input name="system.mechanics.targeting.areaSize" type="number" min="0" step="1" value="{{system.mechanics.targeting.areaSize}}" /></label>{{/if}}
+        <label>{{localize "CMET.Spell.Fields.AreaSize"}}<input name="system.mechanics.targeting.areaSize" type="number" min="1" step="1" value="{{system.mechanics.targeting.areaSize}}" /></label>
+        <label>{{localize "CMET.Spell.Fields.AreaOrigin"}}<select name="system.mechanics.targeting.areaOrigin" data-spell-conditional>{{#each areaOrigins}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label>{{localize "CMET.Spell.Fields.AreaAttachment"}}<select name="system.mechanics.targeting.areaAttachment">{{#each areaAttachments}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
       </div>
     </section>
     <section class="cmet-config-section">
@@ -64,13 +66,13 @@
     <section class="cmet-config-section">
       <div class="cmet-item-list-header"><h2>{{localize "CMET.Spell.Fields.Effects"}}</h2><button type="button" data-spell-action="add-effect">{{localize "CMET.Spell.Actions.AddEffect"}}</button></div>
       {{#each effects}}
-      <article class="cmet-spell-effect-card" data-spell-card="{{cardKey}}">
-        <header><div class="cmet-spell-card-title"><strong data-spell-card-title>{{#if name}}{{name}}{{else}}{{localize "CMET.Spell.Fields.UntitledEffect"}}{{/if}}</strong><span>{{operationLabel}}</span></div>
+      <article class="cmet-spell-effect-card" data-spell-card="{{cardKey}}" data-spell-effect-id="{{id}}">
+        <header><div class="cmet-spell-card-title"><strong data-spell-card-title>{{#if name}}{{name}}{{else}}{{#if isSummon}}{{summonModelName}}{{else}}{{localize "CMET.Spell.Fields.UntitledEffect"}}{{/if}}{{/if}}</strong><span>{{operationLabel}}{{#if isSummon}} · {{summonModelName}}{{/if}}</span></div>
           <div class="cmet-spell-card-actions">
-            <button type="button" data-spell-action="move-effect-up" data-index="{{index}}" aria-label="{{localize 'CMET.Spell.Actions.MoveUp'}}">↑</button>
-            <button type="button" data-spell-action="move-effect-down" data-index="{{index}}" aria-label="{{localize 'CMET.Spell.Actions.MoveDown'}}">↓</button>
+            <button type="button" data-spell-action="move-effect-up" data-index="{{index}}" data-effect-id="{{id}}" aria-label="{{localize 'CMET.Spell.Actions.MoveUp'}}">↑</button>
+            <button type="button" data-spell-action="move-effect-down" data-index="{{index}}" data-effect-id="{{id}}" aria-label="{{localize 'CMET.Spell.Actions.MoveDown'}}">↓</button>
             <button type="button" data-spell-action="toggle-card" aria-expanded="{{#unless collapsed}}true{{else}}false{{/unless}}">{{#if collapsed}}+{{else}}−{{/if}}</button>
-            <button type="button" data-spell-action="remove-effect" data-index="{{index}}">{{localize "CMET.Actions.Remove"}}</button>
+            <button type="button" data-spell-action="remove-effect" data-index="{{index}}" data-effect-id="{{id}}">{{localize "CMET.Actions.Remove"}}</button>
           </div>
         </header>
         <div class="cmet-spell-card-body" data-spell-card-body {{#if collapsed}}hidden{{/if}}>
@@ -86,16 +88,31 @@
             {{#if periodic}}<label>{{localize "CMET.Spell.TestSkill"}}<input name="system.mechanics.effects.{{index}}.testSkillKey" type="text" value="{{testSkillKey}}" placeholder="fortitude" /></label><label>{{localize "CMET.Spell.FailureCondition"}}<input name="system.mechanics.effects.{{index}}.failureConditionKey" type="text" value="{{failureConditionKey}}" placeholder="queimado" /></label>{{/if}}
           </div>{{/if}}
           {{#if isHeal}}<label>{{localize "CMET.Spell.Fields.Formula"}}<input name="system.mechanics.effects.{{index}}.formula" type="text" value="{{formula}}" placeholder="2d4" /></label>{{/if}}
+          {{#if isSummon}}<div class="cmet-spell-grid cmet-spell-summon-config">
+            <label class="cmet-spell-field--wide">{{localize "CMET.Spell.Summons.ModelUuid"}}<select name="system.mechanics.effects.{{index}}.summon.modelUuid"><option value="">{{localize "CMET.Spell.Summons.ActorNotSelected"}}</option>{{#each summonActors}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+            <label class="cmet-spell-field--wide">{{localize "CMET.Spell.Summons.ModelName"}}<input type="text" value="{{summonModelName}}" data-spell-summon-model-name readonly /></label>
+            <label>{{localize "CMET.Spell.Summons.Quantity"}}<input name="system.mechanics.effects.{{index}}.summon.quantity" type="number" min="1" step="1" value="{{summon.quantity}}" /></label>
+            <label>{{localize "CMET.Spell.Summons.Placement"}}<select name="system.mechanics.effects.{{index}}.summon.placement">{{#each summonPlacements}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label>{{localize "CMET.Spell.Summons.MobilityLabel"}}<select name="system.mechanics.effects.{{index}}.summon.mobility">{{#each summonMobilities}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label class="cmet-config-check"><input name="system.mechanics.effects.{{index}}.summon.participateInCombat" type="checkbox" {{#if summon.participateInCombat}}checked{{/if}} />{{localize "CMET.Spell.Summons.ParticipateInCombat"}}</label>
+            <label class="cmet-config-check"><input name="system.mechanics.effects.{{index}}.summon.endOnCombat" type="checkbox" {{#if summon.endOnCombat}}checked{{/if}} />{{localize "CMET.Spell.Summons.EndOnCombat"}}</label>
+            <label class="cmet-config-check"><input name="system.mechanics.effects.{{index}}.summon.endOnDestroyed" type="checkbox" {{#if summon.endOnDestroyed}}checked{{/if}} />{{localize "CMET.Spell.Summons.EndOnDestroyed"}}</label>
+            <label class="cmet-config-check"><input name="system.mechanics.effects.{{index}}.summon.dismissible" type="checkbox" {{#if summon.dismissible}}checked{{/if}} />{{localize "CMET.Spell.Summons.Dismissible"}}</label>
+            <label class="cmet-spell-field--wide">{{localize "CMET.Spell.Summons.AuraFormula"}}<input name="system.mechanics.effects.{{index}}.summon.aura.formula" type="text" value="{{summon.aura.formula}}" placeholder="1d4" /></label>
+          </div>{{/if}}
+          {{#if isBarrier}}<div class="cmet-spell-grid"><label>{{localize "CMET.Spell.Fields.BarrierPoints"}}<input name="system.mechanics.effects.{{index}}.amount" type="number" min="0" step="1" value="{{amount}}" /></label><label>{{localize "CMET.Spell.Fields.BarrierChannel"}}<select name="system.mechanics.effects.{{index}}.absorption.channel"><option value="">{{localize "CMET.Spell.Fields.NoBarrierAbsorption"}}</option>{{#each barrierChannels}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label><label>{{localize "CMET.Spell.Fields.BarrierTarget"}}<input name="system.mechanics.effects.{{index}}.absorption.target" type="text" value="{{absorption.target}}" /></label><label>{{localize "CMET.Spell.Fields.BarrierMultiplier"}}<input name="system.mechanics.effects.{{index}}.absorption.multiplier" type="number" min="0" max="1" step="0.05" value="{{absorption.multiplier}}" /></label><span class="cmet-spell-hint">{{localize "CMET.Spell.Fields.BarrierDurationHint"}}</span></div>{{/if}}
           {{#if isCondition}}<div class="cmet-spell-grid">
             <label>{{localize "CMET.Spell.Fields.Condition"}}<select name="system.mechanics.effects.{{index}}.conditionKey">{{#each conditionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>{{#if conditionInvalid}}<small class="cmet-field-warning">{{localize "CMET.Spell.Fields.UnknownCondition"}}: {{conditionInput}}</small>{{/if}}</label>
             <label>{{localize "CMET.Spell.Fields.Duration"}}<input name="system.mechanics.effects.{{index}}.duration" type="text" value="{{duration}}" /></label>
           </div>{{/if}}
           {{#if isModifier}}<div class="cmet-spell-grid">
-            <label>{{localize "CMET.Spell.Fields.PropertyKey"}}<input name="system.mechanics.effects.{{index}}.propertyKey" type="text" value="{{propertyKey}}" /></label>
+            <label>{{localize "CMET.Spell.Fields.PropertyKey"}}<select name="system.mechanics.effects.{{index}}.propertyKey" data-spell-conditional>{{#each modifierProperties}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            <label>{{localize "CMET.Spell.Fields.ModifierOperation"}}<select name="system.mechanics.effects.{{index}}.modifierOperation">{{#each modifierOperations}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+            {{#if showModifierTarget}}<label>{{localize "CMET.Armor.Fields.Element"}}<select name="system.mechanics.effects.{{index}}.modifierTarget"><option value="">{{localize "CMET.Armor.Fields.NoElement"}}</option>{{#each modifierTargets}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
             <label>{{localize "CMET.Spell.Fields.ModifierValue"}}<input name="system.mechanics.effects.{{index}}.modifierValue" type="number" value="{{modifierValue}}" /></label>
             <label>{{localize "CMET.Spell.Fields.Duration"}}<input name="system.mechanics.effects.{{index}}.duration" type="text" value="{{duration}}" /></label>
-          </div><label>{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
-          {{#if isManual}}<label>{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
+          </div><label class="cmet-spell-field--wide">{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
+          {{#if isManual}}<label class="cmet-spell-field--wide">{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
         </div>
       </article>
       {{else}}<p>{{localize "CMET.Spell.EmptyEffects"}}</p>{{/each}}
@@ -106,13 +123,13 @@
     <section class="cmet-config-section">
       <div class="cmet-item-list-header"><h2>{{localize "CMET.Spell.Fields.Upgrades"}}</h2><button type="button" data-spell-action="add-upgrade">{{localize "CMET.Spell.Actions.AddUpgrade"}}</button></div>
       {{#each upgrades}}
-      <article class="cmet-spell-upgrade-card" data-spell-card="{{cardKey}}">
+      <article class="cmet-spell-upgrade-card" data-spell-card="{{cardKey}}" data-spell-upgrade-id="{{id}}">
         <header><div class="cmet-spell-card-title"><strong data-spell-card-title>{{#if name}}{{name}}{{else}}{{localize "CMET.Spell.Fields.UntitledUpgrade"}}{{/if}}</strong><span>{{localize "CMET.Spell.Fields.AdditionalMana"}}: {{manaCost}}</span></div>
           <div class="cmet-spell-card-actions">
-            <button type="button" data-spell-action="move-upgrade-up" data-index="{{index}}" aria-label="{{localize 'CMET.Spell.Actions.MoveUp'}}">↑</button>
-            <button type="button" data-spell-action="move-upgrade-down" data-index="{{index}}" aria-label="{{localize 'CMET.Spell.Actions.MoveDown'}}">↓</button>
+            <button type="button" data-spell-action="move-upgrade-up" data-index="{{index}}" data-upgrade-id="{{id}}" aria-label="{{localize 'CMET.Spell.Actions.MoveUp'}}">↑</button>
+            <button type="button" data-spell-action="move-upgrade-down" data-index="{{index}}" data-upgrade-id="{{id}}" aria-label="{{localize 'CMET.Spell.Actions.MoveDown'}}">↓</button>
             <button type="button" data-spell-action="toggle-card" aria-expanded="{{#unless collapsed}}true{{else}}false{{/unless}}">{{#if collapsed}}+{{else}}−{{/if}}</button>
-            <button type="button" data-spell-action="remove-upgrade" data-index="{{index}}">{{localize "CMET.Actions.Remove"}}</button>
+            <button type="button" data-spell-action="remove-upgrade" data-index="{{index}}" data-upgrade-id="{{id}}">{{localize "CMET.Actions.Remove"}}</button>
           </div>
         </header>
         <div class="cmet-spell-card-body" data-spell-card-body {{#if collapsed}}hidden{{/if}}>
@@ -123,15 +140,15 @@
             {{#if repeatable}}<label>{{localize "CMET.Spell.Fields.MaxApplications"}}<input name="system.mechanics.upgrades.{{index}}.maxApplications" type="number" min="2" step="1" value="{{maxApplications}}" /></label>{{/if}}
           </div>
           <label>{{localize "CMET.Spell.Fields.Description"}}<textarea name="system.mechanics.upgrades.{{index}}.description">{{description}}</textarea></label>
-          <div class="cmet-item-list-header"><span>{{localize "CMET.Spell.Fields.UpgradeModifiers"}}</span><button type="button" data-spell-action="add-upgrade-effect" data-index="{{index}}">{{localize "CMET.Spell.Actions.AddEffect"}}</button></div>
+          <div class="cmet-item-list-header"><span>{{localize "CMET.Spell.Fields.UpgradeModifiers"}}</span><button type="button" data-spell-action="add-upgrade-effect" data-index="{{index}}" data-upgrade-id="{{id}}">{{localize "CMET.Spell.Actions.AddEffect"}}</button></div>
           {{#each nestedEffects}}
-          <article class="cmet-spell-effect-card cmet-spell-effect-card--nested" data-spell-card="{{cardKey}}">
-            <header><div class="cmet-spell-card-title"><strong data-spell-card-title>{{#if name}}{{name}}{{else}}{{localize "CMET.Spell.Fields.UntitledEffect"}}{{/if}}</strong><span>{{operationLabel}}</span></div>
+          <article class="cmet-spell-effect-card cmet-spell-effect-card--nested" data-spell-card="{{cardKey}}" data-spell-effect-id="{{id}}" data-spell-upgrade-id="{{../id}}">
+            <header><div class="cmet-spell-card-title"><strong data-spell-card-title>{{#if name}}{{name}}{{else}}{{#if isSummon}}{{summonModelName}}{{else}}{{localize "CMET.Spell.Fields.UntitledEffect"}}{{/if}}{{/if}}</strong><span>{{operationLabel}}{{#if isSummon}} · {{summonModelName}}{{/if}}</span></div>
               <div class="cmet-spell-card-actions">
-                <button type="button" data-spell-action="move-upgrade-effect-up" data-upgrade-index="{{../index}}" data-index="{{index}}" aria-label="{{localize 'CMET.Spell.Actions.MoveUp'}}">↑</button>
-                <button type="button" data-spell-action="move-upgrade-effect-down" data-upgrade-index="{{../index}}" data-index="{{index}}" aria-label="{{localize 'CMET.Spell.Actions.MoveDown'}}">↓</button>
+                <button type="button" data-spell-action="move-upgrade-effect-up" data-upgrade-index="{{../index}}" data-index="{{index}}" data-upgrade-id="{{../id}}" data-effect-id="{{id}}" aria-label="{{localize 'CMET.Spell.Actions.MoveUp'}}">↑</button>
+                <button type="button" data-spell-action="move-upgrade-effect-down" data-upgrade-index="{{../index}}" data-index="{{index}}" data-upgrade-id="{{../id}}" data-effect-id="{{id}}" aria-label="{{localize 'CMET.Spell.Actions.MoveDown'}}">↓</button>
                 <button type="button" data-spell-action="toggle-card" aria-expanded="{{#unless collapsed}}true{{else}}false{{/unless}}">{{#if collapsed}}+{{else}}−{{/if}}</button>
-                <button type="button" data-spell-action="remove-upgrade-effect" data-upgrade-index="{{../index}}" data-index="{{index}}">{{localize "CMET.Actions.Remove"}}</button>
+                <button type="button" data-spell-action="remove-upgrade-effect" data-upgrade-index="{{../index}}" data-index="{{index}}" data-upgrade-id="{{../id}}" data-effect-id="{{id}}">{{localize "CMET.Actions.Remove"}}</button>
               </div>
             </header>
             <div class="cmet-spell-card-body" data-spell-card-body {{#if collapsed}}hidden{{/if}}>
@@ -147,16 +164,26 @@
                 {{#if periodic}}<label>{{localize "CMET.Spell.TestSkill"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.testSkillKey" type="text" value="{{testSkillKey}}" /></label><label>{{localize "CMET.Spell.FailureCondition"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.failureConditionKey" type="text" value="{{failureConditionKey}}" /></label>{{/if}}
               </div>{{/if}}
               {{#if isHeal}}<label>{{localize "CMET.Spell.Fields.Formula"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.formula" type="text" value="{{formula}}" placeholder="1d4" /></label>{{/if}}
+              {{#if isSummon}}<div class="cmet-spell-grid cmet-spell-summon-config">
+                <label class="cmet-spell-field--wide">{{localize "CMET.Spell.Summons.ModelUuid"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.summon.modelUuid"><option value="">{{localize "CMET.Spell.Summons.ActorNotSelected"}}</option>{{#each summonActors}}<option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+                <label class="cmet-spell-field--wide">{{localize "CMET.Spell.Summons.ModelName"}}<input type="text" value="{{summonModelName}}" data-spell-summon-model-name readonly /></label>
+                <label class="cmet-config-check"><input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.summon.replaceModel" type="checkbox" {{#if summon.replaceModel}}checked{{/if}} />{{localize "CMET.Spell.Summons.ReplaceModel"}}</label>
+                <label>{{localize "CMET.Spell.Summons.QuantityIncrease"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.summon.quantityIncrease" type="number" min="0" step="1" value="{{summon.quantityIncrease}}" /></label>
+                <label class="cmet-spell-field--wide">{{localize "CMET.Spell.Summons.AuraFormula"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.summon.aura.formula" type="text" value="{{summon.aura.formula}}" placeholder="1d6" /></label>
+              </div>{{/if}}
+              {{#if isBarrier}}<div class="cmet-spell-grid"><label>{{localize "CMET.Spell.Fields.BarrierPoints"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.amount" type="number" min="0" step="1" value="{{amount}}" /></label><label>{{localize "CMET.Spell.Fields.BarrierChannel"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.absorption.channel"><option value="">{{localize "CMET.Spell.Fields.NoBarrierAbsorption"}}</option>{{#each barrierChannels}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label><label>{{localize "CMET.Spell.Fields.BarrierTarget"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.absorption.target" type="text" value="{{absorption.target}}" /></label><label>{{localize "CMET.Spell.Fields.BarrierMultiplier"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.absorption.multiplier" type="number" min="0" max="1" step="0.05" value="{{absorption.multiplier}}" /></label></div>{{/if}}
               {{#if isCondition}}<div class="cmet-spell-grid">
                 <label>{{localize "CMET.Spell.Fields.Condition"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.conditionKey">{{#each conditionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>{{#if conditionInvalid}}<small class="cmet-field-warning">{{localize "CMET.Spell.Fields.UnknownCondition"}}: {{conditionInput}}</small>{{/if}}</label>
                 <label>{{localize "CMET.Spell.Fields.Duration"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.duration" type="text" value="{{duration}}" /></label>
               </div>{{/if}}
               {{#if isModifier}}<div class="cmet-spell-grid">
-                <label>{{localize "CMET.Spell.Fields.PropertyKey"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.propertyKey" type="text" value="{{propertyKey}}" /></label>
+                <label>{{localize "CMET.Spell.Fields.PropertyKey"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.propertyKey" data-spell-conditional>{{#each modifierProperties}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                <label>{{localize "CMET.Spell.Fields.ModifierOperation"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.modifierOperation">{{#each modifierOperations}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+                {{#if showModifierTarget}}<label>{{localize "CMET.Armor.Fields.Element"}}<select name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.modifierTarget"><option value="">{{localize "CMET.Armor.Fields.NoElement"}}</option>{{#each modifierTargets}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
                 <label>{{localize "CMET.Spell.Fields.ModifierValue"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.modifierValue" type="number" value="{{modifierValue}}" /></label>
                 <label>{{localize "CMET.Spell.Fields.Duration"}}<input name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.duration" type="text" value="{{duration}}" /></label>
-              </div><label>{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
-              {{#if isManual}}<label>{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
+              </div><label class="cmet-spell-field--wide">{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
+              {{#if isManual}}<label class="cmet-spell-field--wide">{{localize "CMET.Spell.Fields.ManualInstructions"}}<textarea name="system.mechanics.upgrades.{{../index}}.effects.{{index}}.description">{{description}}</textarea></label>{{/if}}
             </div>
           </article>
           {{/each}}
