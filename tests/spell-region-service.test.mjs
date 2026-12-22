@@ -101,6 +101,25 @@ test("região detecta tokens grandes por geometria e mantém associação da mag
   assert.equal(data.flags[game.system.id].sceneUuid, null);
 });
 
+test("barreira fixa usa a origem persistida quando o RegionDocument não expõe testPoint", () => {
+  const target = actor("fallback-target");
+  const inside = token("fallback-inside", 250, 250, target);
+  const outside = token("fallback-outside", 800, 800, actor("fallback-outside"));
+  const region = {
+    flags: {
+      [game.system.id]: {
+        spellRegion: {
+          cmetType: "spellRegion",
+          area: { shape: "radius", size: 4, center: { x: 300, y: 300 } }
+        }
+      }
+    },
+    getFlag(scope, key) { return this.flags[scope]?.[key] ?? null; }
+  };
+  assert.equal(SpellRegionService.isTokenInRegion(region, inside), true);
+  assert.equal(SpellRegionService.isTokenInRegion(region, outside), false);
+});
+
 test("barreira de área é compartilhada entre tokens e destrói a região ao zerar", async () => {
   const caster = actor("caster");
   const targetA = actor("a");
@@ -116,9 +135,84 @@ test("barreira de área é compartilhada entre tokens e destrói a região ao ze
   const first = await applyDamage({ actor: targetA, token: tokenA, amount: 10, damageGroups: [{ nature: "magical", finalDamage: 10 }] });
   const second = await applyDamage({ actor: targetB, token: tokenB, amount: 20, damageGroups: [{ nature: "magical", finalDamage: 20 }] });
   assert.equal(first.barrierAbsorbed, 5);
+  assert.equal(first.damageFinal, 0);
+  assert.equal(targetA.system.resources.vida.value, 30);
   assert.equal(second.barrierAbsorbed, 10);
+  assert.equal(second.damageFinal, 0);
+  assert.equal(targetB.system.resources.vida.value, 30);
   assert.equal(canvas.scene.regions.contents[0].getFlag(game.system.id, "spellRegion").barrier.current, 20);
   const third = await applyDamage({ actor: targetA, token: tokenA, amount: 40, damageGroups: [{ nature: "magical", finalDamage: 40 }] });
   assert.equal(third.barrierDestroyed, true);
   assert.equal(canvas.scene.regions.contents.length, 0);
+});
+
+test("Globo aplica o excedente mágico depois de consumir os PV da barreira", async () => {
+  const caster = actor("caster-magic-overflow");
+  const target = actor("target-magic-overflow", 30);
+  const targetToken = token("target-magic-overflow-token", 100, 100, target);
+  canvas.tokens.placeables = [targetToken];
+  canvas.scene = scene();
+  await SpellBarrierService.createAreaBarrier({
+    actor: caster,
+    sourceActor: caster,
+    sourceItem: { id: "globo-overflow", uuid: "Item.globo-overflow", name: "Globo de Energia" },
+    spellInstanceId: "instance-magic-overflow",
+    effect: { amount: 3, absorption: { channel: "nature", target: "magical", multiplier: 0.5 } },
+    mechanics: { targeting: { type: "area", areaShape: "radius", areaSize: 4, areaOrigin: "point", areaAttachment: "fixed" }, durationUnit: "hours", durationValue: 1 },
+    center: { x: 200, y: 200 }
+  });
+  const result = await applyDamage({ actor: target, token: targetToken, amount: 10, damageGroups: [{ nature: "magical", finalDamage: 10 }] });
+  assert.equal(result.barrierAbsorbed, 3);
+  assert.equal(result.damageFinal, 2);
+  assert.equal(target.system.resources.vida.value, 28);
+});
+
+test("Globo de Energia expira após uma hora e remove a região fixa", async () => {
+  const caster = actor("caster-duration");
+  const target = actor("target-duration");
+  canvas.tokens.placeables = [token("target-duration-token", 100, 100, target)];
+  canvas.scene = scene();
+  const created = await SpellBarrierService.createAreaBarrier({
+    actor: caster,
+    sourceActor: caster,
+    sourceItem: { id: "globo-duration", uuid: "Item.globo-duration", name: "Globo de Energia" },
+    spellInstanceId: "instance-duration",
+    effect: { amount: 35, absorption: { channel: "nature", target: "magical", multiplier: 0.5 } },
+    mechanics: { targeting: { type: "area", areaShape: "radius", areaSize: 4, areaOrigin: "point", areaAttachment: "fixed" }, durationUnit: "hours", durationValue: 1 },
+    center: { x: 200, y: 200 }
+  });
+  assert.equal(created.barrier.current, 35);
+  const expired = await SpellBarrierService.expireAreaBarriers({ scene: canvas.scene, now: 1000 + 3600 });
+  assert.equal(expired.length, 1);
+  assert.equal(canvas.scene.regions.contents.length, 0);
+  assert.equal(SpellBarrierService.getActiveAreaBarriers({ token: canvas.tokens.placeables[0] }).length, 0);
+});
+
+test("Globo de Energia mantém uma única barreira compartilhada para tokens que entram e saem", async () => {
+  const caster = actor("caster-movement");
+  const first = actor("first-movement");
+  const second = actor("second-movement");
+  const firstToken = token("first-movement-token", 100, 100, first);
+  const secondToken = token("second-movement-token", 700, 700, second);
+  canvas.tokens.placeables = [firstToken, secondToken];
+  canvas.scene = scene();
+  await SpellBarrierService.createAreaBarrier({
+    actor: caster,
+    sourceActor: caster,
+    sourceItem: { id: "globo-movement", uuid: "Item.globo-movement", name: "Globo de Energia" },
+    spellInstanceId: "instance-movement",
+    effect: { amount: 35, absorption: { channel: "nature", target: "magical", multiplier: 0.5 } },
+    mechanics: { targeting: { type: "area", areaShape: "radius", areaSize: 4, areaOrigin: "point", areaAttachment: "fixed" }, durationUnit: "hours", durationValue: 1 },
+    center: { x: 300, y: 300 }
+  });
+  assert.equal(SpellBarrierService.getActiveAreaBarriers({ token: firstToken }).length, 1);
+  assert.equal(SpellBarrierService.getActiveAreaBarriers({ token: secondToken }).length, 0);
+  secondToken.document.x = 300;
+  secondToken.document.y = 300;
+  secondToken.center = { x: 350, y: 350 };
+  assert.equal(SpellBarrierService.getActiveAreaBarriers({ token: secondToken }).length, 1);
+  secondToken.document.x = 700;
+  secondToken.document.y = 700;
+  secondToken.center = { x: 750, y: 750 };
+  assert.equal(SpellBarrierService.getActiveAreaBarriers({ token: secondToken }).length, 0);
 });

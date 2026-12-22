@@ -176,6 +176,11 @@ function prepareDamageGroups(groups = []) {
 
 export async function sendDamageToChat(result, { attackerName, defenderName, item, actor = null, damageApplication = null, spellName = null, targets = null } = {}) {
   const { renderTemplate } = foundry.applications.handlebars;
+  const effectiveApplication = damageApplication ?? null;
+  const effectiveFinalDamage = effectiveApplication?.damageFinal
+    ?? effectiveApplication?.damageAfterBarriers
+    ?? result.totalFinalDamage
+    ?? result.totalRawDamage;
   const presentation = {
     attackerName,
     defenderName,
@@ -205,7 +210,10 @@ export async function sendDamageToChat(result, { attackerName, defenderName, ite
         prevented: defense.prevented === true,
         totalRawDamage: damage?.totalRawDamage ?? 0,
         totalAppliedReduction: damage?.totalAppliedReduction ?? 0,
-        totalFinalDamage: damage?.totalFinalDamage ?? 0,
+        totalFinalDamage: damage?.application?.damageFinal
+          ?? damage?.application?.damageAfterBarriers
+          ?? damage?.totalFinalDamage
+          ?? 0,
         damageApplication: damage?.application ?? target.damageApplication ?? null,
         groups: prepareDamageGroups(damage?.groups ?? [])
       };
@@ -216,7 +224,7 @@ export async function sendDamageToChat(result, { attackerName, defenderName, ite
     damageApplication,
     totalRawDamage: result.totalRawDamage,
     totalAppliedReduction: result.totalAppliedReduction ?? 0,
-    totalFinalDamage: result.totalFinalDamage ?? result.totalRawDamage
+    totalFinalDamage: effectiveFinalDamage
   });
   const rolls = result.components.map(({ roll }) => roll);
   const speaker = ChatMessage.getSpeaker({ actor: actor ?? item?.parent?.actor ?? item?.parent });

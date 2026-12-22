@@ -753,6 +753,11 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
       return `<p>${targetName} — ${game.i18n.localize(key)}</p>`;
     }
     if (effect.type === "barrier") {
+      if (effect.area) {
+        const position = effect.position ? `${Math.round(effect.position.x)}, ${Math.round(effect.position.y)}` : "—";
+        const durationUnit = effect.durationUnit ? game.i18n.localize(`CMET.Spell.DurationUnits.${effect.durationUnit[0].toUpperCase()}${effect.durationUnit.slice(1)}`) : "—";
+        return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.AreaBarrierCreated", { amount: effect.maximum, current: effect.current, radius: effect.radius, position, duration: `${effect.durationValue} ${durationUnit}`, mana: effect.manaCost })}</p>`;
+      }
       const key = effect.alreadyActive ? "CMET.Spell.BarrierAlreadyActive" : "CMET.Spell.Chat.BarrierCreated";
       return `<p>${targetName} — ${game.i18n.format(key, { amount: effect.maximum, current: effect.current })}</p>`;
     }
@@ -779,6 +784,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
   const instanceId = foundry.utils.randomID();
   let areaRegion = null;
   let areaCenter = areaPlacement?.center ?? null;
+  const areaEffects = [];
   if (mechanics.targeting.type === "area") {
     if (!areaCenter && mechanics.targeting.areaOrigin === "caster") {
       const casterToken = SpellRegionService.getActorToken(actor);
@@ -788,8 +794,21 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     const hasLegacyTargets = targetTokens.length > 0 && !areaCenter;
     if (!areaValidation.valid && !hasLegacyTargets) throw new SpellCastingError(areaValidation.code, game.i18n.localize(spellNotificationKey(areaValidation.code)));
     if (areaValidation.valid) {
-      const created = await SpellRegionService.createSpellRegion({ actor, item, mechanics, instanceId, center: areaCenter });
-      areaRegion = created.region;
+      const areaBarrierEffect = effects.find((entry) => entry.type === "barrier");
+      if (areaBarrierEffect) {
+        try {
+          const result = await SpellBarrierService.createAreaBarrier({ actor, sourceActor: actor, sourceItem: item, spellInstanceId: instanceId, effect: areaBarrierEffect, mechanics, center: areaCenter });
+          if (!result.barrier) throw new SpellCastingError("barrierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.barrierApplyFailed"));
+          areaRegion = result.region;
+          areaEffects.push({ type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created, area: true, position: areaCenter, radius: mechanics.targeting.areaSize, durationUnit: mechanics.durationUnit, durationValue: mechanics.durationValue, manaCost: calculateSpellManaCost(item, selectedUpgrades) });
+        } catch (cause) {
+          console.error("CMET | Falha ao aplicar barreira de área.", cause);
+          throw cause;
+        }
+      } else {
+        const created = await SpellRegionService.createSpellRegion({ actor, item, mechanics, instanceId, center: areaCenter });
+        areaRegion = created.region;
+      }
     }
   }
   const targets = resolveSpellTargets({ actor, mechanics, targetTokens, areaRegion });
@@ -800,19 +819,6 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
       placement: summonPlacement, selectedUpgrades, concentration: mechanics.concentration.required ? { turnsTotal: mechanics.concentration.turns, turnsRemaining: Math.max(0, mechanics.concentration.turns - 1) } : null
     })
     : { summons: [], tokens: [], combatants: [] };
-  const areaEffects = [];
-  if (areaRegion) {
-    for (const effect of effects.filter((entry) => entry.type === "barrier")) {
-      try {
-        const result = await SpellBarrierService.createAreaBarrier({ actor, sourceActor: actor, sourceItem: item, spellInstanceId: instanceId, effect, mechanics, center: areaCenter });
-        if (!result.barrier) throw new SpellCastingError("barrierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.barrierApplyFailed"));
-        areaEffects.push({ type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created, area: true });
-      } catch (cause) {
-        console.error("CMET | Falha ao aplicar barreira de área.", cause);
-        areaEffects.push({ type: "barrier", failed: true, confirmed: false, errorCode: cause?.code ?? "barrier-apply-failed", area: true });
-      }
-    }
-  }
   const outcomes = [];
   for (const target of targets) {
     const targetCombatant = combatantForSpellTarget(target);
@@ -868,7 +874,16 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
       const scaledGroups = rolledDamage.groups.map((group) => ({ ...group, rawDamage: group.rawDamage * multiplier }));
       const resolved = DamageReductionService.resolveDamageReduction({ groups: scaledGroups, actor: outcome.actor });
       const application = await applyDamage({ actor: outcome.actor, combatant: outcome.combatant, token: outcome.token, amount: resolved.totalFinalDamage, damageGroups: resolved.groups });
-      outcome.effects.push({ type: "damage", formula: rolledDamage.components.map(({ formula }) => formula).join(" + "), ...resolved, application });
+      // The barrier is part of the same damage resolution. Do not leave the
+      // pre-barrier total in the target result, or the chat card will show a
+      // different final damage than the value actually written to Health.
+      outcome.effects.push({
+        type: "damage",
+        formula: rolledDamage.components.map(({ formula }) => formula).join(" + "),
+        ...resolved,
+        totalFinalDamage: application.damageFinal,
+        application
+      });
     }
   }
   const hasPeriodicEffects = effects.some((effect) => effect.periodic);
@@ -1296,6 +1311,7 @@ function trackedActors() {
 }
 
 export async function handleSpellWorldTimeUpdate(worldTime = currentWorldTime()) {
+  await SpellBarrierService.expireAreaBarriers({ now: worldTime });
   for (const actor of trackedActors()) {
     await SpellBarrierService.expireBarriers(actor, { now: worldTime });
     await SpellModifierService.expireSpellModifiers(actor, { now: worldTime });

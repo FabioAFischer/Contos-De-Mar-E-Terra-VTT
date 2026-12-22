@@ -171,7 +171,6 @@ export function isTokenInRegion(region, token) {
     const id = document?.id;
     if (id && [...nativeTokens].some((entry) => entry?.id === id)) return true;
   }
-  if (typeof region?.testPoint !== "function") return false;
   const center = tokenCenter(token);
   const gridSize = value(globalThis.canvas?.grid?.size, 1) || 1;
   const width = value(document?.width, 1) * gridSize;
@@ -186,7 +185,18 @@ export function isTokenInRegion(region, token) {
     { x: x + width, y: y + height }
   ];
   const elevation = value(document?.elevation, 0);
-  return samples.some(({ x: sampleX, y: sampleY }) => region.testPoint({ x: sampleX, y: sampleY, elevation }));
+  if (typeof region?.testPoint === "function" && samples.some(({ x: sampleX, y: sampleY }) => region.testPoint({ x: sampleX, y: sampleY, elevation }))) return true;
+
+  // RegionDocument implementations can expose the visual Region without a
+  // testPoint method on the document itself. Fixed circular spell areas also
+  // persist their center and size, so use that authoritative data as a
+  // fallback instead of silently disabling the barrier in the damage flow.
+  const area = regionFlag(region)?.area;
+  if (area?.shape === "radius" && area?.center) {
+    const radius = areaRadiusPixels(area.size);
+    return samples.some((point) => Math.hypot(point.x - value(area.center.x), point.y - value(area.center.y)) <= radius);
+  }
+  return false;
 }
 
 /**

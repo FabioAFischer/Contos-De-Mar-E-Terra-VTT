@@ -50,8 +50,12 @@ function barrierIncoming(barrier, incoming, damageGroups = []) {
   if (!eligible.length) return { barrierIncoming: 0, bypassed: total, multiplier: 1 };
   const eligibleAmount = Math.min(total, eligible.reduce((sum, group) => sum + Math.max(0, amount(group.finalDamage ?? group.rawDamage)), 0));
   const multiplier = Math.max(0, Math.min(1, amount(absorption.multiplier, 1)));
+  // Barrier PV are whole points. Halved magical damage rounds up so that a
+  // non-zero magical hit always consumes at least one barrier point and the
+  // same value is used both for the barrier and the remaining damage.
+  const reducedAmount = Math.ceil(eligibleAmount * multiplier);
   return {
-    barrierIncoming: eligibleAmount * multiplier,
+    barrierIncoming: Math.min(total, reducedAmount),
     bypassed: Math.max(0, total - eligibleAmount),
     multiplier
   };
@@ -206,10 +210,22 @@ export function getActiveAreaBarriers({ token = null, actor = null, scene = glob
   });
 }
 
+export async function expireAreaBarriers({ scene = globalThis.canvas?.scene, now = currentWorldTime() } = {}) {
+  const expired = [];
+  for (const region of SpellRegionService.getActiveSpellRegions({ scene })) {
+    const flag = SpellRegionService.getSpellRegionFlag(region);
+    const barrier = flag?.barrier;
+    if (!barrier || barrier.active === false || !isSpellDurationExpired(barrier.duration, { now })) continue;
+    expired.push({ region, barrier });
+    await SpellRegionService.deleteSpellRegion(region, { reason: "duration-expired" });
+  }
+  return expired;
+}
+
 async function absorbAreaDamageDirect(candidate, incoming, { damageGroups = [] } = {}) {
   const { region, barrier } = candidate;
   const input = barrierIncoming(barrier, incoming, damageGroups);
-  if (input.barrierIncoming <= 0) return { incoming, absorbed: 0, remainingDamage: input.bypassed, destroyed: [], barrier: null, area: true, bypassed: input.bypassed };
+  if (input.barrierIncoming <= 0) return { incoming, absorbed: 0, remainingDamage: input.bypassed, destroyed: [], barrier: null, barrierScope: "area", area: true, bypassed: input.bypassed };
   const resolution = resolveBarrierAbsorption(barrier.current, barrier.maximum, input.barrierIncoming);
   // The multiplier changes the damage entering the shared barrier. Any part
   // that exceeds its remaining PV continues as already-reduced damage.
@@ -235,6 +251,7 @@ async function absorbAreaDamageDirect(candidate, incoming, { damageGroups = [] }
     absorbed: resolution.absorbed,
     remainingDamage,
     barrier: updated,
+    barrierScope: "area",
     destroyed: resolution.destroyed ? [updated] : [],
     area: true,
     bypassed: input.bypassed
@@ -373,10 +390,17 @@ export async function absorbDamage(actor, incoming, { barrierId = null, token = 
     ...area.map((candidate) => ({ scope: "area", ...candidate }))
   ];
   if (!candidates.length || amountIncoming <= 0) return { incoming: amountIncoming, absorbed: 0, remainingDamage: amountIncoming, destroyed: [], barrier: null };
-  if (!barrierId && candidates.length > 1) {
-    return { incoming: amountIncoming, absorbed: 0, remainingDamage: amountIncoming, destroyed: [], barrier: null, unresolvedMultiple: true, barriers: candidates.map(({ barrier: entry }) => entry) };
-  }
-  const selected = candidates.find(({ barrier }) => barrier.id === barrierId) ?? (candidates.length === 1 ? candidates[0] : null);
+  // When the caller does not choose a barrier, consume the oldest personal
+  // barrier first, then the oldest area barrier. This keeps protection
+  // deterministic without merging independent barrier pools.
+  const ordered = [...candidates].sort((left, right) => {
+    const scopeOrder = Number(left.scope === "area") - Number(right.scope === "area");
+    if (scopeOrder) return scopeOrder;
+    const createdOrder = Number(left.barrier.createdAt ?? 0) - Number(right.barrier.createdAt ?? 0);
+    if (createdOrder) return createdOrder;
+    return String(left.barrier.id ?? "").localeCompare(String(right.barrier.id ?? ""));
+  });
+  const selected = candidates.find(({ barrier }) => barrier.id === barrierId) ?? ordered[0] ?? null;
   if (!selected) return { incoming: amountIncoming, absorbed: 0, remainingDamage: amountIncoming, destroyed: [], barrier: null, unresolvedMultiple: true, barriers: candidates.map(({ barrier: entry }) => entry) };
   if (selected.scope === "area") return absorbAreaDamage(selected, amountIncoming, { damageGroups });
   const barrier = selected.barrier;
@@ -394,7 +418,7 @@ export async function absorbDamage(actor, incoming, { barrierId = null, token = 
   } else if (actor?.setFlag) {
     await actor.setFlag(scope(), BARRIER_FLAG, stored.map((entry) => entry.id === barrier.id ? updated : entry));
   }
-  return { ...resolution, barrier: updated, destroyed: resolution.destroyed ? [updated] : [] };
+  return { ...resolution, barrier: updated, barrierScope: "actor", destroyed: resolution.destroyed ? [updated] : [] };
 }
 
 export function getBarrierFlagKey() { return BARRIER_FLAG; }
@@ -403,6 +427,7 @@ export const SpellBarrierService = Object.freeze({
   resolveBarrierAbsorption,
   getActiveBarriers,
   expireBarriers,
+  expireAreaBarriers,
   createBarrier,
   removeBarrier,
   removeBarriersBySpellInstance,
