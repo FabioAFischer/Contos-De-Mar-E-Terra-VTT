@@ -16,6 +16,7 @@ import { registerConditionHooks, registerConditionSocket, registerConditionStatu
 import { isAuthoritativeGM } from "./module/services/combat-authority-service.mjs";
 import { registerSpellBarrierSocket } from "./module/services/spell-barrier-service.mjs";
 import { registerSpellModifierSocket } from "./module/services/spell-modifier-service.mjs";
+import { SpellEvasionService } from "./module/services/spell-evasion-service.mjs";
 import { registerSpellRegionHooks } from "./module/services/spell-region-service.mjs";
 import { reconcileActiveSummons, registerSpellSummonHooks } from "./module/services/spell-summon-service.mjs";
 
@@ -39,6 +40,7 @@ Hooks.once("init", () => {
   registerSpellSummonHooks();
   registerSpellBarrierSocket();
   registerSpellModifierSocket();
+  SpellEvasionService.registerSpellEvasionHooks();
   CONFIG.contosDeMarETerra = {
     systemId: "contos-de-mar-e-terra"
   };

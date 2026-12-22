@@ -20,6 +20,17 @@ function effectSchema() {
     modifierOperation: new StringField({ initial: "add", choices: values(SPELL_MODIFIER_OPERATIONS) }),
     modifierTarget: new StringField({ initial: "", blank: true }),
     modifierValue: new NumberField({ initial: 0 }),
+    armorReduction: new SchemaField({
+      firstProperty: new StringField({ initial: "", blank: true }),
+      firstValue: new NumberField({ initial: 6, min: 0 }),
+      firstTarget: new StringField({ initial: "", blank: true }),
+      secondProperty: new StringField({ initial: "", blank: true }),
+      secondValue: new NumberField({ initial: 5, min: 0 }),
+      secondTarget: new StringField({ initial: "", blank: true })
+    }),
+    evasion: new SchemaField({
+      maxDistance: new NumberField({ initial: 2, min: 0, integer: true })
+    }),
     duration: new StringField({ initial: "", blank: true }),
     periodic: new BooleanField({ initial: false }),
     testSkillKey: new StringField({ initial: "", blank: true }),
