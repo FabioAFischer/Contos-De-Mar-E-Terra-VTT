@@ -601,7 +601,7 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         }
         if (!damage) continue;
         const resolvedDamage = DamageReductionService.resolveDamageReduction({ groups: damage.groups, actor: currentTargetCombatant.actor });
-        const damageApplication = await DamageApplicationService.applyDamage({ actor: currentTargetCombatant.actor, combatant: currentTargetCombatant, amount: resolvedDamage.totalFinalDamage });
+        const damageApplication = await DamageApplicationService.applyDamage({ actor: currentTargetCombatant.actor, combatant: currentTargetCombatant, amount: resolvedDamage.totalFinalDamage, damageGroups: resolvedDamage.groups });
         await DamageRollService.sendDamageToChat({ ...damage, ...resolvedDamage }, { attackerName, defenderName: combatantDisplayName(currentTargetCombatant, currentTargetCombatant.actor), item, damageApplication });
       }
       // A single attack may resolve against several targets. Record one

@@ -14,6 +14,10 @@ import { ensureNorisFrenzyResource } from "./module/services/ability-da-noris-se
 import { registerSpellCastingHooks } from "./module/services/spell-casting-service.mjs";
 import { registerConditionHooks, registerConditionSocket, registerConditionStatusEffects, syncExistingConditionEffects } from "./module/services/combat-condition-service.mjs";
 import { isAuthoritativeGM } from "./module/services/combat-authority-service.mjs";
+import { registerSpellBarrierSocket } from "./module/services/spell-barrier-service.mjs";
+import { registerSpellModifierSocket } from "./module/services/spell-modifier-service.mjs";
+import { registerSpellRegionHooks } from "./module/services/spell-region-service.mjs";
+import { reconcileActiveSummons, registerSpellSummonHooks } from "./module/services/spell-summon-service.mjs";
 
 Hooks.once("init", () => {
   registerDataModels();
@@ -31,6 +35,10 @@ Hooks.once("init", () => {
   registerAbilityDaHooks();
   registerAbilityDaSocket();
   registerSpellCastingHooks();
+  registerSpellRegionHooks();
+  registerSpellSummonHooks();
+  registerSpellBarrierSocket();
+  registerSpellModifierSocket();
   CONFIG.contosDeMarETerra = {
     systemId: "contos-de-mar-e-terra"
   };
@@ -46,6 +54,7 @@ Hooks.once("ready", async () => {
   await migrateSpellFields();
   await migrateSpellConditionKeys();
   await migrateAbilityDaCopies();
+  await reconcileActiveSummons();
   for (const actor of game.actors?.contents ?? []) {
     if ([...(actor.items?.contents ?? [])].some((item) => item.type === "habilidadeDa" && item.system?.associatedCharacter === "Noris")) await ensureNorisFrenzyResource(actor);
   }

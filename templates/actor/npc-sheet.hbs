@@ -32,6 +32,8 @@
   <main class="cmet-sheet__body">
     <section class="tab cmet-tab-content {{tabs.status.cssClass}}" data-group="primary" data-tab="status">
       <div class="cmet-npc-status">
+        {{#if temporarySpellEffects.length}}<section class="cmet-npc-status-block"><div class="cmet-npc-status-block__header"><h2>{{localize "CMET.Spell.Fields.ActiveEffects"}}</h2></div><div class="cmet-npc-defensive-panel__content">{{#each temporarySpellEffects}}<span class="cmet-status-chip">{{itemName}} — {{#if (eq kind "barrier")}}{{localize "CMET.Spell.Fields.BarrierPoints"}}: {{current}}/{{maximum}}{{else}}{{label}} +{{value}}{{/if}}{{#if duration}} · {{duration}} {{localize "CMET.Spell.Fields.Minutes"}}{{/if}}</span>{{/each}}</div></section>{{/if}}
+        {{#if activeSummons.length}}<section class="cmet-npc-status-block"><div class="cmet-npc-status-block__header"><h2>{{localize "CMET.Spell.Summons.ActiveSummons"}}</h2></div><div class="cmet-npc-defensive-panel__content">{{#each activeSummons}}<span class="cmet-status-chip">{{itemName}} ×{{quantity}}{{#if durationRemaining}} · {{durationRemaining}} {{localize "CMET.Spell.Fields.Turns"}}{{/if}}</span>{{/each}}</div></section>{{/if}}
         <section class="cmet-npc-status-block cmet-npc-status-block--defensive">
           <div class="cmet-npc-status-block__header"><h2>{{localize "CMET.NPC.Status.DefensiveCapabilities"}}</h2></div>
           <div class="cmet-npc-defensive-grid">
