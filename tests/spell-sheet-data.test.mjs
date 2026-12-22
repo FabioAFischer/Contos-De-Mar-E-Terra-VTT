@@ -1,18 +1,50 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assignSpellArrayField, spellLegacyMigration } from "../module/services/spell-sheet-data.mjs";
+
+globalThis.foundry ??= { utils: {} };
+globalThis.foundry.utils.randomID ??= (() => {
+  let sequence = 0;
+  return () => `generated-${++sequence}`;
+})();
+
+const { assignSpellArrayField, ensureSpellEffectIds, spellLegacyMigration } = await import("../module/services/spell-sheet-data.mjs");
+
+function mechanics() {
+  return {
+    effects: [
+      { id: "first", type: "damage", formula: "1d6", amount: 0 },
+      {
+        id: "summon-effect",
+        type: "summon",
+        formula: "",
+        summon: {
+          modelUuid: "Actor.creature",
+          modelName: "Criatura",
+          placement: "casterAdjacent",
+          mobility: "mobile",
+          participateInCombat: true,
+          endOnCombat: true,
+          endOnDestroyed: true,
+          dismissible: true,
+          aura: { formula: "1d4" }
+        }
+      }
+    ],
+    upgrades: [{ id: "upgrade", effects: [{ id: "nested", type: "summon", summon: { participateInCombat: true, quantityIncrease: 0 } }] }]
+  };
+}
 
 test("edição de efeito aninhado substitui o array correto sem apagar irmãos", () => {
-  const mechanics = {
+  const data = {
     effects: [{ id: "a", name: "Primeiro", type: "manual" }, { id: "b", name: "Segundo", type: "damage", formula: "1d6" }],
     upgrades: [{ id: "u", name: "A", effects: [{ id: "e", name: "", type: "manual", formula: "" }] }]
   };
-  assert.equal(assignSpellArrayField(mechanics, "system.mechanics.effects.1.formula", "2d6"), "effects");
-  assert.equal(mechanics.effects[0].name, "Primeiro");
-  assert.equal(mechanics.effects[1].formula, "2d6");
-  assert.equal(assignSpellArrayField(mechanics, "system.mechanics.upgrades.0.effects.0.type", "damage"), "upgrades");
-  assert.equal(mechanics.upgrades[0].effects[0].type, "damage");
-  assert.equal(assignSpellArrayField(mechanics, "system.mechanics.effects.99.name", "inválido"), null);
+  assert.equal(assignSpellArrayField(data, "system.mechanics.effects.1.formula", "2d6"), "effects");
+  assert.equal(data.effects[0].name, "Primeiro");
+  assert.equal(data.effects[1].formula, "2d6");
+  assert.equal(assignSpellArrayField(data, "system.mechanics.upgrades.0.effects.0.type", "damage"), "upgrades");
+  assert.equal(data.upgrades[0].effects[0].type, "damage");
+  assert.equal(assignSpellArrayField(data, "system.mechanics.effects.99.name", "inválido"), null);
 });
 
 test("conversão de textos antigos reconhecidos preserva dados mecânicos", () => {
@@ -40,4 +72,35 @@ test("duração em turnos já estruturada ganha unidade sem perder valor", () =>
     "system.mechanics.durationUnit": "turns",
     "system.mechanics.durationValue": 3
   });
+});
+
+test("atualiza o efeito pelo ID estável e preserva os demais efeitos", () => {
+  const data = mechanics();
+  const result = assignSpellArrayField(data, "system.mechanics.effects.0.formula", "2d8", { effectId: "summon-effect" });
+  assert.equal(result, "effects");
+  assert.equal(data.effects[0].formula, "1d6");
+  assert.equal(data.effects[1].formula, "2d8");
+  assert.equal(data.effects[0].id, "first");
+  assert.equal(data.effects[1].id, "summon-effect");
+});
+
+test("atualiza campos aninhados de invocação sem descartar false, zero ou vazio", () => {
+  const data = mechanics();
+  assert.equal(assignSpellArrayField(data, "system.mechanics.effects.1.summon.participateInCombat", false, { effectId: "summon-effect" }), "effects");
+  assert.equal(assignSpellArrayField(data, "system.mechanics.effects.1.summon.aura.formula", "", { effectId: "summon-effect" }), "effects");
+  assert.equal(assignSpellArrayField(data, "system.mechanics.upgrades.0.effects.0.summon.quantityIncrease", 0, { upgradeId: "upgrade", effectId: "nested" }), "upgrades");
+  assert.equal(data.effects[1].summon.participateInCombat, false);
+  assert.equal(data.effects[1].summon.aura.formula, "");
+  assert.equal(data.upgrades[0].effects[0].summon.quantityIncrease, 0);
+});
+
+test("gera IDs estáveis para efeitos antigos sem substituir IDs existentes", () => {
+  const data = ensureSpellEffectIds({
+    effects: [{ type: "manual" }, { id: "kept", type: "heal" }],
+    upgrades: [{ effects: [{ type: "damage" }] }]
+  });
+  assert.ok(data.effects[0].id);
+  assert.equal(data.effects[1].id, "kept");
+  assert.ok(data.upgrades[0].id);
+  assert.ok(data.upgrades[0].effects[0].id);
 });
