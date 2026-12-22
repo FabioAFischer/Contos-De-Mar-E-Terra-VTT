@@ -9,6 +9,11 @@ import { CombatActionService } from "../../services/combat-action-service.mjs";
 import { CREATURE_SIZE_OPTIONS } from "../../config/creature-size-config.mjs";
 import { DA_OPERATION_TYPES } from "../../config/ability-da-config.mjs";
 import { getAbilityDaActions, getAbilityDaEffect, getAbilityDaEffects, activateAbilityDaEffect, activateNorisAbilityAction, toggleAbilityDaEffect } from "../../services/ability-da-service.mjs";
+import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
+import { getActiveSpellModifiers } from "../../services/spell-modifier-service.mjs";
+import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
+import { ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
+import { getActiveSummons } from "../../services/spell-summon-service.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -88,6 +93,11 @@ export class NpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const conditionFlags = this.actor.getFlag?.(game.system.id, "conditions") ?? {};
     const conditions = Object.entries(conditionFlags).filter(([, value]) => value?.active).map(([key]) => key);
     const resistances = collectReductionSources(this.actor).map((source) => ({ ...source, label: game.i18n.localize(source.label) }));
+    const temporarySpellEffects = [
+      ...getActiveBarriers(this.actor).map((barrier) => ({ kind: "barrier", itemName: barrier.sourceItemName, current: barrier.current, maximum: barrier.maximum, duration: durationRemaining(barrier.duration) })),
+      ...getActiveSpellModifiers(this.actor).map((modifier) => ({ kind: "modifier", itemName: modifier.sourceItemName, value: modifier.value, label: game.i18n.localize(ARMOR_REDUCTION_RULES[modifier.characteristic]?.label ?? modifier.propertyKey), duration: durationRemaining(modifier.duration) }))
+    ];
+    const activeSummons = getActiveSummons({ actor: this.actor }).map((summon) => ({ ...summon, itemName: summon.modelName, quantity: summon.tokenIds?.length ?? 0 }));
     const attributes = NPC_ATTRIBUTE_DEFINITIONS.map((definition) => ({ ...definition, label: game.i18n.localize(definition.label), value: Number(system.attributes?.[definition.key]?.value) || 0 }));
     const combatant = getSheetCombatant(this.actor);
     let combatActions = { inCombat: false, current: null, reserved: 0 };
@@ -103,7 +113,7 @@ export class NpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ...context, actor: this.actor, attributes, attributeGroups: [{ key: "corpo", label: game.i18n.localize("CMET.NPC.AttributeGroups.Corpo"), attributes: attributes.slice(0, 10) }, { key: "essencia", label: game.i18n.localize("CMET.NPC.AttributeGroups.Essencia"), attributes: attributes.slice(10) }],
       creatureTypes: NPC_CREATURE_TYPES.map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === classification.type })),
       subcategories: creatureType.subcategories.map((key) => ({ key, label: game.i18n.localize(`CMET.NPC.Subcategories.${key}`), selected: key === classification.subcategory })),
-      classification, size: system.size, sizes: CREATURE_SIZE_OPTIONS.map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === system.size })), resources: system.resources, actions: { ...system.actions, ...combatActions }, movement: system.movement, naturalAttacks: system.naturalAttacks ?? [], customResources: system.resources.custom ?? [], conditions, resistances, biography: system.biography, description: system.description, ...groups
+      classification, size: system.size, sizes: CREATURE_SIZE_OPTIONS.map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === system.size })), resources: system.resources, actions: { ...system.actions, ...combatActions }, movement: system.movement, naturalAttacks: system.naturalAttacks ?? [], customResources: system.resources.custom ?? [], conditions, resistances, temporarySpellEffects, activeSummons, biography: system.biography, description: system.description, ...groups
     };
   }
 

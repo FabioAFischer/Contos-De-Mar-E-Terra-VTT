@@ -1,8 +1,10 @@
 import { SYSTEM_ID } from "../config/constants.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
+import { absorbDamage } from "./spell-barrier-service.mjs";
 
 const SOCKET_CHANNEL = `system.${SYSTEM_ID}`;
 const processedRequests = new Map();
+const actorDamageLocks = new Map();
 
 function validateAmount(totalFinalDamage) {
   const amount = Number(totalFinalDamage);
@@ -29,13 +31,35 @@ export function calculateDamageApplication({ hpBefore, amount }) {
   };
 }
 
-async function applyDamageDirect(actor, amount) {
-  const result = calculateDamageApplication({ hpBefore: actor.system.resources.vida.value, amount });
-  if (result.hpAfter !== result.hpBefore) {
-    await actor.update({ "system.resources.vida.value": result.hpAfter });
-    globalThis.Hooks?.callAll?.("cmetSpellDamageTaken", actor, result);
+async function applyDamageDirectUnlocked(actor, amount, options = {}) {
+  const barrier = await absorbDamage(actor, amount, options);
+  const result = calculateDamageApplication({ hpBefore: actor.system.resources.vida.value, amount: barrier.remainingDamage });
+  const combined = {
+    ...result,
+    amount,
+    damageAfterBarriers: barrier.remainingDamage,
+    barrier,
+    barrierAbsorbed: barrier.absorbed,
+    barrierDestroyed: barrier.destroyed.length > 0
+  };
+  if (combined.hpAfter !== combined.hpBefore) {
+    await actor.update({ "system.resources.vida.value": combined.hpAfter });
+    // A fully absorbed hit deliberately does not emit this event: it is not
+    // loss of Health and must not trigger concentration checks.
+    globalThis.Hooks?.callAll?.("cmetSpellDamageTaken", actor, combined);
   }
-  return result;
+  return combined;
+}
+
+function applyDamageDirect(actor, amount, options = {}) {
+  const key = actor?.uuid ?? actor?.id;
+  const previous = actorDamageLocks.get(key) ?? Promise.resolve();
+  const operation = previous.then(() => applyDamageDirectUnlocked(actor, amount, options));
+  const tracked = operation.catch(() => undefined);
+  actorDamageLocks.set(key, tracked);
+  return operation.finally(() => {
+    if (actorDamageLocks.get(key) === tracked) actorDamageLocks.delete(key);
+  });
 }
 
 function rememberRequest(requestId, operation) {
@@ -44,7 +68,7 @@ function rememberRequest(requestId, operation) {
   return operation;
 }
 
-function requestRemoteApplication({ actor, combatant, amount, authority }) {
+function requestRemoteApplication({ actor, combatant, amount, authority, barrierId = null, damageGroups = [] }) {
   if (!combatant?.id) throw new Error("CMET | Não foi possível identificar o Combatant defensor.");
 
   const requestId = foundry.utils.randomID();
@@ -65,6 +89,8 @@ function requestRemoteApplication({ actor, combatant, amount, authority }) {
       authorityId: authority.id,
       combatantId: combatant.id,
       amount,
+      barrierId,
+      damageGroups,
       actorId: actor.id
     });
     setTimeout(() => {
@@ -74,14 +100,15 @@ function requestRemoteApplication({ actor, combatant, amount, authority }) {
   });
 }
 
-export async function applyDamage({ actor, combatant = null, amount: totalFinalDamage }) {
+export async function applyDamage({ actor, combatant = null, token = null, amount: totalFinalDamage, barrierId = null, damageGroups = [] }) {
   const amount = validateAmount(totalFinalDamage);
   if (!actor) throw new Error("CMET | Não foi fornecido o Actor defensor.");
 
   const authority = getActorUpdateAuthority(actor);
   if (!authority) throw new Error("CMET | Não foi encontrada autoridade para atualizar o Actor defensor.");
-  if (authority.id === game.user.id) return applyDamageDirect(actor, amount);
-  return requestRemoteApplication({ actor, combatant, amount, authority });
+  const resolvedToken = token ?? combatant?.token?.object ?? combatant?.token ?? actor.token?.object ?? actor.token ?? null;
+  if (authority.id === game.user.id) return applyDamageDirect(actor, amount, { barrierId, token: resolvedToken, damageGroups });
+  return requestRemoteApplication({ actor, combatant, amount, authority, barrierId, damageGroups });
 }
 
 export function registerDamageApplicationSocket() {
@@ -96,7 +123,8 @@ export function registerDamageApplicationSocket() {
     if (!combatant || !actor || authority?.id !== game.user.id) return;
 
     let operation = processedRequests.get(message.requestId);
-    if (!operation) operation = rememberRequest(message.requestId, applyDamageDirect(actor, message.amount));
+    const token = combatant?.token?.object ?? combatant?.token ?? actor.token?.object ?? actor.token ?? null;
+    if (!operation) operation = rememberRequest(message.requestId, applyDamageDirect(actor, message.amount, { barrierId: message.barrierId ?? null, token, damageGroups: message.damageGroups ?? [] }));
 
     try {
       const result = await operation;

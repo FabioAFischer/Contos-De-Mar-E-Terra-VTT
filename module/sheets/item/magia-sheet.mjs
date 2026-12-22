@@ -3,6 +3,7 @@ import { createSpellEffect, SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AR
 import { ARMOR_ELEMENTS } from "../../config/armor-config.mjs";
 import { assignSpellArrayField, ensureSpellEffectIds } from "../../services/spell-sheet-data.mjs";
 import { getConditionStatusOptions, resolveConditionKey } from "../../services/combat-condition-service.mjs";
+import { normalizeSummonConfig } from "../../services/spell-summon-service.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
 
 const choices = (entries, selected) => entries.map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === selected }));
@@ -29,6 +30,22 @@ const readInput = (input) => {
   const value = input.value === "" ? minimum : Number(input.value);
   return Number.isFinite(value) ? Math.max(minimum, value) : minimum;
 };
+
+function isSummonDurationPath(path) {
+  return path.endsWith(".summon.summonDurationTurns");
+}
+
+function summonDurationValidationMessage() {
+  return localizeSpell("CMET.Spell.SummonNotifications.invalidSummonDuration", "A duração da invocação deve ser um número inteiro positivo.");
+}
+
+function validateSummonDurationInput(input) {
+  if (!isSummonDurationPath(input?.name)) return true;
+  const raw = String(input.value ?? "").trim();
+  const valid = /^\d+$/.test(raw) && Number.isInteger(Number(raw)) && Number(raw) > 0;
+  input.setCustomValidity?.(valid ? "" : summonDurationValidationMessage());
+  return valid;
+}
 
 async function resolveSummonActor(uuid) {
   const value = String(uuid ?? "").trim();
@@ -98,12 +115,15 @@ export class MagiaSheet extends CmetTabbedItemSheet {
     }
     const summonActors = [...summonActorsByUuid.values()];
     const decorateEffect = async (effect, index, prefix) => {
+      const presentationEffect = effect.type === "summon"
+        ? { ...effect, summon: { ...(effect.summon ?? {}), summonDurationTurns: normalizeSummonConfig(effect).summonDurationTurns } }
+        : effect;
       const summonUuid = String(effect.summon?.modelUuid ?? "").trim();
       const summonActor = summonUuid ? await resolveSummonActor(summonUuid) : null;
       const summonModelName = summonActor?.name
         ?? (summonUuid ? localizeSpell("CMET.Spell.Summons.ActorNotFound", "Actor não encontrado") : localizeSpell("CMET.Spell.Summons.ActorNotSelected", "Criatura ainda não definida"));
       return {
-        ...effect, ...conditionField(effect.conditionKey), index, prefix, cardKey: `${prefix}:${effect.id || index}`,
+        ...presentationEffect, ...conditionField(effect.conditionKey), index, prefix, cardKey: `${prefix}:${effect.id || index}`,
         collapsed: this._collapsedCards.has(`${prefix}:${effect.id || index}`),
         operationLabel: game.i18n.localize(SPELL_OPERATION_TYPES.find((entry) => entry.key === effect.type)?.label ?? "CMET.Spell.Operations.Manual"),
         operationTypes: choices(SPELL_OPERATION_TYPES, effect.type),
@@ -216,6 +236,11 @@ export class MagiaSheet extends CmetTabbedItemSheet {
     const input = event.target.closest("[name]");
     if (!input) return;
     const path = input.name;
+    if (!validateSummonDurationInput(input)) {
+      input.reportValidity?.();
+      ui.notifications.warn(summonDurationValidationMessage());
+      return;
+    }
     const value = readInput(input);
     const conditional = input.matches("[data-spell-conditional]");
     this.#enqueue(async () => {
@@ -266,6 +291,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
     const update = {};
     for (const input of this.element.querySelectorAll('[name]')) {
       const path = input.name;
+      if (!validateSummonDurationInput(input)) throw new Error(summonDurationValidationMessage());
       const value = readInput(input);
       if (assignSpellArrayField(mechanics, path, value, this.#arrayFieldContext(input))) continue;
       if (path === "system.mechanics.durationQuantity") {

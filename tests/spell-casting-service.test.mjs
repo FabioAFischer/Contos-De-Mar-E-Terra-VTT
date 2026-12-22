@@ -139,6 +139,20 @@ test("conjuração iniciada consome Mana mesmo antes de um resultado de falha", 
   assert.equal(caster.system.resources.mana.value, 14);
 });
 
+test("invocação sem Actor-modelo válido é bloqueada antes de consumir Mana", async () => {
+  const caster = actor();
+  const item = spell();
+  item.id = "missing-model-spell";
+  item.uuid = "Item.missing-model-spell";
+  item.system.mechanics.targeting = { type: "point", rangeMode: "distance", range: 3 };
+  item.system.mechanics.effects = [{ id: "summon", type: "summon", summon: { modelUuid: "Actor.missing" } }];
+  await assert.rejects(
+    () => beginSpellAttempt({ actor: caster, item }),
+    (error) => error.code === "summonModelRequired"
+  );
+  assert.equal(caster.system.resources.mana.value, 20);
+});
+
 test("defesa configurada como metade reduz somente o multiplicador", () => {
   const result = resolveDefenseConsequence({
     castingResult: { success: true, degree: "normalSuccess", selectedRoll: 40 },

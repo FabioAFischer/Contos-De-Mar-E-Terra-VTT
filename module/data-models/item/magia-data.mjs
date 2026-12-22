@@ -1,5 +1,5 @@
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
-import { SPELL_AREA_SHAPES, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_RANGE_MODES, SPELL_DURATION_UNITS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES } from "../../config/spell-config.mjs";
+import { SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_RANGE_MODES, SPELL_DURATION_UNITS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES, SPELL_SUMMON_TRIGGERS } from "../../config/spell-config.mjs";
 
 const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 const { TypeDataModel } = foundry.abstract;
@@ -17,11 +17,42 @@ function effectSchema() {
     amount: new NumberField({ initial: 0, min: 0 }),
     conditionKey: new StringField({ initial: "", blank: true }),
     propertyKey: new StringField({ initial: "", blank: true }),
+    modifierOperation: new StringField({ initial: "add", choices: values(SPELL_MODIFIER_OPERATIONS) }),
+    modifierTarget: new StringField({ initial: "", blank: true }),
     modifierValue: new NumberField({ initial: 0 }),
     duration: new StringField({ initial: "", blank: true }),
     periodic: new BooleanField({ initial: false }),
     testSkillKey: new StringField({ initial: "", blank: true }),
     failureConditionKey: new StringField({ initial: "", blank: true }),
+    absorption: new SchemaField({
+      channel: new StringField({ initial: "", blank: true, choices: ["", ...values(SPELL_BARRIER_ABSORPTION_CHANNELS)] }),
+      target: new StringField({ initial: "", blank: true }),
+      multiplier: new NumberField({ initial: 1, min: 0, max: 1 })
+    }),
+    summon: new SchemaField({
+      key: new StringField({ initial: "", blank: true }),
+      modelUuid: new StringField({ initial: "", blank: true }),
+      modelName: new StringField({ initial: "", blank: true }),
+      replaceModel: new BooleanField({ initial: false }),
+      quantity: new NumberField({ initial: 1, min: 1, integer: true }),
+      quantityIncrease: new NumberField({ initial: 0, min: 0, integer: true }),
+      summonDurationTurns: new NumberField({ initial: 0, min: 0, integer: true }),
+      placement: new StringField({ initial: "casterAdjacent", choices: SPELL_SUMMON_PLACEMENTS.map(({ key }) => key) }),
+      mobility: new StringField({ initial: "mobile", choices: SPELL_SUMMON_MOBILITIES.map(({ key }) => key) }),
+      participateInCombat: new BooleanField({ initial: false }),
+      endOnCombat: new BooleanField({ initial: false }),
+      endOnDestroyed: new BooleanField({ initial: true }),
+      dismissible: new BooleanField({ initial: true }),
+      requireLineOfSight: new BooleanField({ initial: false }),
+      aura: new SchemaField({
+        trigger: new StringField({ initial: "", blank: true, choices: ["", ...SPELL_SUMMON_TRIGGERS.map(({ key }) => key)] }),
+        effectType: new StringField({ initial: "", blank: true, choices: ["", "heal"] }),
+        formula: new StringField({ initial: "", blank: true }),
+        relation: new StringField({ initial: "ally", blank: true, choices: ["ally"] }),
+        distance: new NumberField({ initial: 1, min: 0 }),
+        oncePerTurn: new BooleanField({ initial: true })
+      })
+    }),
     description: new StringField({ initial: "", blank: true })
   });
 }
@@ -55,7 +86,9 @@ export class MagiaData extends TypeDataModel {
           rangeMode: new StringField({ initial: "distance", choices: values(SPELL_RANGE_MODES) }),
           range: new NumberField({ initial: 0, min: 0 }),
           areaShape: new StringField({ initial: "radius", choices: values(SPELL_AREA_SHAPES) }),
-          areaSize: new NumberField({ initial: 0, min: 0 })
+          areaSize: new NumberField({ initial: 0, min: 0 }),
+          areaOrigin: new StringField({ initial: "caster", choices: values(SPELL_AREA_ORIGINS) }),
+          areaAttachment: new StringField({ initial: "fixed", choices: values(SPELL_AREA_ATTACHMENTS) })
         }),
         defense: new SchemaField({
           type: new StringField({ initial: "none", choices: values(SPELL_DEFENSE_TYPES) }),
