@@ -15,7 +15,7 @@ import { SpellModifierService } from "./spell-modifier-service.mjs";
 import { SpellRegionService } from "./spell-region-service.mjs";
 import { SpellSummonService } from "./spell-summon-service.mjs";
 import { createSpellDuration, currentWorldTime } from "./spell-effect-duration-service.mjs";
-import { arePotentialAdversaries } from "./weapon-combat-state-service.mjs";
+import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-state-service.mjs";
 
 const FLAG_SCOPE = () => globalThis.game?.system?.id ?? SYSTEM_ID;
 const ACTIVE_SPELLS_FLAG = "spellEffects";
@@ -123,11 +123,17 @@ export function validateSpellTargets({ actor, mechanics, targetTokens = [] } = {
     return { valid: true, targets: targets.length ? targets : [] };
   }
   if (type === "multiple" && targets.length < 1) return { valid: false, code: "invalidTargets" };
+  const relation = mechanics?.targeting?.relation ?? "any";
+  if (targets.some((target) => !targetHasActor(target) || !spellTargetMatchesRelation({ actor, target, relation }))) {
+    return { valid: false, code: "invalidTargets" };
+  }
   const maximum = number(mechanics?.targeting?.range);
   const source = actor?.token?.object ?? actor?.token ?? [...(globalThis.canvas?.tokens?.placeables ?? [])].find((token) => token.actor === actor);
-  const measureDistance = globalThis.canvas?.grid?.measureDistance;
-  if (maximum > 0 && source && typeof measureDistance === "function") {
-    const outOfRange = targets.some((target) => number(measureDistance(source, target), 0) > maximum);
+  if (maximum > 0 && source) {
+    const outOfRange = targets.some((target) => {
+      const distance = measureTokenDistance(source, target);
+      return Number.isFinite(distance) && distance > maximum;
+    });
     if (outOfRange) return { valid: false, code: "rangeExceeded" };
   }
   return { valid: true, targets };
@@ -290,8 +296,30 @@ function getTargetActor(target) {
   return target?.actor ?? target?.document?.actor ?? target;
 }
 
+function targetHasActor(target) {
+  return Boolean(target?.actor ?? target?.document?.actor ?? target?.documentName === "Actor");
+}
+
 function getTargetLabel(target) {
   return target?.name ?? target?.actor?.name ?? target?.document?.name ?? game.i18n.localize("CMET.Spell.Targets.Target");
+}
+
+function spellTargetMatchesRelation({ actor, target, relation = "any" } = {}) {
+  const targetActor = getTargetActor(target);
+  if (!targetActor) return false;
+  if (relation === "self") return targetActor === actor;
+  // A non-self spell must never fall back to the caster when the target list
+  // is stale or was supplied by a caller instead of the selection dialog.
+  if (targetActor === actor) return false;
+  if (relation === "enemy") {
+    const casterToken = actor?.token?.object ?? actor?.token ?? null;
+    return !casterToken || !target || arePotentialAdversaries(casterToken, target);
+  }
+  if (relation === "ally") {
+    const casterToken = actor?.token?.object ?? actor?.token ?? null;
+    return !casterToken || !target || !arePotentialAdversaries(casterToken, target);
+  }
+  return true;
 }
 
 function findActorById(actorId) {
@@ -924,7 +952,7 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
   const hasSummon = mechanics.effects.some((effect) => effect.type === "summon");
   const candidateTokens = mechanics.targeting.type === "self" || mechanics.targeting.type === "point" || isArea || hasSummon
     ? []
-    : [...(globalThis.canvas?.tokens?.placeables ?? [])].filter((token) => getTargetActor(token) && getTargetActor(token) !== actor);
+    : [...(globalThis.canvas?.tokens?.placeables ?? [])].filter((token) => spellTargetMatchesRelation({ actor, target: token, relation: mechanics.targeting.relation }));
   const upgrades = mechanics.upgrades.map((upgrade) => `<label><input type="number" min="0" max="${Math.max(1, upgrade.maxApplications)}" value="0" data-spell-upgrade="${upgrade.id}" />${foundry.utils.escapeHTML(upgrade.name || upgrade.id)} (+${upgrade.manaCost} Mana)</label>`).join("");
   const modifierEffects = [...mechanics.effects, ...mechanics.upgrades.flatMap((upgrade) => upgrade.effects ?? [])].filter((effect) => effect.type === "modifier");
   const modifierChoices = modifierEffects.map((effect, index) => {
@@ -937,7 +965,9 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
     ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.TargetAreaInfo.Area")}</legend><p>${game.i18n.localize("CMET.Spell.TargetAreaInfo.Automatic")}</p><p>${game.i18n.format("CMET.Spell.TargetAreaInfo.Details", { size: mechanics.targeting.areaSize, origin: game.i18n.localize(`CMET.Spell.AreaOrigins.${mechanics.targeting.areaOrigin === "point" ? "Point" : "Caster"}`) })}</p></fieldset>`
     : null;
   const summonText = hasSummon ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Summons.PlacementTitle")}</legend><p>${game.i18n.localize("CMET.Spell.Summons.PlacementHint")}</p></fieldset>` : null;
-  const targetChoices = areaText ?? summonText ?? (candidateTokens.length ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Targets.Selected")}</legend>${candidateTokens.map((target) => `<label><input type="checkbox" data-spell-target="${target.document?.id ?? target.id}" ${targets.includes(target) ? "checked" : ""} />${foundry.utils.escapeHTML(getTargetLabel(target))}</label>`).join("")}</fieldset>` : `<p>${targetText}</p>`);
+  const targetInputType = mechanics.targeting.type === "single" ? "radio" : "checkbox";
+  const targetInputName = mechanics.targeting.type === "single" ? "spell-single-target" : "";
+  const targetChoices = areaText ?? summonText ?? (candidateTokens.length ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Targets.Selected")}</legend>${candidateTokens.map((target) => `<label><input type="${targetInputType}" ${targetInputName ? `name="${targetInputName}"` : ""} data-spell-target="${target.document?.id ?? target.id}" ${targets.includes(target) ? "checked" : ""} />${foundry.utils.escapeHTML(getTargetLabel(target))}</label>`).join("")}</fieldset>` : `<p>${targetText}</p>`);
   const content = `<div class="cmet-spell-cast-dialog"><p><strong>${foundry.utils.escapeHTML(item.name)}</strong></p><p>${game.i18n.localize("CMET.Spell.Fields.ManaCost")}: <strong data-spell-total-cost>${initial.cost}</strong></p>${targetChoices}${upgrades ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Upgrades")}</legend>${upgrades}</fieldset>` : ""}${modifierChoices ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Effects")}</legend>${modifierChoices}</fieldset>` : ""}<p>${game.i18n.localize("CMET.Spell.Chat.AttemptWarning")}</p></div>`;
   const { DialogV2 } = foundry.applications.api;
   const selection = await DialogV2.wait({
