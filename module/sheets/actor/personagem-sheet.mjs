@@ -1,6 +1,6 @@
 import { ATTRIBUTE_DEFINITIONS, ITEM_TYPES, SKILL_LABELS } from "../../config/constants.mjs";
 import { DAMAGE_TYPES, WEAPON_COMBAT_SKILLS, WEAPON_QUALITIES } from "../../config/weapon-config.mjs";
-import { ARMOR_CATEGORIES, ARMOR_CHARACTERISTICS, ARMOR_ELEMENTS } from "../../config/armor-config.mjs";
+import { ARMOR_CATEGORIES, ARMOR_CHARACTERISTICS, ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { ABILITY_CATEGORIES } from "../../config/ability-config.mjs";
 import { calculateCharacterDerivedData, calculateSkillTotals, validateSkillChange } from "../../services/character-calculations.mjs";
 import { findSkillDefinition } from "../../services/skill-roll-service.mjs";
@@ -16,6 +16,10 @@ import { CombatActionService } from "../../services/combat-action-service.mjs";
 import { actorHasEmpunhaduraDoMaisForte, getWeaponGripOptions, resolveEffectiveWeaponWielding } from "../../services/weapon-wielding-service.mjs";
 import { NORIS_FRENZY_ID, NORIS_FRENZY_MAX } from "../../services/ability-da-noris-service.mjs";
 import { endConcentration, getActiveSpellConcentration, maintainConcentration, openSpellCastingDialog } from "../../services/spell-casting-service.mjs";
+import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
+import { getActiveSpellModifiers } from "../../services/spell-modifier-service.mjs";
+import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
+import { getActiveSummons } from "../../services/spell-summon-service.mjs";
 
 function getSheetCombatant(actor) {
   const combat = globalThis.game?.combat;
@@ -191,14 +195,34 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const customResources = Array.isArray(this.actor.system.resources.custom) ? this.actor.system.resources.custom : [];
     const activeConcentration = getActiveSpellConcentration(this.actor);
     const activeSpellFlag = this.actor.getFlag?.(game.system.id, "spellEffects");
-    const activeSpells = Array.isArray(activeSpellFlag) ? activeSpellFlag : [];
+    const activeSpells = (Array.isArray(activeSpellFlag) ? activeSpellFlag : []).map((spell) => ({
+      ...spell,
+      durationLabel: spell.durationExpiresAt ? `${Math.max(0, Math.ceil((Number(spell.durationExpiresAt) - Number(game.time?.worldTime ?? 0)) / 60))} min` : ""
+    }));
+    const activeSummons = getActiveSummons({ actor: this.actor }).map((summon) => ({ ...summon, itemName: summon.modelName, quantity: summon.tokenIds?.length ?? 0 }));
+    const temporarySpellEffects = [
+      ...getActiveBarriers(this.actor).map((barrier) => ({
+        kind: "barrier",
+        itemName: barrier.sourceItemName,
+        current: barrier.current,
+        maximum: barrier.maximum,
+        duration: durationRemaining(barrier.duration)
+      })),
+      ...getActiveSpellModifiers(this.actor).map((modifier) => ({
+        kind: "modifier",
+        itemName: modifier.sourceItemName,
+        value: modifier.value,
+        label: game.i18n.localize(ARMOR_REDUCTION_RULES[modifier.characteristic]?.label ?? modifier.propertyKey),
+        duration: durationRemaining(modifier.duration)
+      }))
+    ];
     const weaponOptions = [{ id: "", name: game.i18n.localize("CMET.Weapon.Fields.None") }, ...groupedItems.armas.map((weapon) => ({ id: weapon.id, name: weapon.name }))];
     const mainWeapon = this.actor.items.get(hands.mainHand);
     const mainHandGripOptions = mainWeapon?.system?.characteristics?.duasMaos?.enabled === true
       ? getWeaponGripOptions(this.actor, mainWeapon, "mainHand").map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === hands.mainHandGrip }))
       : [];
     const { habilidadesDa, ...itemsWithoutSeparateDaList } = groupedItems;
-    return { ...context, actor: this.actor, attributes, derived, resources, customResources, activeConcentration, activeSpells, weaponOptions, hands, mainHandGripOptions, ...itemsWithoutSeparateDaList, habilidades: [...groupedItems.habilidades, ...habilidadesDa] };
+    return { ...context, actor: this.actor, attributes, derived, resources, customResources, activeConcentration, activeSpells, activeSummons, temporarySpellEffects, weaponOptions, hands, mainHandGripOptions, ...itemsWithoutSeparateDaList, habilidades: [...groupedItems.habilidades, ...habilidadesDa] };
   }
 
   _onRender(context, options) {

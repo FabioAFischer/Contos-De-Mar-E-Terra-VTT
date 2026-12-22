@@ -739,10 +739,12 @@
   color: var(--cmet-text);
 }
 
-.application.cmet-spell-sheet .cmet-spell-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.application.cmet-spell-sheet .cmet-spell-grid { display: grid; grid-template-columns: repeat(2, minmax(min(100%, 220px), 1fr)); gap: 8px; align-items: start; }
 .application.cmet-spell-sheet .cmet-spell-grid label,
 .application.cmet-spell-sheet .cmet-spell-card-body > label,
 .application.cmet-spell-sheet .cmet-spell-full-field { display: flex; flex-direction: column; gap: 4px; color: var(--cmet-text-muted); font-size: .75rem; }
+.application.cmet-spell-sheet .cmet-spell-grid > label { min-width: 0; }
+.application.cmet-spell-sheet .cmet-spell-field--wide { grid-column: 1 / -1; }
 .application.cmet-spell-sheet .cmet-spell-grid input,
 .application.cmet-spell-sheet .cmet-spell-grid select,
 .application.cmet-spell-sheet .cmet-spell-effect-card input,
@@ -769,6 +771,13 @@
 .application.cmet-spell-sheet .cmet-spell-legacy p { margin: 4px 0; overflow-wrap: anywhere; }
 .application.cmet-spell-sheet .cmet-spell-grid input,
 .application.cmet-spell-sheet .cmet-spell-grid select { min-height: 29px; }
+.application.cmet-spell-sheet .cmet-spell-grid input:not([type="checkbox"]),
+.application.cmet-spell-sheet .cmet-spell-grid select,
+.application.cmet-spell-sheet .cmet-spell-grid textarea { box-sizing: border-box; }
+.application.cmet-spell-sheet .cmet-spell-grid input[readonly] { color: var(--cmet-text-muted); }
+.application.cmet-spell-sheet .cmet-spell-summon-config .cmet-config-check { align-self: start; min-height: 29px; }
+.application.cmet-spell-sheet .cmet-spell-summon-config .cmet-config-check input[type="checkbox"] { width: 18px; flex: 0 0 18px; }
+.application.cmet-spell-sheet .cmet-spell-grid > .cmet-spell-hint { grid-column: 1 / -1; min-width: 0; }
 .application.cmet-spell-sheet .cmet-spell-effect-card > header,
 .application.cmet-spell-sheet .cmet-spell-upgrade-card > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--cmet-text); }
 .application.cmet-spell-sheet .cmet-spell-effect-card header button,
