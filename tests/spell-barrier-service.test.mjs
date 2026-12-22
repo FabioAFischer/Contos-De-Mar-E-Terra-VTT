@@ -64,6 +64,41 @@ test("barreira destruída deixa somente o dano excedente na Vida", async () => {
   assert.equal(target.effects.length, 0);
 });
 
+test("barreira física de 10 PV absorve 10 de 20 e aplica somente 10 na Vida", async () => {
+  const target = actor(30);
+  await SpellBarrierService.createBarrier({
+    targetActor: target,
+    sourceItem: { uuid: "Item.physical-shield", name: "Escudo Arcano" },
+    spellInstanceId: "physical-overflow",
+    effect: { amount: 10 },
+    mechanics: { durationUnit: "hours", durationValue: 1 }
+  });
+  const result = await applyDamage({ actor: target, amount: 20 });
+  assert.equal(result.damageGross, 20);
+  assert.equal(result.damageAbsorbed, 10);
+  assert.equal(result.damageFinal, 10);
+  assert.equal(result.barrierHpBefore, 10);
+  assert.equal(result.barrierDestroyed, true);
+  assert.equal(target.system.resources.vida.value, 20);
+});
+
+test("barreira física de 10 PV absorve um impacto de 5 sem reduzir a Vida", async () => {
+  const target = actor(30);
+  await SpellBarrierService.createBarrier({
+    targetActor: target,
+    sourceItem: { uuid: "Item.physical-shield-small", name: "Escudo Arcano" },
+    spellInstanceId: "physical-contained",
+    effect: { amount: 10 },
+    mechanics: { durationUnit: "hours", durationValue: 1 }
+  });
+  const result = await applyDamage({ actor: target, amount: 5 });
+  assert.equal(result.damageAbsorbed, 5);
+  assert.equal(result.damageFinal, 0);
+  assert.equal(result.barrierHpBefore, 10);
+  assert.equal(result.barrierHpRemaining, 5);
+  assert.equal(target.system.resources.vida.value, 30);
+});
+
 test("barreira expira pelo relógio do mundo fora do combate", async () => {
   const target = actor();
   await SpellBarrierService.createBarrier({ targetActor: target, sourceItem: { uuid: "Item.shield", name: "Escudo Arcano" }, spellInstanceId: "instance-3", effect: { amount: 30 }, mechanics: { durationUnit: "hours", durationValue: 1 } });
@@ -112,4 +147,35 @@ test("remoção manual do escudo limpa apenas a proteção e preserva o Actor", 
   assert.equal(target.id, "target");
   assert.deepEqual(target.getFlag(game.system.id, "spellBarriers"), []);
   assert.equal(target.effects.length, 0);
+});
+
+test("barreiras múltiplas usam primeiro a barreira pessoal mais antiga", async () => {
+  const target = actor();
+  const personal = await SpellBarrierService.createBarrier({
+    targetActor: target,
+    sourceItem: { id: "personal", uuid: "Item.personal", name: "Escudo Arcano" },
+    spellInstanceId: "instance-personal",
+    effect: { amount: 10 },
+    mechanics: { durationUnit: "hours", durationValue: 1 }
+  });
+  const area = {
+    id: "area-barrier",
+    active: true,
+    current: 20,
+    maximum: 20,
+    createdAt: 1000,
+    absorption: null
+  };
+  globalThis.canvas = {
+    scene: { regions: { contents: [{ flags: { [game.system.id]: { spellRegion: { cmetType: "spellRegion", barrier: area } } }, active: true, tokens: new Set([target.token]), getFlag(scope, key) { return this.flags[scope]?.[key] ?? null; } }] } },
+    tokens: { placeables: [] },
+    grid: { size: 100 },
+    dimensions: { distancePixels: 100 }
+  };
+  target.token = { id: "target-token", document: { id: "target-token", x: 0, y: 0, width: 1, height: 1 }, center: { x: 50, y: 50 }, actor: target };
+  globalThis.canvas.scene.regions.contents[0].tokens = new Set([target.token.document]);
+  const result = await applyDamage({ actor: target, token: target.token, amount: 6 });
+  assert.equal(result.barrierScope, "actor");
+  assert.equal(result.barrier.barrier.id, personal.barrier.id);
+  assert.equal(target.getFlag(game.system.id, "spellBarriers")[0].current, 4);
 });
