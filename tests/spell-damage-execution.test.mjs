@@ -37,7 +37,7 @@ globalThis.ChatMessage = {
   create: async (data) => { chatMessages.push(data); return data; }
 };
 
-const { resolveSpellCast, resolveDefenseConsequence, handleSpellTurnStart } = await import("../module/services/spell-casting-service.mjs");
+const { resolveSpellCast, resolveDefenseConsequence, handleSpellTurnStart, handleSpellTurnEnd } = await import("../module/services/spell-casting-service.mjs");
 const { applyNamedCondition } = await import("../module/services/combat-condition-service.mjs");
 
 function actor({ id: actorId, hp = 30, armor = [], name = actorId, fortitude = 50 } = {}) {
@@ -285,4 +285,99 @@ test("Queimado aplica cinco de dano por três turnos sem empilhar uma segunda or
   assert.equal(target.system.resources.vida.value, 25);
   assert.equal(target.flags.conditions.queimado.durationTurns, 2);
   assert.equal(rollFormulas.filter((formula) => formula === "5").length, 1);
+});
+
+test("Onda de cura mantém a área móvel, cura cada aliado uma vez por turno e encerra após três turnos", async () => {
+  reset();
+  const previousCanvas = globalThis.canvas;
+  const previousActors = game.actors;
+  const caster = actor({ id: "onda-caster", hp: 30, name: "Curandeiro" });
+  const ally = actor({ id: "onda-ally", hp: 10, name: "Aliado" });
+  const enemy = actor({ id: "onda-enemy", hp: 10, name: "Inimigo" });
+  const casterToken = { id: "onda-caster-token", actor: caster, document: { id: "onda-caster-token", x: 100, y: 100, width: 1, height: 1, disposition: 1 }, center: { x: 150, y: 150 } };
+  const allyToken = { id: "onda-ally-token", actor: ally, document: { id: "onda-ally-token", x: 300, y: 100, width: 1, height: 1, disposition: 1 }, center: { x: 350, y: 150 } };
+  const enemyToken = { id: "onda-enemy-token", actor: enemy, document: { id: "onda-enemy-token", x: 300, y: 100, width: 1, height: 1, disposition: -1 }, center: { x: 350, y: 150 } };
+  caster.token = casterToken;
+  const regions = { contents: [] };
+  const scene = {
+    uuid: "Scene.onda",
+    regions,
+    async createEmbeddedDocuments(type, entries) {
+      assert.equal(type, "Region");
+      const source = entries[0];
+      const region = {
+        id: "onda-region",
+        uuid: "Scene.onda.Region.onda-region",
+        flags: source.flags,
+        shapes: source.shapes,
+        active: true,
+        getFlag(scope, key) { return this.flags[scope]?.[key] ?? null; },
+        testPoint(point) {
+          return Math.hypot(point.x - casterToken.center.x, point.y - casterToken.center.y) <= 300;
+        },
+        async delete() { regions.contents = regions.contents.filter((entry) => entry !== this); }
+      };
+      regions.contents.push(region);
+      return [region];
+    }
+  };
+  globalThis.canvas = {
+    scene,
+    grid: { size: 100, measurePath: ([first, second]) => ({ distance: Math.hypot(second.x - first.x, second.y - first.y) / 100 }) },
+    dimensions: { distancePixels: 100 },
+    tokens: { placeables: [casterToken, allyToken, enemyToken] }
+  };
+  game.actors = { contents: [caster, ally, enemy], get(id) { return this.contents.find((entry) => entry.id === id) ?? null; } };
+  try {
+    const item = spell([{ id: "onda-base", type: "heal", formula: "1d6", periodic: true }], [
+      { id: "onda-upgrade", manaCost: 5, effects: [{ id: "onda-extra", type: "heal", formula: "1d6", periodic: true }] }
+    ]);
+    item.name = "Onda de Cura";
+    item.system.school = "restauracao";
+    item.system.mechanics.targeting = { type: "area", relation: "ally", rangeMode: "distance", range: 3, areaShape: "radius", areaSize: 3, areaOrigin: "caster", areaAttachment: "caster" };
+    item.system.mechanics.durationUnit = "turns";
+    item.system.mechanics.durationTurns = 3;
+    const result = await resolveSpellCast({
+      actor: caster,
+      item,
+      selectedUpgrades: [{ id: "onda-upgrade" }],
+      castingResult: { success: true, degree: "normalSuccess" }
+    });
+    const active = caster.flags.spellEffects[0];
+    assert.equal(result.success, true);
+    assert.equal(ally.system.resources.vida.value, 10, "a cura só ocorre no início do turno");
+    assert.equal(enemy.system.resources.vida.value, 10, "inimigos não são curados");
+    assert.equal(active.periodicEffects[0].formula, "(1d6)+(1d6)");
+    assert.equal(active.durationRemaining, 3);
+
+    const combat = { id: "onda-combat", round: 1, turn: 1, scene };
+    const allyCombatant = { id: "onda-ally-combatant", actor: ally, token: { object: allyToken }, combat };
+    await handleSpellTurnStart(allyCombatant, { turnKey: "onda-combat:1:1:onda-ally-combatant" });
+    assert.equal(ally.system.resources.vida.value, 19);
+    const rollsAfterFirstTurn = rollFormulas.length;
+    await handleSpellTurnStart(allyCombatant, { turnKey: "onda-combat:1:1:onda-ally-combatant" });
+    assert.equal(ally.system.resources.vida.value, 19);
+    assert.equal(rollFormulas.length, rollsAfterFirstTurn, "a mesma chave não repete a cura");
+
+    combat.turn = 2;
+    await handleSpellTurnStart(allyCombatant, { turnKey: "onda-combat:1:2:onda-ally-combatant" });
+    assert.equal(ally.system.resources.vida.value, 28);
+    casterToken.document.x = 500;
+    casterToken.center = { x: 550, y: 150 };
+    allyToken.document.x = 700;
+    allyToken.center = { x: 750, y: 150 };
+    combat.turn = 3;
+    await handleSpellTurnStart(allyCombatant, { turnKey: "onda-combat:1:3:onda-ally-combatant" });
+    assert.equal(ally.system.resources.vida.value, 37, "a região acompanha o token do conjurador");
+
+    const casterCombatant = { id: "onda-caster-combatant", actor: caster, token: { object: casterToken }, combat };
+    for (const turn of [1, 2, 3]) await handleSpellTurnEnd(casterCombatant, { turnKey: `onda-combat:1:${turn}:onda-caster-combatant` });
+    assert.equal(caster.flags.spellEffects.length, 0, "a instância é removida após três turnos");
+    assert.equal(regions.contents.length, 0, "a região é removida junto com a magia");
+  } finally {
+    if (previousCanvas === undefined) delete globalThis.canvas;
+    else globalThis.canvas = previousCanvas;
+    if (previousActors === undefined) delete game.actors;
+    else game.actors = previousActors;
+  }
 });
