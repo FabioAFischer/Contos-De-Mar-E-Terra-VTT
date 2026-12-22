@@ -57,6 +57,11 @@ export const SPELL_BARRIER_ABSORPTION_CHANNELS = Object.freeze([
   { key: "type", label: "CMET.Spell.BarrierChannels.Type" }
 ]);
 
+export const SPELL_BARRIER_STACKING = Object.freeze([
+  { key: "preserve", label: "CMET.Spell.BarrierStacking.Preserve" },
+  { key: "stack", label: "CMET.Spell.BarrierStacking.Stack" }
+]);
+
 export const SPELL_DEFENSE_TYPES = Object.freeze([
   { key: "none", label: "CMET.Spell.Defenses.None" },
   { key: "esquivar", label: "CMET.Skills.esquivar" },
@@ -135,6 +140,8 @@ export const SPELL_DEFAULT_EFFECT = Object.freeze({
   modifierTarget: "",
   modifierValue: 0,
   duration: "",
+  barrierStacking: "preserve",
+  removeOnZero: true,
   description: ""
 });
 

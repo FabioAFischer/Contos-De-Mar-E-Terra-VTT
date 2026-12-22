@@ -71,3 +71,45 @@ test("barreira expira pelo relógio do mundo fora do combate", async () => {
   assert.equal(result.expired.length, 1);
   assert.deepEqual(target.getFlag(game.system.id, "spellBarriers"), []);
 });
+
+test("Escudo Arcano ativo não acumula uma nova conjuração", async () => {
+  const target = actor();
+  const sourceItem = { id: "shield", uuid: "Item.escudo-arcano", name: "Escudo Arcano" };
+  const first = await SpellBarrierService.createBarrier({
+    targetActor: target,
+    sourceActor: target,
+    sourceItem,
+    spellInstanceId: "instance-first",
+    effect: { amount: 30 },
+    mechanics: { durationUnit: "hours", durationValue: 1 }
+  });
+  const second = await SpellBarrierService.createBarrier({
+    targetActor: target,
+    sourceActor: target,
+    sourceItem,
+    spellInstanceId: "instance-second",
+    effect: { amount: 30 },
+    mechanics: { durationUnit: "hours", durationValue: 1 }
+  });
+  assert.equal(first.created, true);
+  assert.equal(second.created, false);
+  assert.equal(second.alreadyActive, true);
+  assert.equal(second.barrier.id, first.barrier.id);
+  assert.equal(target.getFlag(game.system.id, "spellBarriers").length, 1);
+});
+
+test("remoção manual do escudo limpa apenas a proteção e preserva o Actor", async () => {
+  const target = actor();
+  const created = await SpellBarrierService.createBarrier({
+    targetActor: target,
+    sourceItem: { id: "shield", uuid: "Item.manual-shield", name: "Escudo Arcano" },
+    spellInstanceId: "instance-manual",
+    effect: { amount: 30 },
+    mechanics: { durationUnit: "hours", durationValue: 1 }
+  });
+  const removed = await SpellBarrierService.removeBarrier(target, created.barrier.id, { reason: "manual" });
+  assert.equal(removed.removed, true);
+  assert.equal(target.id, "target");
+  assert.deepEqual(target.getFlag(game.system.id, "spellBarriers"), []);
+  assert.equal(target.effects.length, 0);
+});

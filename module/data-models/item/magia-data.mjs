@@ -1,5 +1,5 @@
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
-import { SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_RANGE_MODES, SPELL_DURATION_UNITS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES, SPELL_SUMMON_TRIGGERS } from "../../config/spell-config.mjs";
+import { SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_BARRIER_STACKING, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_RANGE_MODES, SPELL_DURATION_UNITS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES, SPELL_SUMMON_TRIGGERS } from "../../config/spell-config.mjs";
 
 const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 const { TypeDataModel } = foundry.abstract;
@@ -29,6 +29,8 @@ function effectSchema() {
       target: new StringField({ initial: "", blank: true }),
       multiplier: new NumberField({ initial: 1, min: 0, max: 1 })
     }),
+    barrierStacking: new StringField({ initial: "preserve", choices: values(SPELL_BARRIER_STACKING) }),
+    removeOnZero: new BooleanField({ initial: true }),
     summon: new SchemaField({
       key: new StringField({ initial: "", blank: true }),
       modelUuid: new StringField({ initial: "", blank: true }),
