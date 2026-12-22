@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 
 import {
   beginSpellAttempt,
+  buildSpellDamageParts,
   calculateSpellManaCost,
   normalizeSpellMechanics,
   resolveDefenseConsequence,
   resolveSpellCastingSkill,
+  validateSpellTargets,
   validateSpellConditionKeys,
   validateSpellCast
 } from "../module/services/spell-casting-service.mjs";
@@ -124,6 +126,54 @@ test("IDs legados e labels localizados viram o mesmo ID canônico", () => {
 test("teste de personagem usa a perícia da escola", () => {
   const result = resolveSpellCastingSkill(actor(), spell());
   assert.deepEqual({ kind: result.kind, skillKey: result.skillKey, baseValue: result.baseValue }, { kind: "skill", skillKey: "evocacao", baseValue: 50 });
+});
+
+test("Evocação usa a operação de dano configurada sem valores fixos", () => {
+  const item = spell();
+  item.system.mechanics.targeting = { type: "single", relation: "enemy", rangeMode: "distance", range: 5 };
+  item.system.mechanics.defense = { type: "fortitude", successOutcome: "avoid" };
+  item.system.mechanics.effects = [{ id: "evocacao-dano", type: "damage", formula: "3d4+1", nature: "magical", damageType: "raio" }];
+
+  assert.equal(item.system.school, "evocacao");
+  assert.deepEqual(buildSpellDamageParts(item.system.mechanics.effects), [{
+    name: "",
+    nature: "magical",
+    type: "raio",
+    formula: "(3d4+1)"
+  }]);
+  assert.equal(validateSpellCast({ actor: actor(), item, targetTokens: [{ actor: actor({ id: "target" }) }] }).valid, true);
+});
+
+test("alvo único exige um Actor válido, respeita a relação e rejeita o conjurador", () => {
+  const caster = actor();
+  const mechanics = { targeting: { type: "single", relation: "enemy", range: 0 } };
+  const target = { actor: actor({ id: "target" }) };
+
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [target] }).valid, true);
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [] }).code, "invalidTargets");
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [{ actor: caster }] }).code, "invalidTargets");
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [{ id: "without-actor" }] }).code, "invalidTargets");
+});
+
+test("alcance de magia de alvo único é medido em espaços", () => {
+  const previousCanvas = globalThis.canvas;
+  const caster = actor();
+  const targetActor = actor({ id: "far-target" });
+  caster.token = { document: { x: 0, y: 0, width: 1, height: 1 } };
+  const target = { actor: targetActor, document: { x: 500, y: 0, width: 1, height: 1 } };
+  globalThis.canvas = { grid: { size: 100 }, tokens: { placeables: [caster.token] } };
+  try {
+    const result = validateSpellTargets({
+      actor: caster,
+      mechanics: { targeting: { type: "single", relation: "enemy", range: 3 } },
+      targetTokens: [target]
+    });
+    assert.equal(result.valid, false);
+    assert.equal(result.code, "rangeExceeded");
+  } finally {
+    if (previousCanvas === undefined) delete globalThis.canvas;
+    else globalThis.canvas = previousCanvas;
+  }
 });
 
 test("NPC usa o atributo simplificado ataqueMagico", () => {
