@@ -132,6 +132,8 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         isDamage: effect.type === "damage", isHeal: effect.type === "heal",
         isCondition: ["conditionAdd", "conditionRemove"].includes(effect.type),
         isModifier: effect.type === "modifier",
+        isArmorReduction: effect.type === "armorReduction",
+        isEvasion: effect.type === "evasion",
         isBarrier: effect.type === "barrier",
         isSummon: effect.type === "summon",
         summonPlacements: choices(SPELL_SUMMON_PLACEMENTS, effect.summon?.placement),
@@ -141,10 +143,16 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         modifierProperties: choices(SPELL_MODIFIER_PROPERTIES.map((entry) => ({ ...entry, label: entry.label })), effect.propertyKey),
         modifierOperations: choices(SPELL_MODIFIER_OPERATIONS, effect.modifierOperation),
         modifierTargets: choices(ARMOR_ELEMENTS, effect.modifierTarget),
+        armorProperties: choices(SPELL_MODIFIER_PROPERTIES, effect.armorReduction?.firstProperty),
+        armorSecondProperties: choices(SPELL_MODIFIER_PROPERTIES, effect.armorReduction?.secondProperty),
+        armorFirstTargets: choices(ARMOR_ELEMENTS, effect.armorReduction?.firstTarget),
+        armorSecondTargets: choices(ARMOR_ELEMENTS, effect.armorReduction?.secondTarget),
+        showArmorFirstTarget: effect.armorReduction?.firstProperty === "damageReduction.revestimento",
+        showArmorSecondTarget: effect.armorReduction?.secondProperty === "damageReduction.revestimento",
         barrierChannels: choices(SPELL_BARRIER_ABSORPTION_CHANNELS, effect.absorption?.channel),
         barrierStacking: choices(SPELL_BARRIER_STACKING, effect.barrierStacking),
         showModifierTarget: effect.propertyKey === "damageReduction.revestimento",
-        isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "barrier", "summon"].includes(effect.type)
+        isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "armorReduction", "evasion", "barrier", "summon"].includes(effect.type)
       };
     };
     return {

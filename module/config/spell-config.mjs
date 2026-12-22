@@ -89,6 +89,8 @@ export const SPELL_OPERATION_TYPES = Object.freeze([
   { key: "manual", label: "CMET.Spell.Operations.Manual" },
   { key: "resource", label: "CMET.Spell.Operations.Resource" },
   { key: "modifier", label: "CMET.Spell.Operations.Modifier" },
+  { key: "armorReduction", label: "CMET.Spell.Operations.ArmorReduction" },
+  { key: "evasion", label: "CMET.Spell.Operations.Evasion" },
   { key: "barrier", label: "CMET.Spell.Operations.Barrier" },
   { key: "summon", label: "CMET.Spell.Operations.Summon" }
 ]);
@@ -139,6 +141,15 @@ export const SPELL_DEFAULT_EFFECT = Object.freeze({
   modifierOperation: "add",
   modifierTarget: "",
   modifierValue: 0,
+  armorReduction: {
+    firstProperty: "",
+    firstValue: 6,
+    firstTarget: "",
+    secondProperty: "",
+    secondValue: 5,
+    secondTarget: ""
+  },
+  evasion: { maxDistance: 2 },
   duration: "",
   barrierStacking: "preserve",
   removeOnZero: true,
