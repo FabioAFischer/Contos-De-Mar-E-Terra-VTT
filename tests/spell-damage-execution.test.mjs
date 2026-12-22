@@ -103,6 +103,34 @@ test("conjuração falha sem rolar dano; sucesso publica uma Roll nativa", async
   assert.equal(target.system.resources.vida.value, 21);
 });
 
+test("Evocação de alvo único aplica dano ao Actor selecionado e publica defesa e resultado", async () => {
+  reset();
+  const caster = actor({ id: "evoker" });
+  const target = actor({ id: "single-target", name: "Alvo único" });
+  const item = spell([{ id: "evocation-damage", type: "damage", formula: "1d10+2", nature: "magical", damageType: "raio" }]);
+  item.name = "Raio de Evocação";
+  item.system.school = "evocacao";
+  item.system.mechanics.targeting = { type: "single", relation: "enemy", rangeMode: "distance", range: 5 };
+  item.system.mechanics.defense = { type: "none", successOutcome: "avoid" };
+
+  const result = await resolveSpellCast({
+    actor: caster,
+    item,
+    targetTokens: [{ actor: target, name: target.name }],
+    castingResult: { success: true, degree: "normalSuccess" }
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(target.system.resources.vida.value, 21);
+  const damageMessage = chatMessages.find((message) => message.rolls?.length);
+  assert.equal(damageMessage.rolls[0].formula, "(1d10+2)");
+  const card = rendered.find(({ path }) => path.endsWith("damage-card.hbs"));
+  assert.equal(card.context.spellName, "Raio de Evocação");
+  assert.equal(card.context.targets[0].defenderName, "Alvo único");
+  assert.equal(card.context.targets[0].defenseLabel, "CMET.Spell.Chat.NoDefense");
+  assert.equal(card.context.targets[0].damage.totalFinalDamage, 9);
+});
+
 test("efeito de aprimoramento soma fórmula antes de rolar e a explosão é compartilhada", async () => {
   reset();
   rollTotals.push(12);
