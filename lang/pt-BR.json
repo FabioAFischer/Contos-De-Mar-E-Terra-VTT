@@ -14,6 +14,7 @@
     }
   },
   "CMET": {
+    "Conditions": { "Burning": "Queimado", "Dazed": "Desnorteado", "Silenced": "Silenciado" },
     "ActorTypes": {
       "personagem": "Personagem",
       "npc": "NPC"
@@ -103,6 +104,7 @@
       "AttackHit": "ATAQUE ACERTOU",
       "AttackMiss": "ATAQUE ERROU",
       "AttackDefended": "ATAQUE DEFENDIDO",
+      "AttackEvaded": "ATAQUE DESVIADO",
       "RearStrikeDescription": "Ataque um inimigo à frente e outro atrás do atacante.",
       "ReactionTitle": "Ataque de reação — Arma de Haste",
       "ReactionPromptSingular": "{enemyName} está {movementDirection} do alcance de {weaponName}.\n\nVocê possui {reservedActions} ação reservada.\n\nDeseja gastar 1 ação reservada para realizar um ataque reativo?",
@@ -208,7 +210,9 @@
       "espadas": "Espadas",
       "laminas": "Lâminas",
       "bloquear": "Bloquear",
-      "esquivar": "Esquivar"
+      "esquivar": "Esquivar",
+      "fortitude": "Fortitude",
+      "vontade": "Vontade"
     },
     "DamageTypes": {
       "Cortante": "Cortante",
@@ -245,6 +249,12 @@
       "FinalTooltip": "Dano após reduções",
       "Critical": "Crítico",
       "CriticalBonus": "Bônus crítico",
+      "BarrierOriginal": "Dano bruto considerado",
+      "BarrierAbsorbed": "Dano absorvido pela barreira",
+      "BarrierDamageApplied": "Dano aplicado à Vida",
+      "BarrierHpBefore": "PV da barreira antes do impacto",
+      "BarrierRemaining": "Pontos restantes da barreira",
+      "BarrierDestroyed": "Barreira foi destruída",
       "MaximumOf": "Máximo de",
       "RawComponent": "Bruto da parcela",
       "Sources": {
@@ -346,6 +356,7 @@
         "Reduction": "Redução de dano",
         "MagicReduction": "Redução de dano mágico",
         "Element": "Elemento",
+        "NoCharacteristic": "Nenhuma característica",
         "NoElement": "Selecione um elemento",
         "Description": "Descrição"
       },
@@ -356,6 +367,9 @@
     "Spell": {
       "Create": "+ Nova Magia",
       "Empty": "Nenhuma magia adicionada.",
+      "Periodic": "Aplicar dano a cada turno",
+      "TestSkill": "Perícia de resistência",
+      "FailureCondition": "Condição em falha",
       "Schools": {
         "abjuracao": "Abjuração",
         "adivinhacao": "Adivinhação",
@@ -369,6 +383,9 @@
         "transmutacao": "Transmutação"
       },
       "Fields": {
+        "CounterspellLimit": "Limite de custo cancelável",
+        "CounterspellUpgradeCost": "Custo do aprimoramento",
+        "CounterspellLimitIncrease": "Aumento do limite",
         "School": "Escola",
         "NoSchool": "Nenhuma escola",
         "ManaCost": "Custo de Mana",
@@ -386,7 +403,7 @@
         "Description": "Descrição",
         "Effect": "Efeito",
         "Upgrade": "Aprimoramento",
-        "Mechanics": "Mecânica", "TargetType": "Tipo de alvejamento", "RangeSpaces": "Alcance em espaços", "AreaShape": "Geometria da área", "AreaSize": "Tamanho da área", "Defense": "Defesa", "DefenseSkill": "Perícia da defesa", "DefenseOutcome": "Consequência da defesa", "DefenseInstructions": "Instruções de resolução", "RequiresConcentration": "Exige concentração", "ConcentrationTurns": "Turnos de concentração", "ConcentrationRemaining": "Concentração restante", "DurationTurns": "Duração em turnos", "ActiveSpells": "Magias ativas", "Turns": "turnos", "Effects": "Efeitos mecânicos", "Operation": "Operação", "Formula": "Fórmula", "DamageNature": "Natureza do dano", "DamageType": "Tipo de dano", "Condition": "Condição", "ManualInstructions": "Instruções manuais", "Upgrades": "Aprimoramentos", "AdditionalMana": "Mana adicional", "MaxApplications": "Limite de aplicações", "UntitledUpgrade": "Aprimoramento sem nome", "UntitledEffect": "Efeito sem nome", "TargetRelation": "Relação do alvo", "TargetCount": "Quantidade de alvos", "DurationQuantity": "Quantidade", "ManualDurationHint": "Esta unidade exige resolução manual; somente turnos são automatizados.", "UpgradeModifiers": "Modificações mecânicas", "PropertyKey": "Propriedade afetada", "ModifierValue": "Valor do modificador", "Repeatability": "Tipo de aprimoramento", "Unique": "Único", "Repeatable": "Repetível"
+        "Mechanics": "Mecânica", "TargetType": "Tipo de alvejamento", "RangeSpaces": "Alcance em espaços", "AreaShape": "Geometria da área", "AreaSize": "Tamanho da área", "AreaOrigin": "Origem da área", "AreaAttachment": "Fixação da área", "Defense": "Defesa", "DefenseSkill": "Perícia da defesa", "DefenseOutcome": "Consequência da defesa", "DefenseInstructions": "Instruções de resolução", "RequiresConcentration": "Exige concentração", "ConcentrationTurns": "Turnos de concentração", "ConcentrationRemaining": "Concentração restante", "DurationTurns": "Duração em turnos", "ActiveSpells": "Magias ativas", "ActiveEffects": "Efeitos mágicos ativos", "BarrierPoints": "PV da barreira", "BarrierChannel": "Canal da barreira", "BarrierTarget": "Alvo do canal", "BarrierMultiplier": "Multiplicador", "NoBarrierAbsorption": "Sem redução específica", "BarrierDurationHint": "Os pontos são persistidos e usam a duração da magia.", "Minutes": "minutos", "Turns": "turnos", "Effects": "Efeitos mecânicos", "Operation": "Operação", "Formula": "Fórmula", "DamageNature": "Natureza do dano", "DamageType": "Tipo de dano", "Condition": "Condição", "SelectCondition": "Selecione uma condição", "UnknownCondition": "Condição não reconhecida", "Periodic": "Aplicar dano a cada turno", "PeriodicHeal": "Curar no início de cada turno", "TestSkill": "Perícia de resistência", "FailureCondition": "Condição em falha", "ManualInstructions": "Instruções manuais", "Upgrades": "Aprimoramentos", "AdditionalMana": "Mana adicional", "MaxApplications": "Limite de aplicações", "UntitledUpgrade": "Aprimoramento sem nome", "UntitledEffect": "Efeito sem nome", "TargetRelation": "Relação do alvo", "TargetCount": "Quantidade de alvos", "DurationQuantity": "Quantidade", "ManualDurationHint": "Esta unidade exige resolução manual; somente turnos são automatizados.", "UpgradeModifiers": "Modificações mecânicas", "PropertyKey": "Característica afetada", "ArmorFirstCharacteristic": "Primeira característica de armadura", "ArmorFirstReduction": "Redução da primeira característica", "ArmorSecondCharacteristic": "Segunda característica de armadura", "ArmorSecondReduction": "Redução da segunda característica", "EvasionDistance": "Distância máxima do deslocamento", "ModifierOperation": "Operação matemática", "ModifierValue": "Valor do modificador", "Repeatability": "Tipo de aprimoramento", "Unique": "Único", "Repeatable": "Repetível"
       },
       "Tabs": { "Effects": "Efeitos", "Upgrades": "Aprimoramentos" },
       "Actions": { "Cast": "Conjurar", "Confirm": "Confirmar conjuração", "AddEffect": "+ Adicionar efeito", "AddUpgrade": "+ Adicionar aprimoramento", "Maintain": "Manter concentração", "EndConcentration": "Encerrar concentração", "MoveUp": "Mover para cima", "MoveDown": "Mover para baixo" },
@@ -396,13 +413,24 @@
       "DurationUnits": { "Instant": "Instantânea", "Turns": "Turnos", "Rounds": "Rodadas", "Minutes": "Minutos", "Hours": "Horas", "Special": "Especial" },
       "TargetTypes": { "Self": "Próprio conjurador", "Single": "Um alvo", "Multiple": "Vários alvos", "Area": "Área", "Point": "Ponto no cenário", "Manual": "Resolução manual" },
       "AreaShapes": { "Radius": "Raio", "Cone": "Cone", "Line": "Linha", "Template": "Template" },
+      "BarrierStacking": { "Label": "Acúmulo da proteção", "Preserve": "Preservar proteção existente", "Stack": "Acumular", "RemoveOnZero": "Remover ao chegar a zero" },
+      "AreaOrigins": { "Caster": "No conjurador", "Point": "Ponto escolhido no cenário" },
+      "AreaAttachments": { "Fixed": "Centro fixo", "Caster": "Acompanha o conjurador" },
+      "BarrierChannels": { "Nature": "Natureza do dano", "Type": "Tipo de dano" },
       "Defenses": { "None": "Nenhuma", "DodgeOrBlock": "Esquiva ou Bloqueio", "OtherSkill": "Outra perícia", "Manual": "Resolução manual" },
       "DefenseOutcomes": { "Avoid": "Evita completamente", "HalfDamage": "Metade do dano", "Partial": "Efeito parcial", "AvoidSecondary": "Evita efeito secundário", "Manual": "Consequência manual" },
-      "Operations": { "Damage": "Causar dano", "Heal": "Recuperar Vida", "AddCondition": "Aplicar condição", "RemoveCondition": "Remover condição", "Manual": "Manual / especial", "Resource": "Recuperar recurso", "Modifier": "Aplicar modificador", "Barrier": "Criar barreira", "Summon": "Invocar criatura" },
+      "Operations": { "Damage": "Causar dano", "Heal": "Recuperar Vida", "AddCondition": "Aplicar condição", "RemoveCondition": "Remover condição", "Manual": "Manual / especial", "Resource": "Recuperar recurso", "Modifier": "Aplicar modificador", "ArmorReduction": "Redução de dano por armadura", "Evasion": "Evasão do primeiro ataque", "Counterspell": "Contra-Feitiço", "Barrier": "Criar barreira", "Summon": "Invocar criatura" },
+      "Reactions": { "Title": "Janela de reação — Contra-Feitiço", "Base": "Contra-Feitiço base", "Amplified": "Contra-Feitiço aprimorado", "Decline": "Recusar" },
+      "ModifierOperations": { "Add": "Somar" },
       "Targets": { "Selected": "Alvos selecionados", "None": "Nenhum alvo selecionado", "Target": "Alvo" },
+      "TargetAreaInfo": { "Area": "Área da magia", "Automatic": "Os tokens dentro da região serão alvejados automaticamente.", "Details": "Raio: {size} espaços. Origem: {origin}." },
+      "Summons": { "ActiveSummons": "Invocações ativas", "ModelUuid": "UUID do Actor-modelo", "ModelName": "Nome do modelo", "ActorNotSelected": "Criatura ainda não definida", "ActorNotFound": "Actor não encontrado", "ReplaceModel": "Substitui o modelo base", "Quantity": "Quantidade", "QuantityIncrease": "Aumento da quantidade", "DurationTurns": "Duração da invocação (turnos)", "Placement": "Posicionamento", "PlacementTitle": "Posicionamento da invocação", "PlacementHint": "Escolha uma posição válida no canvas; o fluxo respeita alcance, grade, tamanho e bloqueios.", "MobilityLabel": "Mobilidade", "ParticipateInCombat": "Participa do combate", "EndOnCombat": "Encerra ao terminar o combate", "EndOnDestroyed": "Encerra ao ser destruído", "Dismissible": "Pode ser dispensado", "AuraFormula": "Fórmula do efeito adjacente", "Placements": { "CasterAdjacent": "Adjacente ao conjurador", "Point": "Ponto escolhido" }, "Mobility": { "Fixed": "Fixo", "Mobile": "Móvel" }, "Triggers": { "TurnStart": "Início do turno" } },
+      "AreaNotifications": { "invalidAreaOrigin": "A origem da área da magia é inválida.", "invalidAreaAttachment": "A fixação da área da magia é inválida para esta origem.", "unsupportedAreaShape": "Somente áreas circulares são suportadas nesta etapa.", "invalidAreaSize": "O tamanho da área deve ser maior que zero.", "areaCasterTokenRequired": "A magia em área exige um token do conjurador na cena.", "areaPositionRequired": "Escolha um ponto no cenário para posicionar a área.", "areaPlacementUnavailable": "Não foi possível posicionar a região da magia." },
+      "SummonNotifications": { "summonModelRequired": "Configure um Actor-modelo válido para a invocação.", "summonModelInvalid": "O documento configurado não é um Actor compatível.", "summonCasterTokenRequired": "A invocação exige um token do conjurador na cena.", "summonSceneRequired": "Não foi possível encontrar a cena da invocação.", "summonPositionRequired": "Escolha um ponto para posicionar a invocação.", "summonPositionInvalid": "A posição não comporta o tamanho da invocação ou está fora da cena.", "summonPositionOccupied": "A invocação não pode ser criada sobre o conjurador.", "summonRangeExceeded": "A posição escolhida está além do alcance da magia.", "summonLineOfSightRequired": "A posição escolhida não está na linha de visão.", "summonPositionBlocked": "A posição escolhida está bloqueada.", "summonTokenCreationFailed": "Os tokens da invocação não puderam ser criados.", "invalidSummonDuration": "A duração da invocação deve ser um número inteiro positivo." },
       "SimplifiedMagicAttack": "Ataque mágico",
-      "Chat": { "AttemptWarning": "Mana e ação são consumidas quando a tentativa for confirmada.", "ManualDefense": "Defesa pendente de resolução manual:", "DefenseUnavailable": "Defesa indisponível", "DefenseSuccess": "Sucesso", "DefenseFailure": "Falha", "NoDefense": "Não defendeu", "HealApplied": "recuperou {amount} de Vida ({hpBefore} → {hpAfter})", "EffectApplied": "efeito aplicado" },
-      "Notifications": { "invalidSpell": "Item de magia inválido.", "invalidSchool": "A magia não possui uma escola válida para o conjurador.", "insufficientMana": "Mana insuficiente.", "insufficientActions": "Ações insuficientes.", "notInCombat": "O conjurador não está no combate.", "notActiveTurn": "Não é o turno do conjurador.", "invalidTargets": "Selecione os alvos exigidos pela magia.", "rangeExceeded": "Um ou mais alvos estão além do alcance da magia.", "alreadyConcentrating": "Você já está concentrado em outra magia. Encerre a concentração atual antes de conjurar esta magia.", "duplicateAttempt": "Esta tentativa de conjuração já está em andamento.", "invalidFormula": "A fórmula de efeito da magia é inválida.", "missingDamageFormula": "A magia possui um efeito de dano sem fórmula válida.", "noConcentration": "Não há concentração ativa.", "combatRequired": "É necessário um combate ativo para manter a concentração.", "alreadyMaintained": "A concentração já foi mantida neste turno." },
+      "BarrierAlreadyActive": "a barreira existente foi preservada em {current}/{amount} PV",
+      "Chat": { "AttemptWarning": "Mana e ação são consumidas quando a tentativa for confirmada.", "Counterspell": "Contra-Feitiço", "CastingStarted": "Magia em conjuração", "ManualDefense": "Defesa pendente de resolução manual:", "DefenseUnavailable": "Defesa indisponível", "DefenseSuccess": "Sucesso", "DefenseFailure": "Falha", "NoDefense": "Não defendeu", "HealApplied": "recuperou {amount} de Vida ({hpBefore} → {hpAfter})", "SummonAuraHeal": "{orb} curou {target}: rolou {formula} = {roll}; recuperação efetiva de {amount} de Vida.", "PeriodicHeal": "{spell} curou {target}: rolou {formula} = {roll}; recuperação efetiva de {amount} de Vida.", "BarrierCreated": "barreira criada com {amount} PV", "AreaBarrierCreated": "cúpula criada: {current}/{amount} PV; posição {position}; raio {radius} espaços; duração {duration}; custo {mana} Mana", "ModifierApplied": "modificador aplicado: +{amount}", "ArmorReductionApplied": "reduções de Armadura Arcana aplicadas", "EvasionApplied": "Manto de Dissipação aplicado", "SummonCreated": "invocou {quantity} entidade(s) ({model})", "EffectApplied": "efeito aplicado", "EffectAlreadyActive": "efeito já estava ativo", "EffectApplyFailed": "efeito não pôde ser aplicado", "EffectRemoveFailed": "efeito não pôde ser removido" },
+      "Notifications": { "invalidSpell": "Item de magia inválido.", "invalidSchool": "A magia não possui uma escola válida para o conjurador.", "invalidCondition": "A condição \"{condition}\" não está registrada. Corrija o efeito da magia antes de conjurar.", "insufficientMana": "Mana insuficiente.", "insufficientActions": "Ações insuficientes.", "notInCombat": "O conjurador não está no combate.", "notActiveTurn": "Não é o turno do conjurador.", "invalidTargets": "Selecione os alvos exigidos pela magia.", "rangeExceeded": "Um ou mais alvos estão além do alcance da magia.", "alreadyConcentrating": "Você já está concentrado em outra magia. Encerre a concentração atual antes de conjurar esta magia.", "duplicateAttempt": "Esta tentativa de conjuração já está em andamento.", "invalidFormula": "A fórmula de efeito da magia é inválida.", "missingDamageFormula": "A magia possui um efeito de dano sem fórmula válida.", "barrierApplyFailed": "A barreira não pôde ser criada.", "modifierApplyFailed": "O modificador não pôde ser aplicado.", "evasionApplyFailed": "O Manto de Dissipação não pôde ser aplicado.", "duplicateModifierTarget": "Escolha características diferentes para os modificadores desta magia.", "effectApplyFailed": "A condição não pôde ser confirmada no alvo.", "effectRemoveFailed": "A condição não pôde ser removida do alvo.", "noConcentration": "Não há concentração ativa.", "combatRequired": "É necessário um combate ativo para manter a concentração.", "alreadyMaintained": "A concentração já foi mantida neste turno." },
       "EmptyEffects": "Nenhum efeito mecânico configurado.", "EmptyUpgrades": "Nenhum aprimoramento configurado."
     },
     "Ability": {
@@ -456,7 +484,7 @@
       "Spells": "Magias",
       "Biography": "Biografia"
     },
-    "Notifications": {
+      "Notifications": {
       "SkillPoolExceeded": "Não existem pontos suficientes para essa distribuição.",
       "DuplicateHandWeapon": "A mesma arma não pode ocupar as duas mãos.",
       "EmpunhaduraUnavailable": "Empunhadura do Mais Forte não está disponível para este personagem.",

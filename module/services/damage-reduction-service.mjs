@@ -1,6 +1,7 @@
 import { ARMOR_REDUCTION_RULES } from "../config/armor-config.mjs";
 import { DAMAGE_TYPES } from "../config/weapon-config.mjs";
 import { getNorisState, isNorisActor } from "./ability-da-noris-service.mjs";
+import { collectSpellReductionSources } from "./spell-modifier-service.mjs";
 
 const ELEMENTAL_TYPES = new Set(["fogo", "frio", "raio"]);
 
@@ -79,6 +80,7 @@ export function collectReductionSources(actor) {
       if (target) sources.push({ sourceItemId: "noris-plumagem", sourceItemName: "Plumagem de um Pugilista", key: protection.key, label: rule.label, channel: rule.channel, target, amount: 3 });
     }
   }
+  sources.push(...collectSpellReductionSources(actor));
   return sources;
 }
 

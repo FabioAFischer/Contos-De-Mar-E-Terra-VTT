@@ -16,6 +16,7 @@ import { applyConditionalAbilityDaEffects } from "./ability-da-service.mjs";
 import { getMarcoAuraModifier } from "./ability-da-marco-service.mjs";
 import { getDraummaModifierSources, getDraummaSkillModifier, recordDraummaAttackHit, resolveDraummaMagicRedistribution } from "./ability-da-draumma-service.mjs";
 import { getNorisUnarmedDamageModifiers, getNorisFrenzy, isNorisActor, isNorisGuardActive, breakNorisGuard, recordNorisFrenzyHit, spendNorisFrenzy } from "./ability-da-noris-service.mjs";
+import { SpellEvasionService } from "./spell-evasion-service.mjs";
 
 export const SUCCESS_RANK = Object.freeze({
   [SKILL_ROLL_DEGREES.NORMAL_SUCCESS]: 1,
@@ -544,6 +545,21 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
       for (const currentTargetToken of selectedTargets) {
         const currentTargetCombatant = getCombatantForToken(combat, currentTargetToken);
         if (!currentTargetCombatant?.actor) continue;
+        let evasion = { evaded: false };
+        try {
+          evasion = await SpellEvasionService.consumeSpellEvasion({
+            targetActor: currentTargetCombatant.actor,
+            attacker: actor,
+            attackerToken,
+            targetToken: currentTargetToken
+          });
+        } catch (error) {
+          console.warn("CMET | Falha ao verificar o Manto de Dissipação; o ataque seguirá o fluxo normal.", error);
+        }
+        if (evasion.evaded) {
+          if (!multiTargetAttack) await updateSkillRollMessage(attackMessage, "AttackEvaded");
+          continue;
+        }
         const defenseResult = await resolveDefense({ targetCombatant: currentTargetCombatant, targetActor: currentTargetCombatant.actor, attacker: actor, item, attack, projectile: isPhysicalProjectileAttack(item, { thrownAttack }) });
         const { defense, reason } = defenseResult;
         const outcome = compareAttackAndDefense(attack, defense);
@@ -601,7 +617,7 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         }
         if (!damage) continue;
         const resolvedDamage = DamageReductionService.resolveDamageReduction({ groups: damage.groups, actor: currentTargetCombatant.actor });
-        const damageApplication = await DamageApplicationService.applyDamage({ actor: currentTargetCombatant.actor, combatant: currentTargetCombatant, amount: resolvedDamage.totalFinalDamage });
+        const damageApplication = await DamageApplicationService.applyDamage({ actor: currentTargetCombatant.actor, combatant: currentTargetCombatant, amount: resolvedDamage.totalFinalDamage, damageGroups: resolvedDamage.groups });
         await DamageRollService.sendDamageToChat({ ...damage, ...resolvedDamage }, { attackerName, defenderName: combatantDisplayName(currentTargetCombatant, currentTargetCombatant.actor), item, damageApplication });
       }
       // A single attack may resolve against several targets. Record one

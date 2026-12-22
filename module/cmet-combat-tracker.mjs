@@ -2,7 +2,7 @@ import { CombatActionService } from "./services/combat-action-service.mjs";
 import { isAuthoritativeGM } from "./services/combat-authority-service.mjs";
 import { clearWeaponCombatState } from "./services/weapon-combat-state-service.mjs";
 import { expireDazedConditions } from "./services/combat-condition-service.mjs";
-import { handleSpellTurnEnd } from "./services/spell-casting-service.mjs";
+import { handleSpellTurnEnd, handleSpellTurnStart } from "./services/spell-casting-service.mjs";
 
 let combatHooksRegistered = false;
 
@@ -80,6 +80,7 @@ export function registerCombatHooks() {
         turn: current.turn,
         reason: "combat-start"
       });
+      await handleSpellTurnStart(currentCombatant);
       return;
     }
     if (!forward) return;
@@ -98,6 +99,7 @@ export function registerCombatHooks() {
       turn: current.turn,
       reason: "turn-start"
     });
+    await handleSpellTurnStart(currentCombatant);
   });
   Hooks.on("createCombatant", async (combatant) => {
     if (!isAuthoritativeGM() || !combatant.combat?.started || !combatant.actor) return;

@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 
 import {
   beginSpellAttempt,
+  buildSpellDamageParts,
   calculateSpellManaCost,
   normalizeSpellMechanics,
   resolveDefenseConsequence,
   resolveSpellCastingSkill,
+  validateSpellTargets,
+  validateSpellConditionKeys,
   validateSpellCast
 } from "../module/services/spell-casting-service.mjs";
 import { requestSpellDefense } from "../module/services/combat-attack-service.mjs";
@@ -97,9 +100,80 @@ test("validação aceita magia sem concentração durante outra concentração",
   assert.equal(result.valid, true);
 });
 
+test("condição desconhecida bloqueia a tentativa antes de Mana e ação", async () => {
+  const caster = actor({ mana: 20 });
+  const item = spell();
+  item.system.mechanics.effects = [{ id: "unknown-condition", type: "conditionAdd", conditionKey: "Queimada" }];
+  const validation = validateSpellCast({ actor: caster, item, targetTokens: [{ actor: { id: "target" } }] });
+  assert.equal(validation.valid, false);
+  assert.equal(validation.code, "invalidCondition");
+  assert.equal(validation.invalidConditions[0].conditionKey, "Queimada");
+  await assert.rejects(() => beginSpellAttempt({ actor: caster, item, targetTokens: [{ actor: { id: "target" } }] }), (error) => error.code === "invalidCondition");
+  assert.equal(caster.system.resources.mana.value, 20);
+});
+
+test("IDs legados e labels localizados viram o mesmo ID canônico", () => {
+  const previous = game.i18n.localize;
+  game.i18n.localize = (key) => key === "CMET.Conditions.Burning" ? "Queimado" : key;
+  try {
+    const mechanics = { effects: [{ type: "conditionAdd", conditionKey: "Queimadura" }, { type: "conditionRemove", conditionKey: "QUEIMADO" }], upgrades: [] };
+    assert.deepEqual(validateSpellConditionKeys(mechanics), { valid: true, invalid: [] });
+  } finally {
+    game.i18n.localize = previous;
+  }
+});
+
 test("teste de personagem usa a perícia da escola", () => {
   const result = resolveSpellCastingSkill(actor(), spell());
   assert.deepEqual({ kind: result.kind, skillKey: result.skillKey, baseValue: result.baseValue }, { kind: "skill", skillKey: "evocacao", baseValue: 50 });
+});
+
+test("Evocação usa a operação de dano configurada sem valores fixos", () => {
+  const item = spell();
+  item.system.mechanics.targeting = { type: "single", relation: "enemy", rangeMode: "distance", range: 5 };
+  item.system.mechanics.defense = { type: "fortitude", successOutcome: "avoid" };
+  item.system.mechanics.effects = [{ id: "evocacao-dano", type: "damage", formula: "3d4+1", nature: "magical", damageType: "raio" }];
+
+  assert.equal(item.system.school, "evocacao");
+  assert.deepEqual(buildSpellDamageParts(item.system.mechanics.effects), [{
+    name: "",
+    nature: "magical",
+    type: "raio",
+    formula: "(3d4+1)"
+  }]);
+  assert.equal(validateSpellCast({ actor: actor(), item, targetTokens: [{ actor: actor({ id: "target" }) }] }).valid, true);
+});
+
+test("alvo único exige um Actor válido, respeita a relação e rejeita o conjurador", () => {
+  const caster = actor();
+  const mechanics = { targeting: { type: "single", relation: "enemy", range: 0 } };
+  const target = { actor: actor({ id: "target" }) };
+
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [target] }).valid, true);
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [] }).code, "invalidTargets");
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [{ actor: caster }] }).code, "invalidTargets");
+  assert.equal(validateSpellTargets({ actor: caster, mechanics, targetTokens: [{ id: "without-actor" }] }).code, "invalidTargets");
+});
+
+test("alcance de magia de alvo único é medido em espaços", () => {
+  const previousCanvas = globalThis.canvas;
+  const caster = actor();
+  const targetActor = actor({ id: "far-target" });
+  caster.token = { document: { x: 0, y: 0, width: 1, height: 1 } };
+  const target = { actor: targetActor, document: { x: 500, y: 0, width: 1, height: 1 } };
+  globalThis.canvas = { grid: { size: 100 }, tokens: { placeables: [caster.token] } };
+  try {
+    const result = validateSpellTargets({
+      actor: caster,
+      mechanics: { targeting: { type: "single", relation: "enemy", range: 3 } },
+      targetTokens: [target]
+    });
+    assert.equal(result.valid, false);
+    assert.equal(result.code, "rangeExceeded");
+  } finally {
+    if (previousCanvas === undefined) delete globalThis.canvas;
+    else globalThis.canvas = previousCanvas;
+  }
 });
 
 test("NPC usa o atributo simplificado ataqueMagico", () => {
@@ -113,6 +187,20 @@ test("conjuração iniciada consome Mana mesmo antes de um resultado de falha", 
   const result = await beginSpellAttempt({ actor: caster, item: spell(), targetTokens: [{ actor: { id: "target" } }] });
   assert.equal(result.cost, 6);
   assert.equal(caster.system.resources.mana.value, 14);
+});
+
+test("invocação sem Actor-modelo válido é bloqueada antes de consumir Mana", async () => {
+  const caster = actor();
+  const item = spell();
+  item.id = "missing-model-spell";
+  item.uuid = "Item.missing-model-spell";
+  item.system.mechanics.targeting = { type: "point", rangeMode: "distance", range: 3 };
+  item.system.mechanics.effects = [{ id: "summon", type: "summon", summon: { modelUuid: "Actor.missing" } }];
+  await assert.rejects(
+    () => beginSpellAttempt({ actor: caster, item }),
+    (error) => error.code === "summonModelRequired"
+  );
+  assert.equal(caster.system.resources.mana.value, 20);
 });
 
 test("defesa configurada como metade reduz somente o multiplicador", () => {

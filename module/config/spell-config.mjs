@@ -1,4 +1,5 @@
 import { DAMAGE_NATURES, DAMAGE_TYPES } from "./weapon-config.mjs";
+import { ARMOR_REDUCTION_RULES } from "./armor-config.mjs";
 
 export const SPELL_TARGET_TYPES = Object.freeze([
   { key: "self", label: "CMET.Spell.TargetTypes.Self" },
@@ -41,6 +42,26 @@ export const SPELL_AREA_SHAPES = Object.freeze([
   { key: "template", label: "CMET.Spell.AreaShapes.Template" }
 ]);
 
+export const SPELL_AREA_ORIGINS = Object.freeze([
+  { key: "caster", label: "CMET.Spell.AreaOrigins.Caster" },
+  { key: "point", label: "CMET.Spell.AreaOrigins.Point" }
+]);
+
+export const SPELL_AREA_ATTACHMENTS = Object.freeze([
+  { key: "fixed", label: "CMET.Spell.AreaAttachments.Fixed" },
+  { key: "caster", label: "CMET.Spell.AreaAttachments.Caster" }
+]);
+
+export const SPELL_BARRIER_ABSORPTION_CHANNELS = Object.freeze([
+  { key: "nature", label: "CMET.Spell.BarrierChannels.Nature" },
+  { key: "type", label: "CMET.Spell.BarrierChannels.Type" }
+]);
+
+export const SPELL_BARRIER_STACKING = Object.freeze([
+  { key: "preserve", label: "CMET.Spell.BarrierStacking.Preserve" },
+  { key: "stack", label: "CMET.Spell.BarrierStacking.Stack" }
+]);
+
 export const SPELL_DEFENSE_TYPES = Object.freeze([
   { key: "none", label: "CMET.Spell.Defenses.None" },
   { key: "esquivar", label: "CMET.Skills.esquivar" },
@@ -68,8 +89,40 @@ export const SPELL_OPERATION_TYPES = Object.freeze([
   { key: "manual", label: "CMET.Spell.Operations.Manual" },
   { key: "resource", label: "CMET.Spell.Operations.Resource" },
   { key: "modifier", label: "CMET.Spell.Operations.Modifier" },
+  { key: "armorReduction", label: "CMET.Spell.Operations.ArmorReduction" },
+  { key: "evasion", label: "CMET.Spell.Operations.Evasion" },
+  { key: "counterspell", label: "CMET.Spell.Operations.Counterspell" },
   { key: "barrier", label: "CMET.Spell.Operations.Barrier" },
   { key: "summon", label: "CMET.Spell.Operations.Summon" }
+]);
+
+export const SPELL_SUMMON_PLACEMENTS = Object.freeze([
+  { key: "casterAdjacent", label: "CMET.Spell.Summons.Placements.CasterAdjacent" },
+  { key: "point", label: "CMET.Spell.Summons.Placements.Point" }
+]);
+
+export const SPELL_SUMMON_MOBILITIES = Object.freeze([
+  { key: "fixed", label: "CMET.Spell.Summons.Mobility.Fixed" },
+  { key: "mobile", label: "CMET.Spell.Summons.Mobility.Mobile" }
+]);
+
+export const SPELL_SUMMON_TRIGGERS = Object.freeze([
+  { key: "turnStart", label: "CMET.Spell.Summons.Triggers.TurnStart" }
+]);
+
+/** Mechanical properties that a spell modifier is allowed to affect. */
+export const SPELL_MODIFIER_PROPERTIES = Object.freeze([
+  ...Object.entries(ARMOR_REDUCTION_RULES).map(([key, rule]) => ({
+    key: `damageReduction.${key}`,
+    label: rule.label,
+    characteristic: key,
+    channel: rule.channel,
+    targetRequired: key === "revestimento"
+  }))
+]);
+
+export const SPELL_MODIFIER_OPERATIONS = Object.freeze([
+  { key: "add", label: "CMET.Spell.ModifierOperations.Add" }
 ]);
 
 export const SPELL_DAMAGE_NATURES = DAMAGE_NATURES;
@@ -83,10 +136,25 @@ export const SPELL_DEFAULT_EFFECT = Object.freeze({
   nature: "magical",
   damageType: "fogo",
   amount: 0,
+  periodic: false,
   conditionKey: "",
   propertyKey: "",
+  modifierOperation: "add",
+  modifierTarget: "",
   modifierValue: 0,
+  armorReduction: {
+    firstProperty: "",
+    firstValue: 6,
+    firstTarget: "",
+    secondProperty: "",
+    secondValue: 5,
+    secondTarget: ""
+  },
+  evasion: { maxDistance: 2 },
+  counterspell: { baseLimit: 8, upgradeCost: 4, limitIncrease: 3, range: 6 },
   duration: "",
+  barrierStacking: "preserve",
+  removeOnZero: true,
   description: ""
 });
 
