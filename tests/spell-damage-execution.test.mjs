@@ -148,6 +148,22 @@ test("Escudo Arcano usa 30 PV e soma +10 por aprimoramento de 4 Mana", async () 
   assert.equal(twoUpgrades.getFlag(game.system.id, "spellBarriers")[0].maximum, 50);
 });
 
+test("Globo de Energia cobra 7 Mana e cada aprimoramento custa +5", () => {
+  const item = {
+    type: "magia",
+    system: {
+      manaCost: 7,
+      mechanics: {
+        targeting: { type: "area", areaShape: "radius", areaSize: 4, areaOrigin: "point", areaAttachment: "fixed" },
+        upgrades: [{ id: "globe-upgrade", manaCost: 5, maxApplications: 3 }]
+      }
+    }
+  };
+  assert.equal(calculateSpellManaCost(item), 7);
+  assert.equal(calculateSpellManaCost(item, [{ id: "globe-upgrade" }]), 12);
+  assert.equal(calculateSpellManaCost(item, [{ id: "globe-upgrade", applications: 2 }]), 17);
+});
+
 test("Evocação de alvo único aplica dano ao Actor selecionado e publica defesa e resultado", async () => {
   reset();
   const caster = actor({ id: "evoker" });

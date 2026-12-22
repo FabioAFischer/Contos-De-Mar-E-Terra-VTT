@@ -33,15 +33,23 @@ export function calculateDamageApplication({ hpBefore, amount }) {
 
 async function applyDamageDirectUnlocked(actor, amount, options = {}) {
   const barrier = await absorbDamage(actor, amount, options);
-  const result = calculateDamageApplication({ hpBefore: actor.system.resources.vida.value, amount: barrier.remainingDamage });
+  const hpBefore = Number(actor.system.resources.vida.value);
+  const result = calculateDamageApplication({ hpBefore, amount: barrier.remainingDamage });
   const combined = {
     ...result,
-    amount,
+    damageGross: amount,
+    damageAbsorbed: barrier.absorbed,
+    damageFinal: result.amount,
+    reductionApplied: barrier.absorbed,
+    barrierHpBefore: barrier.barrier ? (barrier.current ?? barrier.barrier.current + barrier.absorbed) : null,
+    barrierHpRemaining: barrier.barrier?.current ?? null,
+    barrierDestroyed: barrier.destroyed.length > 0,
     damageAfterBarriers: barrier.remainingDamage,
     barrier,
     barrierAbsorbed: barrier.absorbed,
-    barrierDestroyed: barrier.destroyed.length > 0,
-    barrierRemaining: barrier.barrier?.current ?? null
+    barrierRemaining: barrier.barrier?.current ?? null,
+    barrierScope: barrier.barrierScope ?? (barrier.area ? "area" : null),
+    barrierId: barrier.barrier?.id ?? null
   };
   if (combined.hpAfter !== combined.hpBefore) {
     await actor.update({ "system.resources.vida.value": combined.hpAfter });
