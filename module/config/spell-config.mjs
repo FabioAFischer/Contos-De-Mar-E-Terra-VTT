@@ -91,6 +91,7 @@ export const SPELL_OPERATION_TYPES = Object.freeze([
   { key: "modifier", label: "CMET.Spell.Operations.Modifier" },
   { key: "armorReduction", label: "CMET.Spell.Operations.ArmorReduction" },
   { key: "evasion", label: "CMET.Spell.Operations.Evasion" },
+  { key: "counterspell", label: "CMET.Spell.Operations.Counterspell" },
   { key: "barrier", label: "CMET.Spell.Operations.Barrier" },
   { key: "summon", label: "CMET.Spell.Operations.Summon" }
 ]);
@@ -150,6 +151,7 @@ export const SPELL_DEFAULT_EFFECT = Object.freeze({
     secondTarget: ""
   },
   evasion: { maxDistance: 2 },
+  counterspell: { baseLimit: 8, upgradeCost: 4, limitIncrease: 3, range: 6 },
   duration: "",
   barrierStacking: "preserve",
   removeOnZero: true,

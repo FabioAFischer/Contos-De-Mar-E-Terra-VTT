@@ -31,6 +31,12 @@ function effectSchema() {
     evasion: new SchemaField({
       maxDistance: new NumberField({ initial: 2, min: 0, integer: true })
     }),
+    counterspell: new SchemaField({
+      baseLimit: new NumberField({ initial: 8, min: 0, integer: true }),
+      upgradeCost: new NumberField({ initial: 4, min: 0, integer: true }),
+      limitIncrease: new NumberField({ initial: 3, min: 0, integer: true }),
+      range: new NumberField({ initial: 6, min: 0, integer: true })
+    }),
     duration: new StringField({ initial: "", blank: true }),
     periodic: new BooleanField({ initial: false }),
     testSkillKey: new StringField({ initial: "", blank: true }),

@@ -134,6 +134,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         isModifier: effect.type === "modifier",
         isArmorReduction: effect.type === "armorReduction",
         isEvasion: effect.type === "evasion",
+        isCounterspell: effect.type === "counterspell",
         isBarrier: effect.type === "barrier",
         isSummon: effect.type === "summon",
         summonPlacements: choices(SPELL_SUMMON_PLACEMENTS, effect.summon?.placement),
@@ -152,7 +153,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         barrierChannels: choices(SPELL_BARRIER_ABSORPTION_CHANNELS, effect.absorption?.channel),
         barrierStacking: choices(SPELL_BARRIER_STACKING, effect.barrierStacking),
         showModifierTarget: effect.propertyKey === "damageReduction.revestimento",
-        isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "armorReduction", "evasion", "barrier", "summon"].includes(effect.type)
+        isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "armorReduction", "evasion", "counterspell", "barrier", "summon"].includes(effect.type)
       };
     };
     return {

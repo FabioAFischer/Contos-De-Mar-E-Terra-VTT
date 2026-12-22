@@ -13,6 +13,7 @@ import { requestSpellDefense } from "./combat-attack-service.mjs";
 import { SpellBarrierService } from "./spell-barrier-service.mjs";
 import { SpellModifierService } from "./spell-modifier-service.mjs";
 import { SpellEvasionService } from "./spell-evasion-service.mjs";
+import { SpellReactionService } from "./spell-reaction-service.mjs";
 import { SpellRegionService } from "./spell-region-service.mjs";
 import { SpellSummonService } from "./spell-summon-service.mjs";
 import { createSpellDuration, currentWorldTime } from "./spell-effect-duration-service.mjs";
@@ -881,7 +882,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
       continue;
     }
     const multiplier = outcome.defense.multiplier ?? 1;
-    const nonDamageEffects = effects.filter((effect) => !["damage", "summon"].includes(effect.type) && !effect.periodic && !(areaRegion && effect.type === "barrier"));
+    const nonDamageEffects = effects.filter((effect) => !["damage", "summon", "counterspell"].includes(effect.type) && !effect.periodic && !(areaRegion && effect.type === "barrier"));
     for (const effect of nonDamageEffects) {
       try {
         outcome.effects.push(await applySpellEffect(effect, { actor: outcome.actor, name: outcome.target, combatant: outcome.combatant }, multiplier, instanceId, null, item, mechanics, actor, castTurnKey));
@@ -1007,6 +1008,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
   const { casting } = validation;
   if (casting.kind === "skill") {
     let started = false;
+    let cancelled = false;
     return new Promise((resolve) => openSkillRollDialog({
       actor,
       skillKey: casting.skillKey,
@@ -1015,18 +1017,34 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
       titleKey: "SpellCasting",
       context: { type: "spell", itemName: item.name, schoolLabel: game.i18n.localize(`CMET.Spell.Schools.${casting.skillKey}`) },
       beforeRoll: async () => {
-        try { await beginSpellAttempt({ actor, item, selectedUpgrades, targetTokens }); started = true; return true; }
+        if (cancelled) return false;
+        try {
+          await beginSpellAttempt({ actor, item, selectedUpgrades, targetTokens });
+          const reaction = await SpellReactionService.openCounterspellWindow({ caster: actor, item, cost: validation.cost, casterToken: actor?.token?.object ?? actor?.token, spellInstanceId: `spell-attempt:${actor?.uuid ?? actor?.id}:${item?.uuid ?? item?.id}:${Date.now()}` });
+          if (reaction.cancelled) {
+            cancelled = true;
+            finishSpellAttempt({ actor, item });
+            return false;
+          }
+          started = true;
+          return true;
+        }
         catch (error) { ui.notifications.warn(error.message); return false; }
       },
       onResult: async (result) => {
         try { resolve({ result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement, summonPlacement, castingResult: result, validation }) }); }
         finally { finishSpellAttempt({ actor, item }); }
       },
-      onCancel: () => { if (started) finishSpellAttempt({ actor, item }); resolve(null); }
+      onCancel: () => { if (started) finishSpellAttempt({ actor, item }); resolve(cancelled ? { cancelled: true } : null); }
     }));
   }
   try {
     await beginSpellAttempt({ actor, item, selectedUpgrades, targetTokens });
+    const reaction = await SpellReactionService.openCounterspellWindow({ caster: actor, item, cost: validation.cost, casterToken: actor?.token?.object ?? actor?.token, spellInstanceId: `spell-attempt:${actor?.uuid ?? actor?.id}:${item?.uuid ?? item?.id}:${Date.now()}` });
+    if (reaction.cancelled) {
+      finishSpellAttempt({ actor, item });
+      return { cancelled: true, reaction: reaction.result };
+    }
     const context = { type: "spell", itemName: item.name, schoolLabel: game.i18n.localize(`CMET.Spell.Schools.${item.system.school}`) };
     const result = await rollSimplifiedTest({ actor, skillKey: casting.skillKey, baseValue: casting.baseValue, context });
     await sendSkillRollToChat(result, { actor, context });
@@ -1376,6 +1394,7 @@ export async function handleSpellWorldTimeUpdate(worldTime = currentWorldTime())
 export function registerSpellCastingHooks() {
   SpellSummonService.registerSpellSummonHooks();
   SpellEvasionService.registerSpellEvasionHooks();
+  SpellReactionService.registerSpellReactionHooks();
   Hooks.on("cmetSpellDamageTaken", async (actor) => {
     const concentration = getActiveSpellConcentration(actor);
     if (!concentration?.active) return;
