@@ -1,6 +1,68 @@
-import { ABILITY_ACTIVATION_TYPES, ABILITY_CATEGORIES } from "../../config/ability-config.mjs";
+import {
+  ABILITY_ACTIVATION_TYPES,
+  ABILITY_CATEGORIES,
+  COMMON_ABILITY_OPERATION_TYPES,
+  COMMON_ABILITY_RESOURCE_DIRECTIONS,
+  COMMON_ABILITY_RESOURCE_KEYS,
+  COMMON_ABILITY_TARGET_MODES
+} from "../../config/ability-config.mjs";
+import { CONDITION_DEFINITIONS, CONDITION_REGION_KEYS, CONDITION_STAGES } from "../../config/condition-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "../../config/constants.mjs";
+import { DAMAGE_NATURES, DAMAGE_TYPES } from "../../config/weapon-config.mjs";
+import { getCommonAbilityOperationDefinition } from "../../services/common-ability-resolution-service.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
+
+function localize(key) { return game.i18n.localize(key); }
+
+function localizedOptions(definitions, value) {
+  return definitions.map((entry) => ({ ...entry, label: localize(entry.label), selected: entry.key === value }));
+}
+
+function prepareResolution(resolution, index) {
+  const normalized = {
+    id: resolution.id || foundry.utils.randomID(),
+    name: resolution.name || "",
+    type: resolution.type || "manual",
+    formula: resolution.formula || "",
+    amount: resolution.amount ?? 0,
+    nature: resolution.nature || "physical",
+    damageType: resolution.damageType || "impacto",
+    resourceKey: resolution.resourceKey || "vida",
+    direction: resolution.direction || "recover",
+    targetMode: resolution.targetMode || "self",
+    conditionKey: resolution.conditionKey || "",
+    stage: resolution.stage || "",
+    region: resolution.region || "",
+    fearOrigin: resolution.fearOrigin || "",
+    grappler: resolution.grappler || "",
+    uses: resolution.uses ?? 0,
+    durationTurns: resolution.durationTurns ?? 0,
+    description: resolution.description || ""
+  };
+  const condition = CONDITION_DEFINITIONS.find(({ key }) => key === normalized.conditionKey);
+  const parameters = condition?.parameters ?? [];
+  return {
+    ...normalized,
+    index,
+    typeLabel: localize(getCommonAbilityOperationDefinition(normalized).label),
+    operationTypes: localizedOptions(COMMON_ABILITY_OPERATION_TYPES, normalized.type),
+    targetModes: localizedOptions(COMMON_ABILITY_TARGET_MODES, normalized.targetMode),
+    resourceKeys: localizedOptions(COMMON_ABILITY_RESOURCE_KEYS, normalized.resourceKey),
+    directions: localizedOptions(COMMON_ABILITY_RESOURCE_DIRECTIONS, normalized.direction),
+    natures: localizedOptions(DAMAGE_NATURES, normalized.nature),
+    damageTypes: localizedOptions(DAMAGE_TYPES, normalized.damageType),
+    conditionOptions: CONDITION_DEFINITIONS.map((entry) => ({ ...entry, localizedLabel: localize(entry.label), selected: entry.key === normalized.conditionKey })),
+    stageOptions: (CONDITION_STAGES[normalized.conditionKey] ?? []).map((key) => ({ key, label: localize(`CMET.ConditionParameters.${normalized.conditionKey}.${key}`), selected: key === normalized.stage })),
+    regionOptions: CONDITION_REGION_KEYS.map((key) => ({ key, label: localize(`CMET.ConditionParameters.region.${key}`), selected: key === normalized.region })),
+    showStage: parameters.includes("stage"),
+    showRegion: parameters.includes("region"),
+    showFearOrigin: parameters.includes("origin"),
+    showGrappler: parameters.includes("grappler"),
+    showUses: parameters.includes("uses"),
+    showDuration: normalized.type === "conditionAdd",
+    showTarget: ["damage", "resource", "conditionAdd", "conditionRemove"].includes(normalized.type)
+  };
+}
 
 export class HabilidadeSheet extends CmetTabbedItemSheet {
   static DEFAULT_OPTIONS = {
@@ -31,7 +93,37 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
       skillGroups: ATTRIBUTE_DEFINITIONS.map((definition) => ({
         label: game.i18n.localize(definition.label),
         skills: definition.skills.map((key) => ({ key, label: SKILL_LABELS[key], selected: key === system.rollSkill }))
-      }))
+      })),
+      resolutions: (system.manualResolutions ?? []).map(prepareResolution)
     };
+  }
+
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    this._resolutionListeners?.abort();
+    this._resolutionListeners = new AbortController();
+    this.element.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-resolution-action]");
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      Promise.resolve(this.#handleResolutionAction(button.dataset.resolutionAction, Number(button.closest("[data-resolution-index]")?.dataset.resolutionIndex)))
+        .catch(() => ui.notifications.warn(game.i18n.localize("CMET.Ability.Resolutions.Notifications.UpdateFailed")));
+    }, { signal: this._resolutionListeners.signal });
+  }
+
+  async #handleResolutionAction(action, index) {
+    if (this.item.isOwner === false) {
+      ui.notifications.warn(game.i18n.localize("CMET.Ability.Notifications.NoPermission"));
+      return;
+    }
+    const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
+    if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", targetMode: "self", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
+    if (["remove", "up", "down"].includes(action) && (!Number.isInteger(index) || !resolutions[index])) return;
+    if (action === "remove") resolutions.splice(index, 1);
+    if (action === "up" && index > 0) [resolutions[index - 1], resolutions[index]] = [resolutions[index], resolutions[index - 1]];
+    if (action === "down" && index < resolutions.length - 1) [resolutions[index + 1], resolutions[index]] = [resolutions[index], resolutions[index + 1]];
+    await this.item.update({ "system.manualResolutions": resolutions });
+    await this.render();
   }
 }

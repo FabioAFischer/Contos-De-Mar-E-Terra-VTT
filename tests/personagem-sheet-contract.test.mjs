@@ -7,6 +7,8 @@ const sheet = fs.readFileSync(new URL("../module/sheets/actor/personagem-sheet.m
 const noris = fs.readFileSync(new URL("../module/services/ability-da-noris-service.mjs", import.meta.url), "utf8");
 const daConfig = fs.readFileSync(new URL("../module/config/ability-da-config.mjs", import.meta.url), "utf8");
 const styles = fs.readFileSync(new URL("../styles/contos-de-mar-e-terra.css", import.meta.url), "utf8");
+const abilityTemplate = fs.readFileSync(new URL("../templates/item/habilidade-sheet.hbs", import.meta.url), "utf8");
+const abilitySheet = fs.readFileSync(new URL("../module/sheets/item/habilidade-sheet.mjs", import.meta.url), "utf8");
 
 test("o template da PersonagemSheet mantém a estrutura essencial de renderização", () => {
   for (const selector of [
@@ -51,4 +53,16 @@ test("o CSS mantém o contrato de dimensão e rolagem da ficha", () => {
   assert.doesNotMatch(styles, /\.application\.cmet-actor-sheet > form/);
   assert.match(styles, /\.application\.cmet-actor-sheet \.cmet-sheet__body[\s\S]*?min-height: 0[\s\S]*?overflow: hidden/);
   assert.match(styles, /\.application\.cmet-actor-sheet \.cmet-tab-content[\s\S]*?overflow-y: auto/);
+});
+
+test("a ficha de habilidade mantém o editor de resoluções estruturadas", () => {
+  for (const action of ["add", "up", "down", "remove"]) {
+    assert.match(abilityTemplate, new RegExp(`data-resolution-action="${action}"`));
+  }
+  assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.type/);
+  assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.formula/);
+  assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.conditionKey/);
+  assert.match(abilitySheet, /manualResolutions/);
+  assert.match(abilitySheet, /#handleResolutionAction/);
+  assert.match(abilitySheet, /randomID\(\)/);
 });

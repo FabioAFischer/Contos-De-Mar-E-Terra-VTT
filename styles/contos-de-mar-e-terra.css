@@ -539,6 +539,25 @@
 .application.cmet-ability-sheet .cmet-ability-fields textarea { min-height: 90px; resize: vertical; }
 .application.cmet-ability-sheet .cmet-ability-description > label { display: flex; flex-direction: column; flex: 1 0 auto; gap: 6px; }
 .application.cmet-ability-sheet .cmet-ability-description textarea { flex: 1 0 190px; min-height: 190px; }
+.application.cmet-ability-sheet .cmet-ability-resolutions { margin-top: 10px; }
+.application.cmet-ability-sheet .cmet-ability-resolutions__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.application.cmet-ability-sheet .cmet-ability-resolutions__header h2 { margin-bottom: 0; }
+.application.cmet-ability-sheet .cmet-ability-resolutions__header button { color: var(--cmet-accent-bright); }
+.application.cmet-ability-sheet .cmet-ability-resolutions__hint,
+.application.cmet-ability-sheet .cmet-ability-resolutions__empty { color: var(--cmet-text-muted); font-size: .75rem; }
+.application.cmet-ability-sheet .cmet-ability-resolutions__list { display: grid; gap: 8px; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card { display: grid; gap: 7px; padding: 8px; background: var(--cmet-surface-alt); border: 1px solid var(--cmet-border-soft); border-radius: 5px; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card__header { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; align-items: center; gap: 6px; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card__header input,
+.application.cmet-ability-sheet .cmet-ability-resolution-card__header select,
+.application.cmet-ability-sheet .cmet-ability-resolution-card label input,
+.application.cmet-ability-sheet .cmet-ability-resolution-card label select,
+.application.cmet-ability-sheet .cmet-ability-resolution-card label textarea { width: 100%; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card label { display: flex; flex-direction: column; gap: 3px; color: var(--cmet-text-muted); font-size: .72rem; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card textarea { min-height: 70px; resize: vertical; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card__actions { display: flex; gap: 2px; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card__actions button { min-width: 25px; min-height: 27px; color: var(--cmet-text-muted); background: transparent; border: 1px solid transparent; cursor: pointer; }
 
 .application.cmet-da-ability-sheet .window-content { min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .application.cmet-da-ability-sheet .cmet-da-effect { margin: 10px 0; padding: 10px; border: 1px solid var(--cmet-border-soft); background: var(--cmet-surface); }

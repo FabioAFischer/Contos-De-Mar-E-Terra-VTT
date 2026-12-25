@@ -20,7 +20,7 @@ import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
 import { getActiveSpellModifiers } from "../../services/spell-modifier-service.mjs";
 import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
 import { getActiveSummons } from "../../services/spell-summon-service.mjs";
-import { canUseCommonAbility, executeCommonAbility, getCommonAbilityActivationDefinition, getCommonAbilityActivationType, isCommonAbilityPassive, toggleCommonAbility } from "../../services/common-ability-service.mjs";
+import { canUseCommonAbility, executeCommonAbility, getCommonAbilityActivationDefinition, getCommonAbilityActivationType, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, isCommonAbilityPassive, toggleCommonAbility } from "../../services/common-ability-service.mjs";
 
 function getSheetCombatant(actor) {
   const combat = globalThis.game?.combat;
@@ -130,6 +130,11 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const activationType = getCommonAbilityActivationType(item);
         const passive = isCommonAbilityPassive(item);
         const canUse = canUseCommonAbility(item);
+        const resolutions = getCommonAbilityResolutions(item);
+        const resolutionSummary = resolutions.length
+          ? `${game.i18n.localize("CMET.Ability.Resolutions.Summary")}: ${resolutions.map((resolution) => resolution.name || game.i18n.localize(getCommonAbilityOperationDefinition(resolution).label)).join(", ")}`
+          : "";
+        const passiveResolutionNote = passive && resolutions.length ? game.i18n.localize("CMET.Ability.Resolutions.PassiveNote") : "";
         const meta = [category ? game.i18n.localize(category.label) : "", item.system.path, `${item.system.cost} ${game.i18n.localize("CMET.Ability.Fields.Points")}`].filter(Boolean);
         return {
           id: item.id,
@@ -139,7 +144,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           isDa: false,
           firstMeta: meta.join(" • "),
           secondMeta: game.i18n.localize(activation.label),
-          detailLabel: [`${game.i18n.localize("CMET.Ability.Fields.Requirements")}: ${item.system.requirements || game.i18n.localize("CMET.Ability.Fields.None")}`, item.system.description].filter(Boolean).join(" • "),
+          detailLabel: [`${game.i18n.localize("CMET.Ability.Fields.Requirements")}: ${item.system.requirements || game.i18n.localize("CMET.Ability.Fields.None")}`, item.system.description, resolutionSummary, passiveResolutionNote].filter(Boolean).join(" • "),
           sideLabel: "",
           activationType,
           activationLabel: game.i18n.localize(activation.label),

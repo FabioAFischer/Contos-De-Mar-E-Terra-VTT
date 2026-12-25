@@ -1,6 +1,7 @@
 import { ABILITY_ACTIVATION_TYPES } from "../config/ability-config.mjs";
 import { ITEM_TYPES } from "../config/constants.mjs";
 import { resolveItemRollSkill, rollItemSkill } from "./item-roll-service.mjs";
+import { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions } from "./common-ability-resolution-service.mjs";
 
 const ACTIVATION_TYPES = new Map(ABILITY_ACTIVATION_TYPES.map((entry) => [entry.key, entry]));
 
@@ -88,14 +89,20 @@ export async function executeCommonAbility({ actor, item } = {}) {
   const content = `<article class="cmet-common-ability-resolution"><h3>${escape(item.name)}</h3><p><strong>${escape(localize("CMET.Ability.Fields.ActivationType"))}:</strong> ${escape(localize(activation.label))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Requirements"))}:</strong> ${escape(abilityValue(item, "requirements"))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Description"))}:</strong> ${escape(abilityValue(item, "description"))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Effect"))}:</strong> ${escape(abilityValue(item, "effect"))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Upgrade"))}:</strong> ${escape(abilityValue(item, "upgrade"))}</p><p class="hint">${escape(localize("CMET.Ability.Chat.NoAutomaticEffects"))}</p></article>`;
   const { DialogV2 } = foundry.applications.api;
   const context = getCommonAbilityRollContext(actor, item);
-  const buttons = [
+  const buttons = getCommonAbilityResolutions(item).map((operation, index) => ({
+    action: `resolution-${operation.id ?? index}`,
+    label: `${operation.name || localize(getCommonAbilityOperationDefinition(operation).label)} — ${localize(getCommonAbilityOperationDefinition(operation).label)}`,
+    type: "button",
+    callback: () => executeCommonAbilityOperation({ actor, item, operation })
+  }));
+  buttons.push(
     {
       action: "resolve-manually",
       label: localize("CMET.Ability.Actions.ResolveManually"),
       default: !resolvedRoll,
       callback: async () => publishCommonAbilityResolution({ actor, item })
     }
-  ];
+  );
   if (resolvedRoll) {
     buttons.unshift({
       action: "roll-skill",
@@ -122,3 +129,5 @@ export const CommonAbilityService = Object.freeze({
   toggleCommonAbility,
   executeCommonAbility
 });
+
+export { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions };

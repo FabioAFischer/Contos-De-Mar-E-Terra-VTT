@@ -312,7 +312,8 @@
         "Apunhalhar": "Stab",
         "ArmaDeManobra": "Maneuver Weapon",
         "Executar": "Execute",
-        "PunhosAbrasivos": "Abrasive Fists"
+        "PunhosAbrasivos": "Abrasive Fists",
+        "Ability": "Ability"
       },
       "Notifications": {
         "InvalidFormula": "Weapon \"{weapon}\" has an invalid damage formula: {formula}.",
@@ -484,7 +485,41 @@
       "Activation": { "Active": "Active", "Passive": "Passive", "Reactive": "Reactive" },
       "Actions": { "Execute": "Execute ability", "RollSkill": "Roll skill", "ResolveManually": "Record manual resolution", "Cancel": "Cancel" },
       "Chat": { "ManualResolution": "Manual resolution", "NoAutomaticEffects": "No mechanical effect was applied automatically." },
-      "Notifications": { "NoPermission": "You do not have permission to use this ability." }
+      "Notifications": { "NoPermission": "You do not have permission to use this ability." },
+      "Resolutions": {
+        "Title": "Manual resolutions",
+        "Add": "+ Add resolution",
+        "Hint": "Configure only explicitly structured effects. The ability's free-text description is never interpreted automatically.",
+        "Name": "Resolution name",
+        "Empty": "No resolutions configured.",
+        "Summary": "Resolutions",
+        "PassiveNote": "Registered only; passives do not apply these operations automatically.",
+        "Formula": "Formula",
+        "Amount": "Fixed amount",
+        "DamageNature": "Damage nature",
+        "DamageType": "Damage type",
+        "Resource": "Resource",
+        "Direction": "Direction",
+        "Condition": "Condition",
+        "SelectCondition": "Select a condition",
+        "Target": "Target",
+        "DurationTurns": "Duration (turns)",
+        "Operation": "Operation",
+        "Result": "Result",
+        "ManualInstructions": "Manual instruction",
+        "MoveUp": "Move up",
+        "MoveDown": "Move down",
+        "Remove": "Remove resolution",
+        "Types": { "EffectRoll": "Effect roll", "Damage": "Damage", "Resource": "Resource", "ConditionAdd": "Apply condition", "ConditionRemove": "Remove condition", "Manual": "Manual instruction" },
+        "Targets": { "Self": "Character self", "Selected": "Selected token" },
+        "Resources": { "Health": "Health", "Mana": "Mana", "Sanity": "Sanity" },
+        "Directions": { "Recover": "Recover", "Spend": "Spend" },
+        "Confirm": { "Title": "Confirm resolution", "Message": "Apply {operation} to {target}?", "Apply": "Apply", "Cancel": "Cancel" },
+        "ConditionApplied": "Condition applied.",
+        "ConditionRemoved": "This source application was removed.",
+        "ConditionUnchanged": "The condition was not changed by this source.",
+        "Notifications": { "InvalidFormula": "The formula {formula} is invalid.", "InvalidDamage": "The damage configuration for {operation} is invalid.", "InvalidResource": "The resource configuration for {operation} is invalid.", "InvalidAmount": "The value for {operation} must be positive.", "MissingResource": "Resource {resource} is not available on the target.", "InvalidCondition": "The condition configured for {operation} is invalid.", "MissingConditionParameters": "Configure all required parameters for {condition}.", "MissingTarget": "Select exactly one token for this resolution.", "MultipleTargets": "More than one token is selected; select only one.", "NoTargetPermission": "You do not have authority to update {target}.", "OperationFailed": "Could not execute {operation}.", "UpdateFailed": "Could not save the resolution." }
+      }
     },
     "AbilityDa": {
       "Title": "Deuses Adormecidos — DA",
