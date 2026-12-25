@@ -187,6 +187,9 @@ function getContextTitle(context) {
   if (context?.type === "spell") {
     return `${context.actorName ?? ""} — ${context.itemName ?? ""}`.trim();
   }
+  if (context?.type === "ability") {
+    return `${context.actorName ?? ""} — ${context.itemName ?? ""}`.trim();
+  }
   return "";
 }
 
@@ -203,7 +206,12 @@ export async function sendSkillRollToChat(result, { context: rollContext = resul
     rolls: presentationResult.rollResults.map(({ value, active, discarded }) => ({ value, selected: active, discarded })),
     contextTitle: getContextTitle({ ...rollContext, actorName: rollContext?.actorName ?? presentationResult.actorName }),
     contextWeapon: rollContext?.type === "attack" ? rollContext.weaponName : "",
-    contextSubtitle: rollContext?.type === "spell" ? rollContext.schoolLabel ?? result.skillLabel : "",
+    contextSubtitle: rollContext?.type === "spell"
+      ? rollContext.schoolLabel ?? result.skillLabel
+      : rollContext?.type === "ability"
+        ? rollContext.activationLabel ?? ""
+        : "",
+    contextEffect: rollContext?.type === "ability" ? rollContext.effect ?? "" : "",
     modifierSources: (rollContext?.modifierSources ?? []).map((source) => ({ ...source, dice: source.dice ?? [], amount: Number(source.amount) || 0 }))
   };
   const { renderTemplate } = foundry.applications.handlebars;

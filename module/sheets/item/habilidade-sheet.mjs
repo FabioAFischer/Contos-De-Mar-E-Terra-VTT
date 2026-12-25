@@ -1,4 +1,4 @@
-import { ABILITY_CATEGORIES } from "../../config/ability-config.mjs";
+import { ABILITY_ACTIVATION_TYPES, ABILITY_CATEGORIES } from "../../config/ability-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "../../config/constants.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
 
@@ -22,6 +22,11 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
         ...entry,
         label: game.i18n.localize(entry.label),
         selected: entry.key === system.category
+      })),
+      activationTypes: ABILITY_ACTIVATION_TYPES.map((entry) => ({
+        ...entry,
+        label: game.i18n.localize(entry.label),
+        selected: entry.key === (system.activationType || "ativa")
       })),
       skillGroups: ATTRIBUTE_DEFINITIONS.map((definition) => ({
         label: game.i18n.localize(definition.label),

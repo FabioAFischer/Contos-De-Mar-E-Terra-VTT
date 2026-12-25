@@ -480,7 +480,11 @@
       "CreateDa": "DA ability",
       "Empty": "No abilities added.",
       "Categories": { "Origem": "Origin", "Corpo": "Body", "Armamento": "Armament", "Mistico": "Mystic", "Social": "Social", "Religiao": "Religion", "Tatica": "Tactics", "Cosmico": "Cosmic" },
-      "Fields": { "Category": "Category", "NoCategory": "No category", "RollSkill": "Skill for roll", "NoRollSkill": "None", "Path": "Path", "Cost": "Cost", "Points": "points", "Requirements": "Requirements", "None": "None", "Description": "Description", "Effect": "Effect", "Upgrade": "Upgrade" }
+      "Fields": { "Category": "Category", "NoCategory": "No category", "ActivationType": "Activation type", "RollSkill": "Skill for roll", "NoRollSkill": "None", "Path": "Path", "AcquisitionCost": "Acquisition cost", "Cost": "Cost", "Points": "points", "Requirements": "Requirements", "None": "None", "Description": "Description", "Effect": "Effect", "Upgrade": "Upgrade", "PassiveActive": "Passive active", "Active": "Active" },
+      "Activation": { "Active": "Active", "Passive": "Passive", "Reactive": "Reactive" },
+      "Actions": { "Execute": "Execute ability", "RollSkill": "Roll skill", "ResolveManually": "Record manual resolution", "Cancel": "Cancel" },
+      "Chat": { "ManualResolution": "Manual resolution", "NoAutomaticEffects": "No mechanical effect was applied automatically." },
+      "Notifications": { "NoPermission": "You do not have permission to use this ability." }
     },
     "AbilityDa": {
       "Title": "Deuses Adormecidos — DA",

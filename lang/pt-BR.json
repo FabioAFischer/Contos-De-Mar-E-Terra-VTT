@@ -489,7 +489,11 @@
       "CreateDa": "Habilidade DA",
       "Empty": "Nenhuma habilidade adicionada.",
       "Categories": { "Origem": "Origem", "Corpo": "Corpo", "Armamento": "Armamento", "Mistico": "Místico", "Social": "Social", "Religiao": "Religião", "Tatica": "Tática", "Cosmico": "Cósmico" },
-      "Fields": { "Category": "Categoria", "NoCategory": "Nenhuma categoria", "RollSkill": "Perícia para rolagem", "NoRollSkill": "Nenhuma", "Path": "Caminho / Trilha", "Cost": "Custo", "Points": "pontos", "Requirements": "Requisitos", "None": "Nenhum", "Description": "Descrição", "Effect": "Efeito", "Upgrade": "Aprimoramento" }
+      "Fields": { "Category": "Categoria", "NoCategory": "Nenhuma categoria", "ActivationType": "Tipo de ativação", "RollSkill": "Perícia para rolagem", "NoRollSkill": "Nenhuma", "Path": "Caminho / Trilha", "AcquisitionCost": "Custo de aquisição", "Cost": "Custo", "Points": "pontos", "Requirements": "Requisitos", "None": "Nenhum", "Description": "Descrição", "Effect": "Efeito", "Upgrade": "Aprimoramento", "PassiveActive": "Passiva ativa", "Active": "Ativa" },
+      "Activation": { "Active": "Ativa", "Passive": "Passiva", "Reactive": "Reativa" },
+      "Actions": { "Execute": "Executar habilidade", "RollSkill": "Rolar perícia", "ResolveManually": "Registrar resolução manual", "Cancel": "Cancelar" },
+      "Chat": { "ManualResolution": "Resolução manual", "NoAutomaticEffects": "Nenhum efeito mecânico foi aplicado automaticamente." },
+      "Notifications": { "NoPermission": "Você não possui permissão para usar esta habilidade." }
     },
     "AbilityDa": {
       "Title": "Deuses Adormecidos — DA",
