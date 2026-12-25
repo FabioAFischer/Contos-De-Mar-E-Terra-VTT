@@ -32,6 +32,10 @@ test("o template da PersonagemSheet mantém a estrutura essencial de renderizaç
 
 test("o contexto preserva habilidades unificadas e Frenesi opcional", () => {
   assert.match(sheet, /habilidades: \[\.\.\.groupedItems\.habilidades, \.\.\.habilidadesDa\]/);
+  assert.match(sheet, /executeCommonAbility\(\{ actor: this\.actor, item \}\)/);
+  assert.match(sheet, /toggleCommonAbility\(\{ item, active: passiveToggle\.checked \}\)/);
+  assert.match(template, /data-action="execute-common-ability"/);
+  assert.match(template, /data-action="toggle-common-ability"/);
   assert.match(sheet, /frenzy: \(\(\) => \{/);
   assert.match(sheet, /visible: hasFrenzy/);
   assert.match(sheet, /resource\?\.current/);

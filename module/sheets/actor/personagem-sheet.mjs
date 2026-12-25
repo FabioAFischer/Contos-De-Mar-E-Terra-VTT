@@ -20,6 +20,7 @@ import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
 import { getActiveSpellModifiers } from "../../services/spell-modifier-service.mjs";
 import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
 import { getActiveSummons } from "../../services/spell-summon-service.mjs";
+import { canUseCommonAbility, executeCommonAbility, getCommonAbilityActivationDefinition, getCommonAbilityActivationType, isCommonAbilityPassive, toggleCommonAbility } from "../../services/common-ability-service.mjs";
 
 function getSheetCombatant(actor) {
   const combat = globalThis.game?.combat;
@@ -125,6 +126,10 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       habilidades: items.filter((item) => item.type === ITEM_TYPES.HABILIDADE).map((item) => {
         const category = ABILITY_CATEGORIES.find(({ key }) => key === item.system.category);
         const roll = resolveItemRollSkill(item);
+        const activation = getCommonAbilityActivationDefinition(item);
+        const activationType = getCommonAbilityActivationType(item);
+        const passive = isCommonAbilityPassive(item);
+        const canUse = canUseCommonAbility(item);
         const meta = [category ? game.i18n.localize(category.label) : "", item.system.path, `${item.system.cost} ${game.i18n.localize("CMET.Ability.Fields.Points")}`].filter(Boolean);
         return {
           id: item.id,
@@ -133,10 +138,17 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           itemType: item.type,
           isDa: false,
           firstMeta: meta.join(" • "),
-          secondMeta: "",
+          secondMeta: game.i18n.localize(activation.label),
           detailLabel: [`${game.i18n.localize("CMET.Ability.Fields.Requirements")}: ${item.system.requirements || game.i18n.localize("CMET.Ability.Fields.None")}`, item.system.description].filter(Boolean).join(" • "),
           sideLabel: "",
-          canRoll: Boolean(roll),
+          activationType,
+          activationLabel: game.i18n.localize(activation.label),
+          showExecute: !passive,
+          canExecute: !passive && canUse,
+          showPassiveToggle: passive,
+          canToggle: passive && canUse,
+          active: item.system.active === true,
+          canRoll: false,
           rollSkillKey: roll?.skillKey ?? "",
           rollSkillLabel: roll?.skillLabel ?? ""
         };
@@ -283,6 +295,14 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   }
 
   async #onChange(event) {
+    const passiveToggle = event.target.closest('[data-action="toggle-common-ability"]');
+    if (passiveToggle) {
+      const item = this.actor.items.get(passiveToggle.closest("[data-item-id]")?.dataset.itemId);
+      if (item?.type !== ITEM_TYPES.HABILIDADE) return;
+      event.preventDefault();
+      this.#saveScrollPosition();
+      return toggleCommonAbility({ item, active: passiveToggle.checked });
+    }
     const equippedInput = event.target.closest("[data-item-equipped]");
     if (equippedInput) {
       const item = this.actor.items.get(equippedInput.closest("[data-item-id]")?.dataset.itemId);
@@ -387,6 +407,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
     const action = event.target.closest("[data-action]");
     if (!action) return;
+    if (action.dataset.action === "toggle-common-ability") return;
     if (action.dataset.action === "editImage") return;
     event.preventDefault();
     event.stopPropagation();
@@ -405,6 +426,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.Notifications.ItemUnavailable"));
       return;
     }
+    if (action.dataset.action === "execute-common-ability" && item?.type === ITEM_TYPES.HABILIDADE) return executeCommonAbility({ actor: this.actor, item });
     if (action.dataset.action === "rollItemSkill" && item) return rollItemSkill({ actor: this.actor, item });
     if (action.dataset.action === "castSpell" && item?.type === ITEM_TYPES.MAGIA) return openSpellCastingDialog({ actor: this.actor, item });
     if (action.dataset.action === "maintain-concentration") return maintainConcentration({ actor: this.actor });

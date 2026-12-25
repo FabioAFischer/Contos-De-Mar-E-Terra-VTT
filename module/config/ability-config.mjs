@@ -8,3 +8,9 @@ export const ABILITY_CATEGORIES = Object.freeze([
   { key: "tatica", label: "CMET.Ability.Categories.Tatica" },
   { key: "cosmico", label: "CMET.Ability.Categories.Cosmico" }
 ]);
+
+export const ABILITY_ACTIVATION_TYPES = Object.freeze([
+  { key: "ativa", label: "CMET.Ability.Activation.Active" },
+  { key: "passiva", label: "CMET.Ability.Activation.Passive" },
+  { key: "reativa", label: "CMET.Ability.Activation.Reactive" }
+]);

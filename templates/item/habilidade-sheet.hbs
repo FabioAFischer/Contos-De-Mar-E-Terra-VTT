@@ -5,8 +5,9 @@
       <div class="cmet-config-header__identity">
         <input class="cmet-config-header__name" name="name" type="text" value="{{item.name}}" placeholder="{{localize 'CMET.Fields.Name'}}" />
         <label>{{localize "CMET.Ability.Fields.Category"}}<select name="system.category"><option value="">{{localize "CMET.Ability.Fields.NoCategory"}}</option>{{#each categories}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label>{{localize "CMET.Ability.Fields.ActivationType"}}<select name="system.activationType">{{#each activationTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>{{localize "CMET.Ability.Fields.RollSkill"}}<select name="system.rollSkill"><option value="">{{localize "CMET.Ability.Fields.NoRollSkill"}}</option>{{#each skillGroups}}<optgroup label="{{label}}">{{#each skills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</optgroup>{{/each}}</select></label>
-        <label>{{localize "CMET.Ability.Fields.Cost"}}<input name="system.cost" type="number" min="0" step="1" value="{{system.cost}}" /></label>
+        <label>{{localize "CMET.Ability.Fields.AcquisitionCost"}}<input name="system.cost" type="number" min="0" step="1" value="{{system.cost}}" /></label>
       </div>
     </header>
     <nav class="cmet-config-tabs tabs" data-group="primary" aria-label="{{localize 'CMET.Navigation.Label'}}">

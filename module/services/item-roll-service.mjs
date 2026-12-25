@@ -37,7 +37,7 @@ export function resolveActorItemRollSkill(actor, item) {
   return resolved;
 }
 
-export function rollItemSkill({ actor, item } = {}) {
+export function rollItemSkill({ actor, item, context = {} } = {}) {
   const resolved = resolveActorItemRollSkill(actor, item);
   if (!resolved) {
     ui.notifications.warn(game.i18n.localize("CMET.Rolling.InvalidItemSkill"));
@@ -49,5 +49,12 @@ export function rollItemSkill({ actor, item } = {}) {
     ui.notifications.warn(game.i18n.localize("CMET.Rolling.InvalidItemSkill"));
     return null;
   }
-  return openSkillRollDialog({ actor, skillKey: resolved.skillKey, skillLabel: resolved.skillLabel, baseValue, initialModifier: getDraummaSkillModifier(actor, resolved.skillKey), context: { modifierSources: getDraummaModifierSources(actor, resolved.skillKey) } });
+  return openSkillRollDialog({
+    actor,
+    skillKey: resolved.skillKey,
+    skillLabel: resolved.skillLabel,
+    baseValue,
+    initialModifier: getDraummaSkillModifier(actor, resolved.skillKey),
+    context: { ...context, modifierSources: getDraummaModifierSources(actor, resolved.skillKey) }
+  });
 }
