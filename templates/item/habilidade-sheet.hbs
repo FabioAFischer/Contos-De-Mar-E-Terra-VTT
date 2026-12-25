@@ -20,6 +20,42 @@
       <label>{{localize "CMET.Ability.Fields.Path"}}<input name="system.path" type="text" value="{{system.path}}" /></label>
       <label>{{localize "CMET.Ability.Fields.Requirements"}}<textarea name="system.requirements">{{system.requirements}}</textarea></label>
     </section>
+    <section class="cmet-config-section cmet-ability-resolutions">
+      <div class="cmet-ability-resolutions__header"><h2>{{localize "CMET.Ability.Resolutions.Title"}}</h2><button type="button" data-resolution-action="add">{{localize "CMET.Ability.Resolutions.Add"}}</button></div>
+      <p class="cmet-ability-resolutions__hint">{{localize "CMET.Ability.Resolutions.Hint"}}</p>
+      <div class="cmet-ability-resolutions__list">
+        {{#each resolutions}}
+          <article class="cmet-ability-resolution-card" data-resolution-index="{{index}}">
+            <header class="cmet-ability-resolution-card__header">
+              <input name="system.manualResolutions.{{index}}.name" type="text" value="{{name}}" placeholder="{{localize 'CMET.Ability.Resolutions.Name'}}" />
+              <select name="system.manualResolutions.{{index}}.type" data-parameter-toggle>
+                {{#each operationTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+              </select>
+              <div class="cmet-ability-resolution-card__actions">
+                <button type="button" data-resolution-action="up" title="{{localize 'CMET.Ability.Resolutions.MoveUp'}}" aria-label="{{localize 'CMET.Ability.Resolutions.MoveUp'}}">↑</button>
+                <button type="button" data-resolution-action="down" title="{{localize 'CMET.Ability.Resolutions.MoveDown'}}" aria-label="{{localize 'CMET.Ability.Resolutions.MoveDown'}}">↓</button>
+                <button type="button" data-resolution-action="remove" title="{{localize 'CMET.Ability.Resolutions.Remove'}}" aria-label="{{localize 'CMET.Ability.Resolutions.Remove'}}">×</button>
+              </div>
+            </header>
+            {{#if (eq type "effectRoll")}}
+              <label>{{localize "CMET.Ability.Resolutions.Formula"}}<input name="system.manualResolutions.{{index}}.formula" type="text" value="{{formula}}" placeholder="1d8" /></label>
+            {{else if (eq type "damage")}}
+              <div class="cmet-ability-resolution-card__grid"><label>{{localize "CMET.Ability.Resolutions.Formula"}}<input name="system.manualResolutions.{{index}}.formula" type="text" value="{{formula}}" placeholder="1d8" /></label><label>{{localize "CMET.Ability.Resolutions.DamageNature"}}<select name="system.manualResolutions.{{index}}.nature">{{#each natures}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label><label>{{localize "CMET.Ability.Resolutions.DamageType"}}<select name="system.manualResolutions.{{index}}.damageType">{{#each damageTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label></div>
+            {{else if (eq type "resource")}}
+              <div class="cmet-ability-resolution-card__grid"><label>{{localize "CMET.Ability.Resolutions.Resource"}}<select name="system.manualResolutions.{{index}}.resourceKey">{{#each resourceKeys}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label><label>{{localize "CMET.Ability.Resolutions.Direction"}}<select name="system.manualResolutions.{{index}}.direction">{{#each directions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label><label>{{localize "CMET.Ability.Resolutions.Amount"}}<input name="system.manualResolutions.{{index}}.amount" type="number" min="0" step="1" value="{{amount}}" /></label><label>{{localize "CMET.Ability.Resolutions.Formula"}}<input name="system.manualResolutions.{{index}}.formula" type="text" value="{{formula}}" placeholder="1d6" /></label></div>
+            {{else if (eq type "conditionAdd")}}
+              <label>{{localize "CMET.Ability.Resolutions.Condition"}}<select name="system.manualResolutions.{{index}}.conditionKey" data-parameter-toggle><option value="">{{localize "CMET.Ability.Resolutions.SelectCondition"}}</option>{{#each conditionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{localizedLabel}}</option>{{/each}}</select></label>
+              <div class="cmet-ability-resolution-card__grid">{{#if showStage}}<label>{{localize "CMET.ConditionParameters.stage"}}<select name="system.manualResolutions.{{index}}.stage">{{#each stageOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}{{#if showRegion}}<label>{{localize "CMET.ConditionParameters.region"}}<select name="system.manualResolutions.{{index}}.region">{{#each regionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}{{#if showFearOrigin}}<label>{{localize "CMET.ConditionParameters.origin"}}<input name="system.manualResolutions.{{index}}.fearOrigin" type="text" value="{{fearOrigin}}" /></label>{{/if}}{{#if showGrappler}}<label>{{localize "CMET.ConditionParameters.grappler"}}<input name="system.manualResolutions.{{index}}.grappler" type="text" value="{{grappler}}" /></label>{{/if}}{{#if showUses}}<label>{{localize "CMET.ConditionParameters.uses"}}<input name="system.manualResolutions.{{index}}.uses" type="number" min="1" step="1" value="{{uses}}" /></label>{{/if}}{{#if showDuration}}<label>{{localize "CMET.Ability.Resolutions.DurationTurns"}}<input name="system.manualResolutions.{{index}}.durationTurns" type="number" min="0" step="1" value="{{durationTurns}}" /></label>{{/if}}</div>
+            {{else if (eq type "conditionRemove")}}
+              <label>{{localize "CMET.Ability.Resolutions.Condition"}}<select name="system.manualResolutions.{{index}}.conditionKey"><option value="">{{localize "CMET.Ability.Resolutions.SelectCondition"}}</option>{{#each conditionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{localizedLabel}}</option>{{/each}}</select></label>
+            {{else}}
+              <label>{{localize "CMET.Ability.Resolutions.ManualInstructions"}}<textarea name="system.manualResolutions.{{index}}.description">{{description}}</textarea></label>
+            {{/if}}
+            {{#if showTarget}}<label>{{localize "CMET.Ability.Resolutions.Target"}}<select name="system.manualResolutions.{{index}}.targetMode">{{#each targetModes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+          </article>
+        {{else}}<p class="cmet-ability-resolutions__empty">{{localize "CMET.Ability.Resolutions.Empty"}}</p>{{/each}}
+      </div>
+    </section>
   </section>
   <section class="tab cmet-config-tab cmet-config-tab--description cmet-ability-description {{tabs.descricao.cssClass}}" data-group="primary" data-tab="descricao">
     <label>{{localize "CMET.Ability.Fields.Description"}}<textarea name="system.description">{{system.description}}</textarea></label>

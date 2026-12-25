@@ -1,7 +1,39 @@
-import { ABILITY_ACTIVATION_TYPES } from "../../config/ability-config.mjs";
+import {
+  ABILITY_ACTIVATION_TYPES,
+  COMMON_ABILITY_OPERATION_TYPES,
+  COMMON_ABILITY_RESOURCE_DIRECTIONS,
+  COMMON_ABILITY_RESOURCE_KEYS,
+  COMMON_ABILITY_TARGET_MODES
+} from "../../config/ability-config.mjs";
+import { CONDITION_DEFINITIONS } from "../../config/condition-config.mjs";
+import { DAMAGE_NATURES, DAMAGE_TYPES } from "../../config/weapon-config.mjs";
 
-const { BooleanField, NumberField, StringField } = foundry.data.fields;
+const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 const { TypeDataModel } = foundry.abstract;
+
+const text = (initial = "") => new StringField({ initial, blank: true });
+const id = () => new StringField({ initial: () => foundry.utils.randomID(), blank: true });
+
+const createManualResolution = () => new SchemaField({
+  id: id(),
+  name: text(),
+  type: new StringField({ initial: "manual", choices: COMMON_ABILITY_OPERATION_TYPES.map(({ key }) => key) }),
+  formula: text(),
+  amount: new NumberField({ initial: 0, integer: true }),
+  nature: new StringField({ initial: "physical", choices: DAMAGE_NATURES.map(({ key }) => key) }),
+  damageType: new StringField({ initial: "impacto", choices: DAMAGE_TYPES.map(({ key }) => key) }),
+  resourceKey: new StringField({ initial: "vida", choices: COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key) }),
+  direction: new StringField({ initial: "recover", choices: COMMON_ABILITY_RESOURCE_DIRECTIONS.map(({ key }) => key) }),
+  targetMode: new StringField({ initial: "self", choices: COMMON_ABILITY_TARGET_MODES.map(({ key }) => key) }),
+  conditionKey: new StringField({ initial: "", blank: true, choices: ["", ...CONDITION_DEFINITIONS.map(({ key }) => key)] }),
+  stage: text(),
+  region: text(),
+  fearOrigin: text(),
+  grappler: text(),
+  uses: new NumberField({ initial: 0, min: 0, integer: true }),
+  durationTurns: new NumberField({ initial: 0, min: 0, integer: true }),
+  description: text()
+});
 
 export class HabilidadeData extends TypeDataModel {
   static defineSchema() {
@@ -9,6 +41,7 @@ export class HabilidadeData extends TypeDataModel {
       category: new StringField({ initial: "", blank: true }),
       activationType: new StringField({ initial: "ativa", choices: ABILITY_ACTIVATION_TYPES.map(({ key }) => key) }),
       active: new BooleanField({ initial: false }),
+      manualResolutions: new ArrayField(createManualResolution(), { initial: [] }),
       rollSkill: new StringField({ initial: "", blank: true }),
       path: new StringField({ initial: "", blank: true }),
       cost: new NumberField({ initial: 0, min: 0, integer: true }),

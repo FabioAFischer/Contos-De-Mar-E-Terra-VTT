@@ -315,7 +315,8 @@
         "Apunhalhar": "Apunhalhar",
         "ArmaDeManobra": "Arma de manobra",
         "Executar": "Executar",
-        "PunhosAbrasivos": "Punhos Abrasivos"
+        "PunhosAbrasivos": "Punhos Abrasivos",
+        "Ability": "Habilidade"
       },
       "Notifications": {
         "InvalidFormula": "A arma \"{weapon}\" possui uma fórmula de dano inválida: {formula}.",
@@ -493,7 +494,41 @@
       "Activation": { "Active": "Ativa", "Passive": "Passiva", "Reactive": "Reativa" },
       "Actions": { "Execute": "Executar habilidade", "RollSkill": "Rolar perícia", "ResolveManually": "Registrar resolução manual", "Cancel": "Cancelar" },
       "Chat": { "ManualResolution": "Resolução manual", "NoAutomaticEffects": "Nenhum efeito mecânico foi aplicado automaticamente." },
-      "Notifications": { "NoPermission": "Você não possui permissão para usar esta habilidade." }
+      "Notifications": { "NoPermission": "Você não possui permissão para usar esta habilidade." },
+      "Resolutions": {
+        "Title": "Resoluções manuais",
+        "Add": "+ Adicionar resolução",
+        "Hint": "Configure somente efeitos explicitamente estruturados. O texto livre da habilidade nunca é interpretado automaticamente.",
+        "Name": "Nome da resolução",
+        "Empty": "Nenhuma resolução configurada.",
+        "Summary": "Resoluções",
+        "PassiveNote": "Registradas; passivas não aplicam essas operações automaticamente.",
+        "Formula": "Fórmula",
+        "Amount": "Valor fixo",
+        "DamageNature": "Natureza do dano",
+        "DamageType": "Tipo de dano",
+        "Resource": "Recurso",
+        "Direction": "Direção",
+        "Condition": "Condição",
+        "SelectCondition": "Selecione uma condição",
+        "Target": "Alvo",
+        "DurationTurns": "Duração (turnos)",
+        "Operation": "Operação",
+        "Result": "Resultado",
+        "ManualInstructions": "Instrução manual",
+        "MoveUp": "Mover para cima",
+        "MoveDown": "Mover para baixo",
+        "Remove": "Remover resolução",
+        "Types": { "EffectRoll": "Rolagem de efeito", "Damage": "Dano", "Resource": "Recurso", "ConditionAdd": "Aplicar condição", "ConditionRemove": "Remover condição", "Manual": "Instrução manual" },
+        "Targets": { "Self": "Próprio personagem", "Selected": "Token selecionado" },
+        "Resources": { "Health": "Vida", "Mana": "Mana", "Sanity": "Sanidade" },
+        "Directions": { "Recover": "Recuperar", "Spend": "Gastar" },
+        "Confirm": { "Title": "Confirmar resolução", "Message": "Aplicar {operation} em {target}?", "Apply": "Aplicar", "Cancel": "Cancelar" },
+        "ConditionApplied": "Condição aplicada.",
+        "ConditionRemoved": "Aplicação desta origem removida.",
+        "ConditionUnchanged": "A condição não foi alterada por esta origem.",
+        "Notifications": { "InvalidFormula": "A fórmula {formula} é inválida.", "InvalidDamage": "A configuração de dano de {operation} é inválida.", "InvalidResource": "A configuração de recurso de {operation} é inválida.", "InvalidAmount": "O valor de {operation} precisa ser positivo.", "MissingResource": "O recurso {resource} não está disponível no alvo.", "InvalidCondition": "A condição de {operation} é inválida.", "MissingConditionParameters": "Configure todos os parâmetros exigidos para {condition}.", "MissingTarget": "Selecione exatamente um token para esta resolução.", "MultipleTargets": "Há mais de um token selecionado; selecione somente um.", "NoTargetPermission": "Você não possui autoridade para atualizar {target}.", "OperationFailed": "Não foi possível executar {operation}.", "UpdateFailed": "Não foi possível salvar a resolução." }
+      }
     },
     "AbilityDa": {
       "Title": "Deuses Adormecidos — DA",

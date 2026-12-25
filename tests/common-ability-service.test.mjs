@@ -116,3 +116,14 @@ test("execução oferece rolagem associada e resolução manual", async () => {
   const actions = dialog.options.buttons.map(({ action }) => action);
   assert.deepEqual(actions, ["roll-skill", "resolve-manually", "cancel"]);
 });
+
+test("execução oferece cada resolução configurada pelo tipo", async () => {
+  const { actor, item } = commonAbility({
+    rollSkill: "",
+    manualResolutions: [{ id: "damage-1", name: "Golpe estruturado", type: "damage" }]
+  });
+  const dialog = await executeCommonAbility({ actor, item });
+  assert.deepEqual(dialog.options.buttons.map(({ action }) => action), ["resolution-damage-1", "resolve-manually", "cancel"]);
+  assert.match(dialog.options.buttons[0].label, /Golpe estruturado/);
+  assert.match(dialog.options.buttons[0].label, /CMET\.Ability\.Resolutions\.Types\.Damage/);
+});

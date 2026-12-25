@@ -14,7 +14,8 @@ const DAMAGE_SOURCE_LABELS = Object.freeze({
   apunhalhar: "CMET.Damage.Sources.Apunhalhar",
   armaDeManobra: "CMET.Damage.Sources.ArmaDeManobra",
   executar: "CMET.Damage.Sources.Executar",
-  punhosAbrasivos: "CMET.Damage.Sources.PunhosAbrasivos"
+  punhosAbrasivos: "CMET.Damage.Sources.PunhosAbrasivos",
+  habilidade: "CMET.Damage.Sources.Ability"
 });
 
 export function normalizeDamageParts(source) {
@@ -60,7 +61,7 @@ export async function rollConfiguredDamage(parts) {
       await roll.evaluate();
       const rolledDamage = Number(roll.total);
       if (!Number.isFinite(rolledDamage)) throw new TypeError("Invalid damage total");
-      components.push({ ...part, formula, source: "spell", roll, rolledDamage, total: rolledDamage, critical: false });
+      components.push({ ...part, formula, source: part.source ?? "spell", roll, rolledDamage, total: rolledDamage, critical: false });
     } catch (error) {
       ui.notifications.warn(game.i18n.format("CMET.Damage.Notifications.InvalidFormula", { weapon: part.name ?? game.i18n.localize("CMET.Spell.Fields.Damage"), formula }));
       return null;
