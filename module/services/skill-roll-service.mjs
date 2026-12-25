@@ -1,5 +1,6 @@
 import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "../config/constants.mjs";
 import { isNpc, resolveActorTestValue } from "./npc-test-service.mjs";
+import { consumeConditionUse, getConditionRollMode } from "./combat-condition-service.mjs";
 
 export const SKILL_ROLL_MODES = Object.freeze({
   NORMAL: "normal",
@@ -132,8 +133,15 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
 
   const adjustment = modifier === "" || modifier === null || modifier === undefined ? 0 : Number(modifier);
   if (!Number.isInteger(adjustment)) throw new TypeError("CMET | O modificador deve ser um número inteiro.");
-  const { rawTarget, effectiveTarget } = calculateEffectiveTarget(baseValue, adjustment);
-  const formula = getRollFormula(rollMode);
+  const conditionRoll = getConditionRollMode(actor, { ...context, requestedRollMode: rollMode });
+  if (conditionRoll.blocked) {
+    globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.localize?.("CMET.Conditions.FullCoverBlocked") ?? "Este ataque não pode atingir o alvo atrás de cobertura total.");
+    return null;
+  }
+  const totalModifier = adjustment + conditionRoll.modifier;
+  const { rawTarget, effectiveTarget } = calculateEffectiveTarget(baseValue, totalModifier);
+  const effectiveRollMode = conditionRoll.rollMode;
+  const formula = getRollFormula(effectiveRollMode);
   if (beforeRoll && (await beforeRoll()) === false) return null;
   const DiceRoll = rollClass ?? Roll;
   const roll = new DiceRoll(formula);
@@ -141,16 +149,17 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
   const rollData = extractRollData(roll);
   const { rolls, selectedRoll } = rollData;
   const degree = classifySkillRoll(selectedRoll, effectiveTarget);
+  if (conditionRoll.consumesInspired) await consumeConditionUse(actor, "inspirado");
   return {
     actorId: actor.id,
     actorName: actor.name,
     skillKey,
     skillLabel: SKILL_LABELS[skillKey] ?? skillKey,
     baseValue,
-    modifier: adjustment,
+    modifier: totalModifier,
     rawTarget,
     effectiveTarget,
-    rollMode,
+    rollMode: effectiveRollMode,
     formula,
     rolls,
     rollResults: rollData.rollResults,
@@ -158,6 +167,8 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
     thresholds: calculateThresholds(effectiveTarget),
     degree,
     success: SUCCESS_DEGREES.has(degree),
+    conditionAdvantages: conditionRoll.advantages,
+    conditionDisadvantages: conditionRoll.disadvantages,
     context,
     roll
   };

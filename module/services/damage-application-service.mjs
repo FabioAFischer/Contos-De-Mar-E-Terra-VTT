@@ -1,6 +1,7 @@
 import { SYSTEM_ID } from "../config/constants.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 import { absorbDamage } from "./spell-barrier-service.mjs";
+import { SpellAbjurationService } from "./spell-abjuration-service.mjs";
 
 const SOCKET_CHANNEL = `system.${SYSTEM_ID}`;
 const processedRequests = new Map();
@@ -32,19 +33,24 @@ export function calculateDamageApplication({ hpBefore, amount }) {
 }
 
 async function applyDamageDirectUnlocked(actor, amount, options = {}) {
-  const barrier = await absorbDamage(actor, amount, options);
+  const boundary = SpellAbjurationService.filterBoundaryDamage({ amount, damageGroups: options.damageGroups, sourceToken: options.sourceToken, targetToken: options.token });
+  const guardian = await SpellAbjurationService.absorbGuardianDamage(actor, boundary.remainingDamage, options);
+  const barrier = await absorbDamage(actor, guardian.remainingDamage, options);
   const hpBefore = Number(actor.system.resources.vida.value);
   const result = calculateDamageApplication({ hpBefore, amount: barrier.remainingDamage });
   const combined = {
     ...result,
     damageGross: amount,
-    damageAbsorbed: barrier.absorbed,
+    boundaryBlocked: boundary.blocked,
+    damageAbsorbed: guardian.absorbed + barrier.absorbed,
     damageFinal: result.amount,
-    reductionApplied: barrier.absorbed,
+    reductionApplied: guardian.absorbed + barrier.absorbed,
     barrierHpBefore: barrier.barrier ? (barrier.current ?? barrier.barrier.current + barrier.absorbed) : null,
     barrierHpRemaining: barrier.barrier?.current ?? null,
     barrierDestroyed: barrier.destroyed.length > 0,
     damageAfterBarriers: barrier.remainingDamage,
+    guardianAbsorbed: guardian.absorbed,
+    guardian,
     barrier,
     barrierAbsorbed: barrier.absorbed,
     barrierRemaining: barrier.barrier?.current ?? null,
@@ -77,7 +83,7 @@ function rememberRequest(requestId, operation) {
   return operation;
 }
 
-function requestRemoteApplication({ actor, combatant, amount, authority, barrierId = null, damageGroups = [] }) {
+function requestRemoteApplication({ actor, combatant, amount, authority, barrierId = null, damageGroups = [], sourceTokenUuid = null }) {
   if (!combatant?.id) throw new Error("CMET | Não foi possível identificar o Combatant defensor.");
 
   const requestId = foundry.utils.randomID();
@@ -100,6 +106,7 @@ function requestRemoteApplication({ actor, combatant, amount, authority, barrier
       amount,
       barrierId,
       damageGroups,
+      sourceTokenUuid,
       actorId: actor.id
     });
     setTimeout(() => {
@@ -109,15 +116,15 @@ function requestRemoteApplication({ actor, combatant, amount, authority, barrier
   });
 }
 
-export async function applyDamage({ actor, combatant = null, token = null, amount: totalFinalDamage, barrierId = null, damageGroups = [] }) {
+export async function applyDamage({ actor, combatant = null, token = null, sourceToken = null, amount: totalFinalDamage, barrierId = null, damageGroups = [] }) {
   const amount = validateAmount(totalFinalDamage);
   if (!actor) throw new Error("CMET | Não foi fornecido o Actor defensor.");
 
   const authority = getActorUpdateAuthority(actor);
   if (!authority) throw new Error("CMET | Não foi encontrada autoridade para atualizar o Actor defensor.");
   const resolvedToken = token ?? combatant?.token?.object ?? combatant?.token ?? actor.token?.object ?? actor.token ?? null;
-  if (authority.id === game.user.id) return applyDamageDirect(actor, amount, { barrierId, token: resolvedToken, damageGroups });
-  return requestRemoteApplication({ actor, combatant, amount, authority, barrierId, damageGroups });
+  if (authority.id === game.user.id) return applyDamageDirect(actor, amount, { barrierId, token: resolvedToken, sourceToken, damageGroups });
+  return requestRemoteApplication({ actor, combatant, amount, authority, barrierId, damageGroups, sourceTokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null });
 }
 
 export function registerDamageApplicationSocket() {
@@ -133,7 +140,8 @@ export function registerDamageApplicationSocket() {
 
     let operation = processedRequests.get(message.requestId);
     const token = combatant?.token?.object ?? combatant?.token ?? actor.token?.object ?? actor.token ?? null;
-    if (!operation) operation = rememberRequest(message.requestId, applyDamageDirect(actor, message.amount, { barrierId: message.barrierId ?? null, token, damageGroups: message.damageGroups ?? [] }));
+    const sourceToken = message.sourceTokenUuid && globalThis.fromUuid ? await fromUuid(message.sourceTokenUuid) : null;
+    if (!operation) operation = rememberRequest(message.requestId, applyDamageDirect(actor, message.amount, { barrierId: message.barrierId ?? null, token, sourceToken, damageGroups: message.damageGroups ?? [] }));
 
     try {
       const result = await operation;

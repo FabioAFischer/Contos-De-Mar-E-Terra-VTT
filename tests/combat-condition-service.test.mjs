@@ -6,7 +6,20 @@ globalThis.CONFIG = { statusEffects: { core: { id: "core", name: "Core", img: "i
 const hookHandlers = {};
 globalThis.Hooks = { on(name, callback) { (hookHandlers[name] ??= []).push(callback); } };
 
-const { applyNamedCondition, clearNamedCondition, getNamedCondition, registerConditionHooks, registerConditionStatusEffects, syncNamedConditionEffect } = await import("../module/services/combat-condition-service.mjs");
+const {
+  applyNamedCondition,
+  calculateConditionMovement,
+  clearNamedCondition,
+  getAvailableActionPenalty,
+  getConditionDefinitions,
+  getConditionPeriodicSpec,
+  getConditionRollMode,
+  getNamedCondition,
+  processConditionTurnStart,
+  registerConditionHooks,
+  registerConditionStatusEffects,
+  syncNamedConditionEffect
+} = await import("../module/services/combat-condition-service.mjs");
 
 function actor() {
   const flags = {};
@@ -56,7 +69,7 @@ test("O registro v14 é idempotente e não substitui o catálogo existente", () 
   const first = registerConditionStatusEffects();
   const second = registerConditionStatusEffects();
   assert.strictEqual(first, second);
-  assert.deepEqual(Object.keys(CONFIG.statusEffects), ["core", "queimado", "desnorteado", "silenciado"]);
+  assert.deepEqual(Object.keys(CONFIG.statusEffects), ["core", ...getConditionDefinitions().map(({ key }) => key)]);
 });
 
 test("o registro preserva o Proxy de status do Foundry e adiciona IDs pelo índice canônico", () => {
@@ -84,7 +97,82 @@ test("o registro preserva o Proxy de status do Foundry e adiciona IDs pelo índi
   assert.equal(CONFIG.statusEffects.queimado.id, "queimado");
   assert.equal(CONFIG.statusEffects.filter((entry) => entry.id === "queimado").length, 1);
 
-  CONFIG.statusEffects = { core: { id: "core", name: "Core", img: "icons/svg/star.svg" }, queimado: { id: "queimado" }, desnorteado: { id: "desnorteado" }, silenciado: { id: "silenciado" } };
+  CONFIG.statusEffects = { core: { id: "core", name: "Core", img: "icons/svg/star.svg" } };
+});
+
+test("o catálogo inclui todas as condições universais, terreno, cobertura e níveis de cansaço", () => {
+  registerConditionStatusEffects();
+  const keys = getConditionDefinitions().map(({ key }) => key);
+  assert.deepEqual(keys, [
+    "queimado", "eletrocutado", "congelado", "envenenado", "sangramento", "assustado", "agarrado", "adormecido",
+    "confuso", "atordoado", "desnorteado", "cego", "surdo", "mutilado", "preso", "nauseado", "sufocado", "pesado",
+    "silenciado", "inconsciente", "caido", "necrosado", "zumbificado", "inspirado", "voando", "cansaco",
+    "terrenoAlto", "terrenoDificil", "coberturaParcial", "meiaCobertura", "coberturaTotal"
+  ]);
+  assert.ok(Object.keys(CONFIG.statusEffects).includes("coberturaTotal"));
+});
+
+test("reaplicação renova a maior duração, mantém o maior estágio e remove somente a origem escolhida", async () => {
+  const target = actor();
+  await applyNamedCondition(target, "sangramento", { source: "source-a", stage: "I", durationTurns: 2 });
+  await applyNamedCondition(target, "sangramento", { source: "source-b", stage: "III", durationTurns: 1 });
+  assert.equal(target.effects.length, 1);
+  assert.equal(getNamedCondition(target, "sangramento").stage, "III");
+  assert.equal(getNamedCondition(target, "sangramento").durationTurns, 2);
+  assert.equal(getConditionPeriodicSpec("sangramento", getNamedCondition(target, "sangramento")).formula, "6");
+
+  await clearNamedCondition(target, "sangramento", { source: "source-b" });
+  assert.equal(getNamedCondition(target, "sangramento").stage, "I");
+  assert.equal(getNamedCondition(target, "sangramento").sources.length, 1);
+  assert.equal(target.effects.length, 1);
+  await clearNamedCondition(target, "sangramento", { source: "source-a" });
+  assert.equal(getNamedCondition(target, "sangramento"), null);
+  assert.equal(target.effects.length, 0);
+});
+
+test("dano recorrente e duração são processados uma vez por turno da criatura", async () => {
+  const target = actor();
+  await applyNamedCondition(target, "sangramento", { source: "bleed", stage: "II", durationTurns: 2 });
+  const combatant = { id: "target-combatant", actor: target };
+  const ticks = [];
+  assert.equal(await processConditionTurnStart(target, combatant, "combat:1:1:target-combatant", { applyPeriodicDamage: async (payload) => ticks.push(payload.formula) }), true);
+  assert.deepEqual(ticks, ["4"]);
+  assert.equal(getNamedCondition(target, "sangramento").durationTurns, 1);
+  assert.equal(await processConditionTurnStart(target, combatant, "combat:1:1:target-combatant", { applyPeriodicDamage: async (payload) => ticks.push(payload.formula) }), false);
+  assert.deepEqual(ticks, ["4"]);
+  await processConditionTurnStart(target, combatant, "combat:1:2:target-combatant", { applyPeriodicDamage: async (payload) => ticks.push(payload.formula) });
+  assert.deepEqual(ticks, ["4", "4"]);
+  assert.equal(getNamedCondition(target, "sangramento"), null);
+});
+
+test("a expiração por duração de uma origem não remove outra origem da mesma condição", async () => {
+  const target = actor();
+  await applyNamedCondition(target, "sangramento", { source: "long", stage: "I", durationTurns: 2 });
+  await applyNamedCondition(target, "sangramento", { source: "short", stage: "III", durationTurns: 1 });
+  const ticks = [];
+  await processConditionTurnStart(target, { id: "target-combatant", actor: target }, "combat:1:1:target-combatant", { applyPeriodicDamage: async ({ formula }) => ticks.push(formula) });
+  assert.deepEqual(ticks, ["6"]);
+  assert.equal(getNamedCondition(target, "sangramento").stage, "I");
+  assert.equal(getNamedCondition(target, "sangramento").sources[0].id, "long");
+  assert.equal(target.effects.length, 1);
+  await processConditionTurnStart(target, { id: "target-combatant", actor: target }, "combat:1:2:target-combatant", { applyPeriodicDamage: async ({ formula }) => ticks.push(formula) });
+  assert.deepEqual(ticks, ["6", "2"]);
+  assert.equal(getNamedCondition(target, "sangramento"), null);
+});
+
+test("efeitos simples das condições usam o serviço compartilhado de ações, movimento e rolagens", async () => {
+  const target = actor();
+  target.system = { actions: { max: 3 } };
+  await applyNamedCondition(target, "eletrocutado", { source: "lightning" });
+  assert.equal(getAvailableActionPenalty(target), 1);
+  assert.equal(calculateConditionMovement(10, target), 5);
+
+  await applyNamedCondition(target, "envenenado", { source: "poison" });
+  assert.equal(getConditionRollMode(target).rollMode, "disadvantage");
+  await clearNamedCondition(target, "envenenado", { source: "poison" });
+  await applyNamedCondition(target, "inspirado", { source: "inspiration", remainingUses: 1 });
+  assert.equal(getConditionRollMode(target).rollMode, "advantage");
+  assert.equal(getConditionRollMode(target, { requestedRollMode: "disadvantage" }).rollMode, "normal");
 });
 
 test("A aplicação prefere toggleStatusEffect do Actor no catálogo nativo", async () => {

@@ -2,12 +2,13 @@ import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
 import { createSpellEffect, SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_BARRIER_STACKING, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_DURATION_UNITS, SPELL_OPERATION_TYPES, SPELL_RANGE_MODES, SPELL_TARGET_RELATIONS, SPELL_TARGET_TYPES, SPELL_MODIFIER_PROPERTIES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES } from "../../config/spell-config.mjs";
 import { ARMOR_ELEMENTS } from "../../config/armor-config.mjs";
 import { assignSpellArrayField, ensureSpellEffectIds } from "../../services/spell-sheet-data.mjs";
-import { getConditionStatusOptions, resolveConditionKey } from "../../services/combat-condition-service.mjs";
+import { CONDITION_REGION_KEYS, CONDITION_STAGES } from "../../config/condition-config.mjs";
+import { getConditionDefinition, getConditionStatusOptions, resolveConditionKey } from "../../services/combat-condition-service.mjs";
 import { normalizeSummonConfig } from "../../services/spell-summon-service.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
 
 const choices = (entries, selected) => entries.map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === selected }));
-const conditionField = (input) => {
+const conditionField = (input, effect = {}) => {
   const raw = String(input ?? "");
   const resolution = resolveConditionKey(raw);
   const selected = resolution.key ?? (raw.trim() ? raw : "");
@@ -16,11 +17,24 @@ const conditionField = (input) => {
     ...getConditionStatusOptions()
   ];
   if (raw.trim() && !resolution.key) options.push({ key: raw, label: raw });
+  const conditionKey = resolution.key ?? raw;
+  const stageKeys = CONDITION_STAGES[conditionKey] ?? [];
+  const regionKeys = ["congelado", "mutilado"].includes(conditionKey) ? CONDITION_REGION_KEYS : [];
   return {
     conditionKey: resolution.key ?? raw,
     conditionInput: raw,
     conditionInvalid: Boolean(raw.trim() && !resolution.key),
-    conditionOptions: choices(options, selected)
+    conditionOptions: choices(options, selected),
+    conditionParameters: {
+      showStage: stageKeys.length > 0,
+      stageOptions: choices(stageKeys.map((key) => ({ key, label: `CMET.ConditionParameters.${conditionKey}.${key}` })), effect.conditionStage || stageKeys[0]),
+      showRegion: regionKeys.length > 0,
+      regionOptions: choices(regionKeys.map((key) => ({ key, label: `CMET.ConditionParameters.region.${key}` })), effect.conditionRegion || regionKeys[0]),
+      showOrigin: conditionKey === "assustado",
+      showGrappler: conditionKey === "agarrado",
+      showUses: conditionKey === "inspirado"
+    },
+    conditionDefinition: getConditionDefinition(conditionKey)
   };
 };
 const readInput = (input) => {
@@ -123,7 +137,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
       const summonModelName = summonActor?.name
         ?? (summonUuid ? localizeSpell("CMET.Spell.Summons.ActorNotFound", "Actor não encontrado") : localizeSpell("CMET.Spell.Summons.ActorNotSelected", "Criatura ainda não definida"));
       return {
-        ...presentationEffect, ...conditionField(effect.conditionKey), index, prefix, cardKey: `${prefix}:${effect.id || index}`,
+        ...presentationEffect, ...conditionField(effect.conditionKey, effect), index, prefix, cardKey: `${prefix}:${effect.id || index}`,
         collapsed: this._collapsedCards.has(`${prefix}:${effect.id || index}`),
         operationLabel: game.i18n.localize(SPELL_OPERATION_TYPES.find((entry) => entry.key === effect.type)?.label ?? "CMET.Spell.Operations.Manual"),
         operationTypes: choices(SPELL_OPERATION_TYPES, effect.type),
@@ -137,6 +151,11 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         isCounterspell: effect.type === "counterspell",
         isBarrier: effect.type === "barrier",
         isSummon: effect.type === "summon",
+        isGuardian: effect.type === "guardian",
+        isThreshold: effect.type === "threshold",
+        isRedirectRift: effect.type === "redirectRift",
+        isInertiaSphere: effect.type === "inertiaSphere",
+        isSilentVeil: effect.type === "silentVeil",
         summonPlacements: choices(SPELL_SUMMON_PLACEMENTS, effect.summon?.placement),
         summonMobilities: choices(SPELL_SUMMON_MOBILITIES, effect.summon?.mobility),
         summonActors: summonActors.map((actor) => ({ ...actor, selected: actor.uuid === summonUuid })),
@@ -153,7 +172,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
         barrierChannels: choices(SPELL_BARRIER_ABSORPTION_CHANNELS, effect.absorption?.channel),
         barrierStacking: choices(SPELL_BARRIER_STACKING, effect.barrierStacking),
         showModifierTarget: effect.propertyKey === "damageReduction.revestimento",
-        isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "armorReduction", "evasion", "counterspell", "barrier", "summon"].includes(effect.type)
+        isManual: !["damage", "heal", "conditionAdd", "conditionRemove", "modifier", "armorReduction", "evasion", "counterspell", "barrier", "summon", "guardian", "threshold", "redirectRift", "inertiaSphere", "silentVeil"].includes(effect.type)
       };
     };
     return {

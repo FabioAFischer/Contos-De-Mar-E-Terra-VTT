@@ -16,6 +16,11 @@ function effectSchema() {
     damageType: new StringField({ initial: "fogo", choices: values(SPELL_DAMAGE_TYPES) }),
     amount: new NumberField({ initial: 0, min: 0 }),
     conditionKey: new StringField({ initial: "", blank: true }),
+    conditionStage: new StringField({ initial: "", blank: true }),
+    conditionRegion: new StringField({ initial: "", blank: true }),
+    conditionOrigin: new StringField({ initial: "", blank: true }),
+    conditionGrappler: new StringField({ initial: "", blank: true }),
+    conditionUses: new NumberField({ initial: 0, min: 0, integer: true }),
     propertyKey: new StringField({ initial: "", blank: true }),
     modifierOperation: new StringField({ initial: "add", choices: values(SPELL_MODIFIER_OPERATIONS) }),
     modifierTarget: new StringField({ initial: "", blank: true }),
@@ -36,6 +41,37 @@ function effectSchema() {
       upgradeCost: new NumberField({ initial: 4, min: 0, integer: true }),
       limitIncrease: new NumberField({ initial: 3, min: 0, integer: true }),
       range: new NumberField({ initial: 6, min: 0, integer: true })
+    }),
+    guardian: new SchemaField({
+      modelUuid: new StringField({ initial: "", blank: true }),
+      modelName: new StringField({ initial: "", blank: true }),
+      absorption: new NumberField({ initial: 25, min: 0 }),
+      attackFormula: new StringField({ initial: "2d6", blank: true }),
+      attackDamageType: new StringField({ initial: "radiante", blank: true }),
+      attackNature: new StringField({ initial: "magical", blank: true })
+    }),
+    threshold: new SchemaField({
+      radius: new NumberField({ initial: 4, min: 0 }),
+      crossingFormula: new StringField({ initial: "1d6", blank: true }),
+      crossingDamageTypeEntering: new StringField({ initial: "fogo", blank: true }),
+      crossingDamageTypeLeaving: new StringField({ initial: "frio", blank: true }),
+      blockedDamageTypes: new ArrayField(new StringField({ initial: "", blank: true }), { initial: ["fogo", "frio"] })
+    }),
+    redirectRift: new SchemaField({
+      redirectRange: new NumberField({ initial: 4, min: 0 }),
+      physicalOnly: new BooleanField({ initial: true }),
+      enemyOnly: new BooleanField({ initial: true })
+    }),
+    inertiaSphere: new SchemaField({
+      diameter: new NumberField({ initial: 3, min: 0 }),
+      movementLimit: new NumberField({ initial: 1, min: 0 }),
+      exitDefense: new StringField({ initial: "esquivar", blank: true }),
+      pullSpaces: new NumberField({ initial: 1, min: 0 })
+    }),
+    silentVeil: new SchemaField({
+      charges: new NumberField({ initial: 1, min: 1, integer: true }),
+      advantageSkill: new StringField({ initial: "vontade", blank: true }),
+      mentalTypes: new ArrayField(new StringField({ initial: "", blank: true }), { initial: ["encantamento", "ilusao"] })
     }),
     duration: new StringField({ initial: "", blank: true }),
     periodic: new BooleanField({ initial: false }),

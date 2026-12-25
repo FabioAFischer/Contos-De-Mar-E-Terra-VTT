@@ -1,4 +1,5 @@
 import { calculateEffectiveTarget, rollSkill, sendSkillRollToChat, SKILL_ROLL_MODES } from "../services/skill-roll-service.mjs";
+import { getConditionRollMode } from "../services/combat-condition-service.mjs";
 
 function localize(key) {
   return game.i18n.localize(`CMET.Rolling.${key}`);
@@ -12,7 +13,10 @@ function readModifier(value) {
 
 export function openSkillRollDialog({ actor, skillKey, skillLabel, baseValue, initialModifier = 0, beforeRoll, onResult, onCancel, onComplete, titleKey = "SkillTest", context } = {}) {
   const { DialogV2 } = foundry.applications.api;
-  const content = `<div class="cmet-skill-roll-dialog"><p><strong>${skillLabel}</strong></p><p><span>${localize("BaseValue")}:</span> <strong>${baseValue}</strong></p><label>${localize("Modifier")}<input name="modifier" type="number" step="1" value="${readModifier(String(initialModifier))}" /></label><fieldset><legend>${localize("RollType")}</legend><label><input type="radio" name="rollMode" value="${SKILL_ROLL_MODES.NORMAL}" checked /> ${localize("Normal")}</label><label><input type="radio" name="rollMode" value="${SKILL_ROLL_MODES.ADVANTAGE}" /> ${localize("Advantage")}</label><label><input type="radio" name="rollMode" value="${SKILL_ROLL_MODES.DISADVANTAGE}" /> ${localize("Disadvantage")}</label></fieldset><p><span>${localize("EffectiveValue")}:</span> <strong data-effective-target>${calculateEffectiveTarget(baseValue, initialModifier).effectiveTarget}</strong></p></div>`;
+  const conditionRoll = getConditionRollMode(actor, context);
+  const selectedMode = conditionRoll.rollMode;
+  const checked = (mode) => selectedMode === mode ? "checked" : "";
+  const content = `<div class="cmet-skill-roll-dialog"><p><strong>${skillLabel}</strong></p><p><span>${localize("BaseValue")}:</span> <strong>${baseValue}</strong></p><label>${localize("Modifier")}<input name="modifier" type="number" step="1" value="${readModifier(String(initialModifier))}" /></label><fieldset><legend>${localize("RollType")}</legend><label><input type="radio" name="rollMode" value="${SKILL_ROLL_MODES.NORMAL}" ${checked(SKILL_ROLL_MODES.NORMAL)} /> ${localize("Normal")}</label><label><input type="radio" name="rollMode" value="${SKILL_ROLL_MODES.ADVANTAGE}" ${checked(SKILL_ROLL_MODES.ADVANTAGE)} /> ${localize("Advantage")}</label><label><input type="radio" name="rollMode" value="${SKILL_ROLL_MODES.DISADVANTAGE}" ${checked(SKILL_ROLL_MODES.DISADVANTAGE)} /> ${localize("Disadvantage")}</label></fieldset><p><span>${localize("EffectiveValue")}:</span> <strong data-effective-target>${calculateEffectiveTarget(baseValue, initialModifier).effectiveTarget}</strong></p></div>`;
 
   let submitted = false;
   let completionSettled = false;

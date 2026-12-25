@@ -14,6 +14,7 @@ import { getActiveSpellModifiers } from "../../services/spell-modifier-service.m
 import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
 import { ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { getActiveSummons } from "../../services/spell-summon-service.mjs";
+import { getConditionDefinition } from "../../services/combat-condition-service.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -91,7 +92,22 @@ export class NpcSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       magias: items.filter((item) => item.type === ITEM_TYPES.MAGIA).map(itemContext)
     };
     const conditionFlags = this.actor.getFlag?.(game.system.id, "conditions") ?? {};
-    const conditions = Object.entries(conditionFlags).filter(([, value]) => value?.active).map(([key]) => key);
+    const conditions = Object.entries(conditionFlags)
+      .filter(([, value]) => value?.active)
+      .map(([key, value]) => {
+        const definition = getConditionDefinition(key);
+        const label = game.i18n.localize(definition?.label ?? key);
+        const manual = value?.manualResolution === true || definition?.manual === true;
+        const parameter = value?.stage
+          ? game.i18n.localize(`CMET.ConditionParameters.${key}.${value.stage}`)
+          : value?.region
+            ? game.i18n.localize(`CMET.ConditionParameters.region.${value.region}`)
+            : "";
+        const display = parameter && parameter !== `CMET.ConditionParameters.${key}.${value.stage}` && parameter !== `CMET.ConditionParameters.region.${value.region}`
+          ? `${label} — ${parameter}`
+          : label;
+        return manual ? `${display} (${game.i18n.localize("CMET.Conditions.Manual")})` : display;
+      });
     const resistances = collectReductionSources(this.actor).map((source) => ({ ...source, label: game.i18n.localize(source.label) }));
     const temporarySpellEffects = [
       ...getActiveBarriers(this.actor).map((barrier) => ({ kind: "barrier", itemName: barrier.sourceItemName, current: barrier.current, maximum: barrier.maximum, duration: durationRemaining(barrier.duration) })),
