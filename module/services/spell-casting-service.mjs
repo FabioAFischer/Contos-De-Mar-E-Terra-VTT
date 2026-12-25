@@ -7,7 +7,7 @@ import { DamageReductionService } from "./damage-reduction-service.mjs";
 import { DamageRollService } from "./damage-roll-service.mjs";
 import { compareSkillRolls, findSkillDefinition, sendSkillRollToChat } from "./skill-roll-service.mjs";
 import { openSkillRollDialog } from "../dialogs/skill-roll-dialog.mjs";
-import { applyNamedCondition, clearNamedCondition, getConditionStatusSnapshot, getNamedCondition, resolveConditionKey, setActorConditionFlag, syncNamedConditionEffect } from "./combat-condition-service.mjs";
+import { applyNamedCondition, clearNamedCondition, getConditionDefinition, getConditionStatusSnapshot, getNamedCondition, processConditionTurnStart, resolveConditionKey, setActorConditionFlag, syncNamedConditionEffect } from "./combat-condition-service.mjs";
 import { calculateCharacterDerivedData } from "./character-calculations.mjs";
 import { requestSpellDefense } from "./combat-attack-service.mjs";
 import { SpellBarrierService } from "./spell-barrier-service.mjs";
@@ -16,6 +16,7 @@ import { SpellEvasionService } from "./spell-evasion-service.mjs";
 import { SpellReactionService } from "./spell-reaction-service.mjs";
 import { SpellRegionService } from "./spell-region-service.mjs";
 import { SpellSummonService } from "./spell-summon-service.mjs";
+import { SpellAbjurationService } from "./spell-abjuration-service.mjs";
 import { createSpellDuration, currentWorldTime } from "./spell-effect-duration-service.mjs";
 import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-state-service.mjs";
 
@@ -52,6 +53,14 @@ export function normalizeSpellMechanics(item) {
   const concentration = mechanics.concentration ?? {};
   const rawMechanics = item?._source?.system?.mechanics;
   const durationUnit = rawMechanics && !Object.hasOwn(rawMechanics, "durationUnit") && number(mechanics.durationTurns) > 0 ? "turns" : mechanics.durationUnit;
+  const configuredEffects = Array.isArray(mechanics.effects) ? mechanics.effects : [];
+  const abjurationArea = configuredEffects.find((effect) => effect.type === "threshold" || effect.type === "inertiaSphere" || effect.type === "redirectRift");
+  const configuredAreaSize = number(targeting.areaSize);
+  const defaultAreaSize = abjurationArea?.type === "threshold"
+    ? number(abjurationArea.threshold?.radius)
+    : abjurationArea?.type === "inertiaSphere"
+      ? number(abjurationArea.inertiaSphere?.diameter) / 2
+      : abjurationArea?.type === "redirectRift" ? 1 : 0;
   return {
     actionCost: 1,
     targeting: {
@@ -60,7 +69,7 @@ export function normalizeSpellMechanics(item) {
       rangeMode: targeting.rangeMode || "distance",
       range: targeting.rangeMode && targeting.rangeMode !== "distance" ? 0 : Math.max(0, number(targeting.range)),
       areaShape: targeting.areaShape || "radius",
-      areaSize: Math.max(0, number(targeting.areaSize)),
+      areaSize: Math.max(0, configuredAreaSize || defaultAreaSize),
       areaOrigin: targeting.areaOrigin || "caster",
       areaAttachment: targeting.areaAttachment || "fixed"
     },
@@ -77,7 +86,7 @@ export function normalizeSpellMechanics(item) {
     durationUnit: durationUnit || "instant",
     durationValue: Math.max(0, Math.trunc(number(mechanics.durationValue))),
     durationTurns: durationUnit && durationUnit !== "turns" ? 0 : Math.max(0, Math.trunc(number(mechanics.durationTurns))) || (item?.name?.toLocaleLowerCase?.() === "incendiar" ? 3 : 0),
-    effects: Array.isArray(mechanics.effects) ? mechanics.effects : [],
+    effects: configuredEffects,
     upgrades: Array.isArray(mechanics.upgrades) ? mechanics.upgrades : []
   };
 }
@@ -358,6 +367,7 @@ async function removeSpellInstanceEffects(instance, fallbackActor = null) {
       if (effect.type === "conditionAdd") await clearNamedCondition(target, effect.conditionKey, { source: instance.id });
     }
   }
+  await SpellAbjurationService.removeEffectsBySpellInstance(instance?.id, targets);
   for (const region of SpellRegionService.getActiveSpellRegions({ instanceId: instance?.id })) {
     await SpellRegionService.deleteSpellRegion(region, { reason: "spell-ended" });
   }
@@ -394,7 +404,7 @@ function resolveSpellTargets({ actor, mechanics, targetTokens = [], areaRegion =
 
 function areaHasPersistentEffects(item, mechanics, effects) {
   return mechanics.durationUnit !== "instant"
-    || effects.some((effect) => ["barrier", "modifier", "armorReduction", "evasion", "conditionAdd"].includes(effect.type) || effect.periodic)
+    || effects.some((effect) => ["barrier", "modifier", "armorReduction", "evasion", "conditionAdd", "guardian", "threshold", "redirectRift", "inertiaSphere", "silentVeil"].includes(effect.type) || effect.periodic)
     || isIncendiar(item);
 }
 
@@ -635,8 +645,12 @@ function hasNativeConditionEffect(actor, key) {
   ));
 }
 
-async function applySpellEffect(effect, target, multiplier, instanceId, preRolled = null, sourceItem = null, mechanics = {}, sourceActor = null, turnKey = null) {
+async function applySpellEffect(effect, target, multiplier, instanceId, preRolled = null, sourceItem = null, mechanics = {}, sourceActor = null, turnKey = null, areaRegion = null, duration = null) {
   const targetActor = target.actor;
+  if (["encantamento", "ilusao"].includes(sourceItem?.system?.school) && !["silentVeil"].includes(effect.type)) {
+    const veil = await SpellAbjurationService.consumeSilentVeil(targetActor, sourceItem.system.school);
+    if (veil.canceled) return { type: effect.type, canceledBy: "silentVeil", veilId: veil.veilId };
+  }
   if (effect.type === "damage") {
     const rolled = preRolled ?? await evaluateFormula(effect.formula);
     if (!rolled) return { type: "damage", skipped: true };
@@ -651,7 +665,28 @@ async function applySpellEffect(effect, target, multiplier, instanceId, preRolle
     const resolution = resolveConditionKey(effect.conditionKey);
     if (!resolution.key) throw new SpellCastingError("invalidCondition", game.i18n.format("CMET.Spell.Notifications.invalidCondition", { condition: effect.conditionKey ?? "" }));
     const conditionKey = resolution.key;
-    const applied = await applyNamedCondition(targetActor, conditionKey, { source: instanceId, sourceItem: sourceItem?.uuid, origin: sourceItem?.uuid, duration: effect.duration, targetCombatantId: target.combatant?.id, appliedTurnKey: targetTurnKey(target.combatant) });
+    const definition = getConditionDefinition(conditionKey);
+    const hasParameter = (parameter) => parameter === "stage" ? Boolean(effect.conditionStage)
+      : parameter === "region" ? Boolean(effect.conditionRegion)
+        : parameter === "origin" ? Boolean(effect.conditionOrigin)
+          : parameter === "grappler" ? Boolean(effect.conditionGrappler)
+            : parameter === "uses" ? Number(effect.conditionUses) > 0
+              : true;
+    const parametersComplete = (definition?.parameters ?? []).every(hasParameter);
+    const applied = await applyNamedCondition(targetActor, conditionKey, {
+      source: instanceId,
+      sourceItem: sourceItem?.uuid,
+      origin: effect.conditionOrigin || sourceItem?.uuid,
+      fearOrigin: effect.conditionOrigin || null,
+      stage: effect.conditionStage || undefined,
+      region: effect.conditionRegion || undefined,
+      grapplerUuid: effect.conditionGrappler || undefined,
+      remainingUses: Number(effect.conditionUses) > 0 ? Number(effect.conditionUses) : undefined,
+      manualResolution: definition?.manual === true || !parametersComplete,
+      duration: effect.duration,
+      targetCombatantId: target.combatant?.id,
+      appliedTurnKey: targetTurnKey(target.combatant)
+    });
     const condition = getNamedCondition(targetActor, conditionKey);
     const snapshot = getConditionStatusSnapshot(targetActor, conditionKey);
     const nativeEffect = snapshot.effects.find((candidate) => candidate.conditionKey === conditionKey || candidate.statuses.includes(conditionKey));
@@ -747,6 +782,9 @@ async function applySpellEffect(effect, target, multiplier, instanceId, preRolle
     const result = await SpellEvasionService.createSpellEvasion({ targetActor, sourceActor, sourceItem, spellInstanceId: instanceId, effect, mechanics, turnKey });
     if (!result.evasion) throw new SpellCastingError("evasionApplyFailed", game.i18n.localize("CMET.Spell.Notifications.evasionApplyFailed"));
     return { type: "evasion", evasionId: result.evasion.id, maxDistance: result.evasion.maxDistance, created: result.created, alreadyActive: result.alreadyActive === true };
+  }
+  if (["guardian", "threshold", "redirectRift", "inertiaSphere", "silentVeil"].includes(effect.type)) {
+    return SpellAbjurationService.applyEffect({ effect, targetActor, sourceActor, sourceItem, spellInstanceId: instanceId, areaRegion, duration });
   }
   return { type: effect.type, manual: true, description: effect.description };
 }
@@ -885,7 +923,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     const nonDamageEffects = effects.filter((effect) => !["damage", "summon", "counterspell"].includes(effect.type) && !effect.periodic && !(areaRegion && effect.type === "barrier"));
     for (const effect of nonDamageEffects) {
       try {
-        outcome.effects.push(await applySpellEffect(effect, { actor: outcome.actor, name: outcome.target, combatant: outcome.combatant }, multiplier, instanceId, null, item, mechanics, actor, castTurnKey));
+        outcome.effects.push(await applySpellEffect(effect, { actor: outcome.actor, name: outcome.target, combatant: outcome.combatant }, multiplier, instanceId, null, item, mechanics, actor, castTurnKey, areaRegion, spellDuration));
       } catch (cause) {
         console.error("CMET | Falha ao aplicar efeito da magia.", {
           spell: { name: item.name ?? null, uuid: item.uuid ?? null },
@@ -912,7 +950,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     if (rolledDamage) {
       const scaledGroups = rolledDamage.groups.map((group) => ({ ...group, rawDamage: group.rawDamage * multiplier }));
       const resolved = DamageReductionService.resolveDamageReduction({ groups: scaledGroups, actor: outcome.actor });
-      const application = await applyDamage({ actor: outcome.actor, combatant: outcome.combatant, token: outcome.token, amount: resolved.totalFinalDamage, damageGroups: resolved.groups });
+      const application = await applyDamage({ actor: outcome.actor, combatant: outcome.combatant, token: outcome.token, sourceToken: SpellRegionService.getActorToken(actor), amount: resolved.totalFinalDamage, damageGroups: resolved.groups });
       // The barrier is part of the same damage resolution. Do not leave the
       // pre-barrier total in the target result, or the chat card will show a
       // different final damage than the value actually written to Health.
@@ -1268,32 +1306,6 @@ async function postPeriodicDamage(actor, combatant, { formula, nature, type, sou
   return { ...damage, application, formula };
 }
 
-async function processConditionPeriodicDamage(actor, combatant, turnKey) {
-  const flags = actor.getFlag?.(FLAG_SCOPE(), "conditions") ?? {};
-  const condition = flags.queimado ?? flags.queimadura;
-  if (!condition?.active) return false;
-  const sources = Array.isArray(condition.sources) ? condition.sources : [condition.source ? { ...condition, id: condition.source } : { ...condition, id: "legacy" }];
-  const tickSource = sources.find((source) => !source.nonStacking) ?? sources[0];
-  const duration = Math.max(0, Math.trunc(number(condition.durationTurns, number(tickSource?.durationTurns, 3))));
-  if (!tickSource || duration <= 0 || condition.appliedTurnKey === turnKey || condition.lastProcessedTurnKey === turnKey
-    || (condition.targetCombatantId && condition.targetCombatantId !== combatant.id)
-    || (tickSource.targetCombatantId && tickSource.targetCombatantId !== combatant.id)) return false;
-  // Persist the idempotency marker before rolling or mutating resources.
-  const targetCombatantId = condition.targetCombatantId ?? tickSource.targetCombatantId ?? combatant.id;
-  await actor.setFlag(FLAG_SCOPE(), "conditions", { ...flags, queimado: { ...condition, active: true, targetCombatantId, lastProcessedTurnKey: turnKey } });
-  await postPeriodicDamage(actor, combatant, { formula: String(number(tickSource.periodicDamage, 5)), nature: "physical", type: "fogo", sourceName: game.i18n.localize("CMET.Conditions.Burning") });
-  const remaining = duration - 1;
-  if (remaining > 0) {
-    await actor.setFlag(FLAG_SCOPE(), "conditions", { ...flags, queimado: { ...condition, active: true, targetCombatantId, durationTurns: remaining, lastProcessedTurnKey: turnKey } });
-    await syncNamedConditionEffect(actor, "queimado");
-  } else {
-    await clearNamedCondition(actor, "queimado");
-  }
-  // Keep legacy spelling readable, but never maintain two active conditions.
-  if (flags.queimadura) await actor.unsetFlag?.(FLAG_SCOPE(), "conditions.queimadura");
-  return true;
-}
-
 export async function handleSpellTurnStart(combatant, { turnKey = targetTurnKey(combatant) } = {}) {
   const actor = combatant?.actor;
   if (!actor || !turnKey) return false;
@@ -1330,7 +1342,14 @@ export async function handleSpellTurnStart(combatant, { turnKey = targetTurnKey(
     changed = true;
   }
   if (changed || entries.length) await actor.setFlag(FLAG_SCOPE(), PERIODIC_EFFECTS_FLAG, remaining);
-  if (await processConditionPeriodicDamage(actor, combatant, turnKey)) changed = true;
+  if (await processConditionTurnStart(actor, combatant, turnKey, {
+    applyPeriodicDamage: async ({ key, formula, nature, type }) => postPeriodicDamage(actor, combatant, {
+      formula,
+      nature,
+      type,
+      sourceName: game.i18n.localize(getConditionDefinition(key)?.label ?? key)
+    })
+  })) changed = true;
   return changed;
 }
 
@@ -1340,6 +1359,7 @@ export async function handleSpellTurnEnd(combatant, { turnKey = currentTurnKey(c
   await SpellBarrierService.advanceBarrierDurations(actor, turnKey);
   await SpellModifierService.advanceSpellModifierDurations(actor, turnKey);
   await SpellEvasionService.advanceSpellEvasionDurations(actor, turnKey);
+  await SpellAbjurationService.advanceDurations(actor, turnKey);
   const concentration = getActiveSpellConcentration(actor);
   if (concentration?.active && !concentration.completed && concentration.lastTurnKey && concentration.lastTurnKey !== turnKey) {
     await endConcentration(actor);
@@ -1393,6 +1413,7 @@ export async function handleSpellWorldTimeUpdate(worldTime = currentWorldTime())
 
 export function registerSpellCastingHooks() {
   SpellSummonService.registerSpellSummonHooks();
+  SpellAbjurationService.registerSpellAbjurationHooks();
   SpellEvasionService.registerSpellEvasionHooks();
   SpellReactionService.registerSpellReactionHooks();
   Hooks.on("cmetSpellDamageTaken", async (actor) => {
@@ -1406,11 +1427,18 @@ export function registerSpellCastingHooks() {
     const instanceId = flag?.spellInstanceId;
     if (!instanceId) return;
     const caster = await findActorByUuid(flag.casterUuid, flag.casterId);
-    if (!caster?.getFlag || !caster?.setFlag) return;
+    if (!caster?.getFlag || !caster?.setFlag) {
+      await SpellAbjurationService.removeEffectsBySpellInstance(instanceId, trackedActors());
+      return;
+    }
     const active = caster.getFlag(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG);
-    if (!Array.isArray(active) || !active.some((spell) => spell.id === instanceId)) return;
+    if (!Array.isArray(active) || !active.some((spell) => spell.id === instanceId)) {
+      await SpellAbjurationService.removeEffectsBySpellInstance(instanceId, trackedActors());
+      return;
+    }
     await caster.setFlag(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG, active
       .filter((spell) => spell.id !== instanceId));
+    await SpellAbjurationService.removeEffectsBySpellInstance(instanceId, trackedActors());
   });
 }
 

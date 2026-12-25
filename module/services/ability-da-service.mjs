@@ -292,9 +292,15 @@ async function evaluateOperation(operation, targetActor, { actor, effect, item, 
   if (operation.manual) return null;
   if (operation.type === "conditionAdd") {
     const conditionKey = operation.conditionKey;
-    return conditionKey ? applyNamedCondition(targetActor, conditionKey, { source: effect.id, sourceItem: item.uuid, targetId: targetActor.id, manual: true }) : null;
+    return conditionKey ? applyNamedCondition(targetActor, conditionKey, {
+      source: effect.id,
+      sourceItem: item.uuid,
+      origin: item.uuid,
+      targetId: targetActor.id,
+      manualResolution: true
+    }) : null;
   }
-  if (operation.type === "conditionRemove") return operation.conditionKey ? clearNamedCondition(targetActor, operation.conditionKey) : null;
+  if (operation.type === "conditionRemove") return operation.conditionKey ? clearNamedCondition(targetActor, operation.conditionKey, { source: effect.id }) : null;
   if (operation.type === "skillModifier") {
     const receiver = operation.conditionKey === "target.id" ? actor : targetActor;
     const modifiers = foundry.utils.deepClone(receiver.getFlag?.(game.system.id, "daModifiers") ?? []);

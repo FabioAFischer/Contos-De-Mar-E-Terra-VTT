@@ -17,6 +17,7 @@ import { getMarcoAuraModifier } from "./ability-da-marco-service.mjs";
 import { getDraummaModifierSources, getDraummaSkillModifier, recordDraummaAttackHit, resolveDraummaMagicRedistribution } from "./ability-da-draumma-service.mjs";
 import { getNorisUnarmedDamageModifiers, getNorisFrenzy, isNorisActor, isNorisGuardActive, breakNorisGuard, recordNorisFrenzyHit, spendNorisFrenzy } from "./ability-da-noris-service.mjs";
 import { SpellEvasionService } from "./spell-evasion-service.mjs";
+import { SpellAbjurationService } from "./spell-abjuration-service.mjs";
 
 export const SUCCESS_RANK = Object.freeze({
   [SKILL_ROLL_DEGREES.NORMAL_SUCCESS]: 1,
@@ -314,7 +315,8 @@ function openDefenseChoice({ defender, attacker, combatant, attackerToken = null
           titleKey: "DefenseRoll",
           context: {
             type: "defense",
-            defenderName: combatantDisplayName(combatant, defender)
+            defenderName: combatantDisplayName(combatant, defender),
+            attackerActor: attacker
           },
           beforeRoll: async () => {
             try {
@@ -496,6 +498,7 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
       type: "attack",
       attackerName,
       defenderName,
+      targetActor: targetCombatant.actor,
       weaponName: item.name,
       modifierSources: getDraummaModifierSources(actor, skill.skillKey)
     },
@@ -545,6 +548,11 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
       for (const currentTargetToken of selectedTargets) {
         const currentTargetCombatant = getCombatantForToken(combat, currentTargetToken);
         if (!currentTargetCombatant?.actor) continue;
+        if (isPhysicalProjectileAttack(item, { thrownAttack }) && SpellAbjurationService.projectileBlocked({ attackerToken, targetToken: currentTargetToken })) {
+          if (!multiTargetAttack) await updateSkillRollMessage(attackMessage, "AttackDefended");
+          console.warn("CMET | Fenda de Redirecionamento cancelou um projétil físico que entrou na fenda.", { targetTokenId: currentTargetToken?.document?.id ?? currentTargetToken?.id });
+          continue;
+        }
         let evasion = { evaded: false };
         try {
           evasion = await SpellEvasionService.consumeSpellEvasion({
@@ -617,7 +625,7 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         }
         if (!damage) continue;
         const resolvedDamage = DamageReductionService.resolveDamageReduction({ groups: damage.groups, actor: currentTargetCombatant.actor });
-        const damageApplication = await DamageApplicationService.applyDamage({ actor: currentTargetCombatant.actor, combatant: currentTargetCombatant, amount: resolvedDamage.totalFinalDamage, damageGroups: resolvedDamage.groups });
+        const damageApplication = await DamageApplicationService.applyDamage({ actor: currentTargetCombatant.actor, combatant: currentTargetCombatant, sourceToken: attackerToken, amount: resolvedDamage.totalFinalDamage, damageGroups: resolvedDamage.groups });
         await DamageRollService.sendDamageToChat({ ...damage, ...resolvedDamage }, { attackerName, defenderName: combatantDisplayName(currentTargetCombatant, currentTargetCombatant.actor), item, damageApplication });
       }
       // A single attack may resolve against several targets. Record one
@@ -635,6 +643,15 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         }
       }
       if (anyHit) await recordNorisFrenzyHit(combat, actor, { attackId: norisAttackId, melee: !isPhysicalProjectileAttack(item, { thrownAttack }) });
+      Hooks.callAll("cmetAttackConfirmed", {
+        attackId: norisAttackId,
+        actor,
+        item,
+        attackerToken,
+        effectiveHitTargets: [...effectiveHitTargets],
+        attack,
+        physicalProjectile: isPhysicalProjectileAttack(item, { thrownAttack })
+      });
     }
   });
 }

@@ -22,7 +22,12 @@ test("a resolução prioriza ID e aceita alias e label localizado sem confundir 
   assert.equal(resolveConditionKey("Queimadura").key, "queimado");
   assert.equal(resolveConditionKey("QUEIMÁDO").key, "queimado");
   assert.equal(resolveConditionKey("Queimada").reason, "unknown");
-  assert.deepEqual(getConditionStatusOptions().map(({ key }) => key), ["queimado", "desnorteado", "silenciado"]);
+  assert.deepEqual(getConditionStatusOptions().map(({ key }) => key), [
+    "queimado", "eletrocutado", "congelado", "envenenado", "sangramento", "assustado", "agarrado", "adormecido",
+    "confuso", "atordoado", "desnorteado", "cego", "surdo", "mutilado", "preso", "nauseado", "sufocado", "pesado",
+    "silenciado", "inconsciente", "caido", "necrosado", "zumbificado", "inspirado", "voando", "cansaco",
+    "terrenoAlto", "terrenoDificil", "coberturaParcial", "meiaCobertura", "coberturaTotal"
+  ]);
 });
 
 test("a migração normaliza efeitos base e de aprimoramento, mas preserva desconhecidos", () => {

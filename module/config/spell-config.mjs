@@ -93,7 +93,12 @@ export const SPELL_OPERATION_TYPES = Object.freeze([
   { key: "evasion", label: "CMET.Spell.Operations.Evasion" },
   { key: "counterspell", label: "CMET.Spell.Operations.Counterspell" },
   { key: "barrier", label: "CMET.Spell.Operations.Barrier" },
-  { key: "summon", label: "CMET.Spell.Operations.Summon" }
+  { key: "summon", label: "CMET.Spell.Operations.Summon" },
+  { key: "guardian", label: "CMET.Spell.Operations.Guardian" },
+  { key: "threshold", label: "CMET.Spell.Operations.Threshold" },
+  { key: "redirectRift", label: "CMET.Spell.Operations.RedirectRift" },
+  { key: "inertiaSphere", label: "CMET.Spell.Operations.InertiaSphere" },
+  { key: "silentVeil", label: "CMET.Spell.Operations.SilentVeil" }
 ]);
 
 export const SPELL_SUMMON_PLACEMENTS = Object.freeze([
@@ -138,6 +143,11 @@ export const SPELL_DEFAULT_EFFECT = Object.freeze({
   amount: 0,
   periodic: false,
   conditionKey: "",
+  conditionStage: "",
+  conditionRegion: "",
+  conditionOrigin: "",
+  conditionGrappler: "",
+  conditionUses: 0,
   propertyKey: "",
   modifierOperation: "add",
   modifierTarget: "",
@@ -152,6 +162,11 @@ export const SPELL_DEFAULT_EFFECT = Object.freeze({
   },
   evasion: { maxDistance: 2 },
   counterspell: { baseLimit: 8, upgradeCost: 4, limitIncrease: 3, range: 6 },
+  guardian: { modelUuid: "", modelName: "", absorption: 25, attackFormula: "2d6", attackDamageType: "radiante", attackNature: "magical" },
+  threshold: { radius: 4, crossingFormula: "1d6", crossingDamageTypeEntering: "fogo", crossingDamageTypeLeaving: "frio", blockedDamageTypes: ["fogo", "frio"] },
+  redirectRift: { redirectRange: 4, physicalOnly: true, enemyOnly: true },
+  inertiaSphere: { diameter: 3, movementLimit: 1, exitDefense: "esquivar", pullSpaces: 1 },
+  silentVeil: { charges: 1, advantageSkill: "vontade", mentalTypes: ["encantamento", "ilusao"] },
   duration: "",
   barrierStacking: "preserve",
   removeOnZero: true,

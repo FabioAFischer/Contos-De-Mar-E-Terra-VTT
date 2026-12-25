@@ -1,17 +1,84 @@
 import { SYSTEM_ID } from "../config/constants.mjs";
+import {
+  CONDITION_DEFINITION_MAP,
+  CONDITION_DEFINITIONS,
+  CONDITION_REGION_KEYS,
+  CONDITION_STAGE_RANKS,
+  CONDITION_STAGES
+} from "../config/condition-config.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 
 const CONDITION_FLAG = "conditions";
-const CONDITION_EFFECTS = Object.freeze({
-  queimado: { label: "CMET.Conditions.Burning", icon: "icons/svg/fire.svg", aliases: ["queimadura"] },
-  desnorteado: { label: "CMET.Conditions.Dazed", icon: "icons/svg/daze.svg" },
-  silenciado: { label: "CMET.Conditions.Silenced", icon: "icons/svg/silenced.svg" }
-});
+const CONDITION_EFFECTS = CONDITION_DEFINITION_MAP;
 const namespace = () => globalThis.game?.system?.id ?? SYSTEM_ID;
 const SOCKET_CHANNEL = `system.${SYSTEM_ID}`;
 const pendingConditionRequests = new Map();
 const completedConditionRequests = new Map();
 let conditionHooksRegistered = false;
+
+export { CONDITION_FLAG };
+
+export function getConditionDefinition(key) {
+  return CONDITION_EFFECTS[canonicalConditionKey(key)] ?? null;
+}
+
+export function getConditionDefinitions() {
+  return CONDITION_DEFINITIONS;
+}
+
+function conditionDataKey(key) {
+  return canonicalConditionKey(key);
+}
+
+function conditionData(actor, key) {
+  const flags = actor?.getFlag?.(namespace(), CONDITION_FLAG) ?? {};
+  const canonical = conditionDataKey(key);
+  return flags[canonical] ?? (canonical === "queimado" ? flags.queimadura : null) ?? null;
+}
+
+function activeConditionEntries(actor) {
+  const flags = actor?.getFlag?.(namespace(), CONDITION_FLAG) ?? {};
+  return Object.entries(flags)
+    .map(([key, value]) => ({ key: conditionDataKey(key), value }))
+    .filter(({ key, value }) => value?.active && CONDITION_EFFECTS[key]);
+}
+
+function integer(value, fallback = 0) {
+  const result = Number(value);
+  return Number.isFinite(result) ? Math.trunc(result) : fallback;
+}
+
+function normalizeStage(key, value) {
+  const stages = CONDITION_STAGES[key];
+  if (!stages) return value;
+  const normalized = String(value ?? "").trim();
+  if (stages.includes(normalized)) return normalized;
+  return stages[0];
+}
+
+function stageRank(key, value) {
+  return CONDITION_STAGE_RANKS[key]?.[value] ?? 0;
+}
+
+function maxStage(key, values = []) {
+  return values
+    .map((value) => normalizeStage(key, value))
+    .sort((a, b) => stageRank(key, b) - stageRank(key, a))[0] ?? null;
+}
+
+function conditionDuration(data) {
+  const direct = integer(data?.durationTurns, 0);
+  if (direct > 0) return direct;
+  const duration = data?.duration;
+  if (duration && typeof duration === "object" && ["turns", "rounds"].includes(duration.unit)) {
+    return Math.max(0, integer(duration.value ?? duration.amount, 0));
+  }
+  return 0;
+}
+
+function conditionSourceId(data, key) {
+  return data?.source ?? data?.sourceId ?? data?.sourceItem ?? data?.itemUuid ?? `manual:${key}`;
+}
 
 function normalizeConditionText(value) {
   return String(value ?? "")
@@ -55,6 +122,8 @@ export function getConditionStatusOptions() {
       localizedLabel: localizedConditionLabel(definition),
       icon: configuredStatus(key)?.img ?? definition.icon,
       aliases: [...(definition.aliases ?? [])],
+      automated: definition.automated === true,
+      manual: definition.manual === true,
       registered: Boolean(configuredStatus(key))
     }))
     .filter((entry) => !globalThis.CONFIG?.statusEffects || entry.registered);
@@ -157,9 +226,8 @@ async function requireConditionEffectSync(actor, key, condition) {
 
 export function getDazed(actor) { return actor?.getFlag?.(namespace(), CONDITION_FLAG)?.desnorteado ?? null; }
 export function getNamedCondition(actor, key) {
-  const flags = actor?.getFlag?.(namespace(), CONDITION_FLAG) ?? {};
   const canonical = canonicalConditionKey(key);
-  return flags[canonical] ?? flags[key] ?? (canonical === "queimado" ? flags.queimadura : null) ?? null;
+  return conditionData(actor, canonical) ?? null;
 }
 function conditionSources(condition) {
   if (!condition) return [];
@@ -223,7 +291,24 @@ async function syncConditionEffect(actor, key, condition) {
     img: definition.icon,
     origin: condition.origin ?? condition.itemUuid ?? null,
     statuses: [...new Set([...existingStatuses, key])],
-    flags: { ...(existing?.flags ?? {}), [namespace()]: { ...existingScopeFlags, conditionKey: key, sourceIds, sourceItemUuids, durationTurns: condition.durationTurns ?? null, duration: condition.duration ?? null, appliedTurnKey: condition.appliedTurnKey ?? null } },
+    flags: {
+      ...(existing?.flags ?? {}),
+      [namespace()]: {
+        ...existingScopeFlags,
+        conditionKey: key,
+        sourceIds,
+        sourceItemUuids,
+        durationTurns: condition.durationTurns ?? null,
+        duration: condition.duration ?? null,
+        appliedTurnKey: condition.appliedTurnKey ?? null,
+        manualResolution: condition.manualResolution === true,
+        stage: condition.stage ?? null,
+        region: condition.region ?? null,
+        fearOrigin: condition.fearOrigin ?? null,
+        originActorUuid: condition.originActorUuid ?? null,
+        grapplerUuid: condition.grapplerUuid ?? null
+      }
+    },
     duration: {}
   };
   try {
@@ -271,7 +356,8 @@ async function synchronizeConditionFlagFromEffect(effect, active) {
   if (!actor || !key || getActorUpdateAuthority(actor)?.id !== game.user?.id) return;
   if (active) {
     if (getNamedCondition(actor, key)?.active) return;
-    const defaults = key === "queimado" ? { periodicDamage: 5, durationTurns: 3 } : {};
+    const parameters = CONDITION_EFFECTS[key]?.parameters?.length ? await manualConditionData(key, actor) : {};
+    const defaults = normalizeConditionData(key, { ...parameters, source: `effect:${effect.id}`, origin: effect.origin ?? null });
     await setConditionDirect(actor, key, {
       ...defaults,
       active: true,
@@ -289,31 +375,127 @@ export function registerConditionHooks() {
   Hooks.on("createActiveEffect", (effect) => synchronizeConditionFlagFromEffect(effect, true));
   Hooks.on("deleteActiveEffect", (effect) => synchronizeConditionFlagFromEffect(effect, false));
 }
+
+function normalizeConditionData(key, data = {}) {
+  const definition = CONDITION_EFFECTS[key] ?? {};
+  const normalized = { ...(definition.defaultData ?? {}), ...data };
+  if (CONDITION_STAGES[key]) normalized.stage = normalizeStage(key, normalized.stage);
+  if (key === "sangramento") {
+    normalized.periodicDamage = { I: 2, II: 4, III: 6 }[normalized.stage] ?? 2;
+  }
+  if (key === "congelado" && normalized.stage === "parcial" && !normalized.region) normalized.region = "outro";
+  if (key === "inspirado") normalized.remainingUses = Math.max(0, integer(normalized.remainingUses ?? normalized.uses, 3));
+  if (normalized.grappler && !normalized.grapplerUuid) normalized.grapplerUuid = normalized.grappler;
+  if (key === "assustado" && normalized.origin && !normalized.fearOrigin) normalized.fearOrigin = normalized.origin;
+  if (key === "queimado") {
+    normalized.periodicDamage = Math.max(0, integer(normalized.periodicDamage, 5));
+    normalized.durationTurns = Math.max(0, integer(normalized.durationTurns, 3));
+  }
+  const duration = conditionDuration(normalized);
+  if (duration > 0) normalized.durationTurns = duration;
+  if (normalized.manualResolution === undefined) normalized.manualResolution = definition.manual === true;
+  return normalized;
+}
+
+function mergeConditionSources(existing, data, key) {
+  const sourceId = conditionSourceId(data, key);
+  const sources = conditionSources(existing);
+  const sourceIndex = sources.findIndex((source) => source.id === sourceId);
+  const sourceData = { ...normalizeConditionData(key, data), id: sourceId };
+  if (sourceIndex >= 0) sources[sourceIndex] = { ...sources[sourceIndex], ...sourceData, nonStacking: sources[sourceIndex].nonStacking };
+  else sources.push({ ...sourceData, nonStacking: true });
+  return { sourceId, sources };
+}
+
+function conditionWithBestSource(existing, sources, key) {
+  const next = { ...existing, sources };
+  if (CONDITION_STAGE_RANKS[key]) {
+    const stage = maxStage(key, [existing.stage, ...sources.map((source) => source.stage)]);
+    if (stage) next.stage = stage;
+  }
+  const stageSource = CONDITION_STAGE_RANKS[key]
+    ? sources.find((source) => normalizeStage(key, source.stage) === next.stage)
+    : null;
+  const primary = stageSource ?? sources.find((source) => !source.nonStacking) ?? sources[0];
+  if (primary) {
+    if (primary.origin !== undefined) next.origin = primary.origin;
+    if (primary.sourceItem !== undefined) next.sourceItem = primary.sourceItem;
+    if (primary.itemUuid !== undefined) next.itemUuid = primary.itemUuid;
+    if (primary.originActorUuid !== undefined) next.originActorUuid = primary.originActorUuid;
+    if (primary.grapplerUuid !== undefined) next.grapplerUuid = primary.grapplerUuid;
+    if (primary.fearOrigin !== undefined) next.fearOrigin = primary.fearOrigin;
+  }
+  if (key === "sangramento") next.periodicDamage = { I: 2, II: 4, III: 6 }[next.stage] ?? 2;
+  return next;
+}
+
+async function manualConditionData(key, actor) {
+  if (!globalThis.foundry?.applications?.api?.DialogV2?.wait) return { manualResolution: true };
+  const localize = (suffix, fallback) => {
+    const key = `CMET.ConditionParameters.${suffix}`;
+    const value = globalThis.game?.i18n?.localize?.(key);
+    return value && value !== key ? value : fallback;
+  };
+  const escape = globalThis.foundry?.utils?.escapeHTML ?? ((value) => String(value ?? ""));
+  const stageOptions = (CONDITION_STAGES[key] ?? []).map((stage) => `<option value="${escape(stage)}">${escape(localize(`${key}.${stage}`, stage))}</option>`).join("");
+  const regionOptions = CONDITION_REGION_KEYS.map((region) => `<option value="${escape(region)}">${escape(localize(`region.${region}`, region))}</option>`).join("");
+  const tokenOptions = [...(globalThis.canvas?.tokens?.placeables ?? [])]
+    .filter((token) => token.actor && token.actor !== actor)
+    .map((token) => `<option value="${escape(token.actor.uuid ?? token.actor.id)}">${escape(token.name ?? token.actor.name ?? token.id)}</option>`)
+    .join("");
+  let content = `<form><p>${escape(localize(`${key}.hint`, "Informe o contexto da condição."))}</p>`;
+  if (CONDITION_STAGES[key]) content += `<label>${escape(localize("stage", "Estágio"))}<select name="stage">${stageOptions}</select></label>`;
+  if (["congelado", "mutilado"].includes(key)) content += `<label>${escape(localize("region", "Região"))}<select name="region">${regionOptions}</select></label>`;
+  if (key === "assustado") content += `<label>${escape(localize("origin", "Origem do medo"))}<input name="origin" type="text" /></label>`;
+  if (key === "agarrado") content += tokenOptions
+    ? `<label>${escape(localize("grappler", "Quem agarra"))}<select name="grappler"><option value="">—</option>${tokenOptions}</select></label>`
+    : `<label>${escape(localize("grappler", "Quem agarra"))}<input name="grappler" type="text" /></label>`;
+  if (key === "inspirado") content += `<label>${escape(localize("uses", "Usos"))}<input name="uses" type="number" min="1" step="1" value="3" /></label>`;
+  content += "</form>";
+  const result = await globalThis.foundry.applications.api.DialogV2.wait({
+    window: { title: globalThis.game?.i18n?.localize?.(CONDITION_EFFECTS[key]?.label) ?? key },
+    content,
+    buttons: [
+      { action: "confirm", label: localize("confirm", "Aplicar"), type: "submit", default: true, callback: (_event, button) => Object.fromEntries(new FormData(button.form).entries()) },
+      { action: "cancel", label: localize("cancel", "Cancelar"), type: "button", callback: () => null }
+    ]
+  });
+  if (!result) return { manualResolution: true, parameterSelectionCancelled: true };
+  return { ...result, manualResolution: CONDITION_EFFECTS[key]?.manual === true };
+}
+
 async function applyNamedConditionDirect(actor, key, data = {}) {
   if (!actor?.setFlag || !key) return false;
   key = canonicalConditionKey(key);
-  if (key === "queimado") data = { periodicDamage: 5, durationTurns: 3, ...data };
+  data = normalizeConditionData(key, data);
   const current = actor.getFlag?.(namespace(), CONDITION_FLAG) ?? {};
   const legacyKey = key === "queimado" && !current[key] && current.queimadura ? "queimadura" : null;
   const existing = current[key] ?? current[legacyKey];
-  const sourceId = data.source ?? data.sourceItem ?? `manual:${key}`;
-  const sources = conditionSources(existing);
+  const sourceId = conditionSourceId(data, key);
   if (existing?.active) {
-    if (!sources.some((source) => source.id === sourceId)) {
-      // Stacking behavior is undefined: retain provenance, but do not add another periodic tick.
-      sources.push({ ...data, id: sourceId, nonStacking: true });
-      const next = { ...current, [key]: { ...existing, sources } };
-      if (legacyKey) delete next[legacyKey];
-      await actor.setFlag(namespace(), CONDITION_FLAG, next);
-      try {
-        await requireConditionEffectSync(actor, key, { ...existing, active: true, sources });
-      } catch (cause) {
-        await actor.setFlag(namespace(), CONDITION_FLAG, current);
-        throw cause;
-      }
-      return false;
+    const merged = mergeConditionSources(existing, data, key);
+    const sources = merged.sources;
+    const nextDuration = Math.max(conditionDuration(existing), conditionDuration(data));
+    const next = conditionWithBestSource({
+      ...existing,
+      ...data,
+      active: true,
+      durationTurns: nextDuration || existing.durationTurns || data.durationTurns || null,
+      appliedTurnKey: data.appliedTurnKey ?? existing.appliedTurnKey ?? null
+    }, sources, key);
+    if (key === "inspirado" && data.addUses !== true) next.remainingUses = existing.remainingUses ?? next.remainingUses;
+    // Reapplication never adds another tick, but it does renew the longer
+    // remaining duration and replaces the current stage only when stronger.
+    if (CONDITION_STAGE_RANKS[key] && stageRank(key, existing.stage) > stageRank(key, next.stage)) next.stage = existing.stage;
+    if (key === "sangramento") next.periodicDamage = { I: 2, II: 4, III: 6 }[next.stage] ?? existing.periodicDamage ?? 2;
+    await actor.setFlag(namespace(), CONDITION_FLAG, { ...current, [key]: next });
+    if (legacyKey) await actor.unsetFlag(namespace(), `${CONDITION_FLAG}.${legacyKey}`);
+    try {
+      await requireConditionEffectSync(actor, key, next);
+    } catch (cause) {
+      await actor.setFlag(namespace(), CONDITION_FLAG, current);
+      throw cause;
     }
-    await requireConditionEffectSync(actor, key, { ...existing, active: true, sources });
     return false;
   }
   const condition = { ...data, active: true, sources: [{ ...data, id: sourceId }] };
@@ -339,7 +521,12 @@ async function clearNamedConditionDirect(actor, key, { source } = {}) {
     const sources = conditionSources(condition).filter((entry) => entry.id !== source);
     if (sources.length) {
       const nextTickSource = sources.find((entry) => !entry.nonStacking) ?? sources[0];
-      const updated = { ...condition, sources, targetCombatantId: nextTickSource.targetCombatantId ?? condition.targetCombatantId };
+      const updated = conditionWithBestSource({
+        ...condition,
+        sources,
+        stage: null,
+        targetCombatantId: nextTickSource.targetCombatantId ?? condition.targetCombatantId
+      }, sources, key);
       const next = { ...current, [key]: updated };
       if (storedKey !== key) delete next[storedKey];
       await actor.setFlag(namespace(), CONDITION_FLAG, next);
@@ -420,7 +607,7 @@ async function setNamedConditionData(actor, key, value) {
 export async function applyNamedCondition(actor, key, data = {}) {
   if (!actor?.setFlag || !key) return false;
   key = canonicalConditionKey(key);
-  if (key === "queimado") data = { periodicDamage: 5, durationTurns: 3, ...data };
+  data = normalizeConditionData(key, data);
   return runConditionOperation(actor, () => applyNamedConditionDirect(actor, key, data), { action: "apply", key, data });
 }
 export async function clearNamedCondition(actor, key, options = {}) {
@@ -463,13 +650,170 @@ export function registerConditionSocket() {
   });
 }
 export function isDazed(actor) { return Boolean(getDazed(actor)?.active); }
-export function getAvailableActionPenalty(actor) { return isDazed(actor) ? 2 : 0; }
-export function calculateConditionMovement(movement, actor) { return isDazed(actor) ? Math.floor(Number(movement) / 2) : Number(movement); }
+
+export function getAvailableActionPenalty(actor) {
+  const max = Math.max(0, integer(actor?.system?.actions?.max, 0));
+  const entries = activeConditionEntries(actor);
+  if (entries.some(({ key, value }) => key === "inconsciente" || key === "adormecido" || key === "atordoado" || (key === "congelado" && value.stage === "total"))) return max;
+  const penalties = entries.map(({ key }) => {
+    if (key === "desnorteado") return 2; // Preserve the existing CMET behavior.
+    if (key === "eletrocutado") return Math.floor(max / 2);
+    return 0;
+  });
+  return Math.min(max, Math.max(0, ...penalties));
+}
+
+export function calculateConditionMovement(movement, actor) {
+  const value = Number(movement);
+  if (!Number.isFinite(value)) return 0;
+  const halfMovement = activeConditionEntries(actor).some(({ key, value: condition }) => (
+    ["desnorteado", "eletrocutado", "nauseado", "pesado", "terrenoDificil"].includes(key)
+    || (key === "cansaco" && ["moderado", "elevado", "extremo", "exaustaoTotal", "mortal"].includes(condition.stage))
+    || (key === "mutilado" && ["pes", "pernas"].includes(condition.region))
+  ));
+  return halfMovement ? Math.floor(value / 2) : value;
+}
+
+function addRollModeSource(mode, source, advantages, disadvantages) {
+  if (mode === "advantage") advantages.push(source);
+  if (mode === "disadvantage") disadvantages.push(source);
+}
+
+export function getConditionRollMode(actor, context = {}) {
+  const advantages = [];
+  const disadvantages = [];
+  let modifier = 0;
+  let blocked = false;
+  if (conditionData(actor, "envenenado")?.active) disadvantages.push("envenenado");
+  const inspired = conditionData(actor, "inspirado");
+  if (inspired?.active && integer(inspired.remainingUses, 0) > 0) advantages.push("inspirado");
+  if (context?.movementTest && conditionData(actor, "terrenoDificil")?.active) disadvantages.push("terrenoDificil");
+  if (context?.requiresConcentration || context?.requiresReasoning || context?.requiresPrecision) {
+    if (conditionData(actor, "confuso")?.active) disadvantages.push("confuso");
+  }
+
+  const targetActor = context?.targetActor ?? context?.defenderActor ?? context?.defender;
+  if (context?.type === "attack" && (conditionData(targetActor, "adormecido")?.active || conditionData(targetActor, "caido")?.active)) {
+    if (conditionData(targetActor, "adormecido")?.active) advantages.push("adormecido");
+    if (conditionData(targetActor, "caido")?.active) advantages.push("caido");
+  }
+  if (context?.type === "attack") {
+    if (conditionData(actor, "terrenoAlto")?.active) modifier += 10;
+    if (conditionData(targetActor, "coberturaParcial")?.active) modifier -= 5;
+    if (conditionData(targetActor, "meiaCobertura")?.active) modifier -= 10;
+    if (conditionData(targetActor, "coberturaTotal")?.active) blocked = true;
+  }
+  const frightened = conditionData(actor, "assustado");
+  const fearOrigin = context?.fearOrigin ?? context?.attackerActor?.uuid ?? context?.attackerActor?.id;
+  const storedFearOrigin = frightened?.fearOrigin ?? frightened?.origin;
+  if (frightened?.active && storedFearOrigin && fearOrigin && String(storedFearOrigin) === String(fearOrigin)) disadvantages.push("assustado");
+
+  const requested = context?.requestedRollMode ?? "normal";
+  addRollModeSource(requested, "manual", advantages, disadvantages);
+  const rollMode = advantages.length && disadvantages.length
+    ? "normal"
+    : advantages.length ? "advantage" : disadvantages.length ? "disadvantage" : "normal";
+  return {
+    rollMode,
+    modifier,
+    blocked,
+    advantages: [...new Set(advantages)],
+    disadvantages: [...new Set(disadvantages)],
+    consumesInspired: inspired?.active && integer(inspired.remainingUses, 0) > 0 && rollMode === "advantage"
+  };
+}
+
+export async function consumeConditionUse(actor, key = "inspirado") {
+  const current = getNamedCondition(actor, key);
+  if (!current?.active || integer(current.remainingUses, 0) <= 0) return false;
+  const remainingUses = integer(current.remainingUses, 0) - 1;
+  if (remainingUses <= 0) return clearNamedCondition(actor, key);
+  return setNamedConditionData(actor, key, { ...current, remainingUses });
+}
+
+export function getConditionPeriodicSpec(key, condition = {}) {
+  const canonical = canonicalConditionKey(key);
+  if (canonical === "queimado") return { formula: String(Math.max(0, integer(condition.periodicDamage, 5))), nature: "physical", type: "fogo" };
+  if (canonical === "sangramento") return { formula: String({ I: 2, II: 4, III: 6 }[condition.stage] ?? integer(condition.periodicDamage, 2)), nature: "physical", type: "cortante" };
+  if (canonical === "congelado" && condition.stage === "total") return { formula: "15", nature: "physical", type: "frio" };
+  return null;
+}
+
+export async function processConditionTurnStart(actor, combatant, turnKey, { applyPeriodicDamage } = {}) {
+  if (!actor || !combatant || !turnKey) return false;
+  const applyDamage = typeof applyPeriodicDamage === "function" ? applyPeriodicDamage : async () => {};
+  let changed = false;
+  let flags = actor.getFlag?.(namespace(), CONDITION_FLAG) ?? {};
+  for (const { key, value: condition } of activeConditionEntries(actor)) {
+    const targetCombatantId = condition.targetCombatantId;
+    if (targetCombatantId && targetCombatantId !== combatant.id) continue;
+    if (condition.appliedTurnKey === turnKey || condition.lastProcessedTurnKey === turnKey) continue;
+    const duration = Math.max(0, integer(condition.durationTurns, 0));
+    const periodic = getConditionPeriodicSpec(key, condition);
+    if (!periodic && duration <= 0) continue;
+
+    const marked = { ...condition, active: true, targetCombatantId: targetCombatantId ?? combatant.id, lastProcessedTurnKey: turnKey };
+    flags = { ...flags, [key]: marked };
+    await actor.setFlag(namespace(), CONDITION_FLAG, flags);
+    if (periodic) {
+      await applyDamage({ key, condition: marked, combatant, ...periodic });
+      changed = true;
+    }
+    const sources = conditionSources(condition);
+    const sourceDurations = sources.some((source) => conditionDuration(source) > 0);
+    if (sourceDurations) {
+      const remainingSources = sources.flatMap((source) => {
+        if (source.appliedTurnKey === turnKey) return [source];
+        const sourceDuration = conditionDuration(source);
+        if (sourceDuration <= 0) return [source];
+        const remaining = sourceDuration - 1;
+        return remaining > 0 ? [{ ...source, durationTurns: remaining, lastProcessedTurnKey: turnKey }] : [];
+      });
+      if (!remainingSources.length) {
+        await clearNamedCondition(actor, key);
+        flags = { ...flags };
+        delete flags[key];
+        changed = true;
+      } else {
+        const next = conditionWithBestSource({
+          ...marked,
+          stage: null,
+          sources: remainingSources,
+          durationTurns: Math.max(...remainingSources.map(conditionDuration), 0)
+        }, remainingSources, key);
+        flags = { ...flags, [key]: next };
+        await actor.setFlag(namespace(), CONDITION_FLAG, flags);
+        await syncNamedConditionEffect(actor, key);
+        changed = true;
+      }
+    } else if (duration > 0) {
+      const remaining = duration - 1;
+      if (remaining <= 0) {
+        await clearNamedCondition(actor, key);
+        flags = { ...flags };
+        delete flags[key];
+        changed = true;
+      } else {
+        const updated = { ...marked, durationTurns: remaining };
+        flags = { ...flags, [key]: updated };
+        await actor.setFlag(namespace(), CONDITION_FLAG, flags);
+        await syncNamedConditionEffect(actor, key);
+        changed = true;
+      }
+    } else if (periodic) {
+      await syncNamedConditionEffect(actor, key);
+    }
+  }
+  return changed;
+}
 
 export async function applySilencedCondition(actor, actions = 2, source = "") {
   if (!actor?.setFlag) return false;
   const current = getNamedCondition(actor, "silenciado");
-  return setNamedConditionData(actor, "silenciado", { active: true, remainingActions: Math.max(Number(current?.remainingActions ?? 0), Number(actions) || 0), source });
+  return applyNamedCondition(actor, "silenciado", {
+    remainingActions: Math.max(Number(current?.remainingActions ?? 0), Number(actions) || 0),
+    source: source || "manual:silenciado"
+  });
 }
 
 export async function consumeSilencedAction(actor, amount = 1) {
@@ -506,9 +850,15 @@ export function registerConditionStatusEffects() {
   if (!catalog) return null;
   for (const [id, definition] of Object.entries(CONDITION_EFFECTS)) {
     if (configuredStatus(id)) continue;
-    catalog[id] = { id, name: definition.label, img: definition.icon, hud: true };
+    const entry = { id, name: definition.label, img: definition.icon, hud: true };
+    if (Array.isArray(catalog)) {
+      catalog.push(entry);
+      // Foundry v14 exposes the status list as an indexed collection in some
+      // builds and as an ID-indexed registry in others. Keep both lookups.
+      try { catalog[id] = entry; } catch { /* catálogo somente leitura: o índice continua utilizável */ }
+    } else catalog[id] = entry;
   }
   return catalog;
 }
 
-export const CombatConditionService = Object.freeze({ getDazed, getNamedCondition, getConditionStatusOptions, resolveConditionKey, getConditionStatusSnapshot, applyNamedCondition, clearNamedCondition, syncNamedConditionEffect, syncExistingConditionEffects, setActorConditionFlag, registerConditionSocket, registerConditionHooks, applySilencedCondition, consumeSilencedAction, isDazed, getAvailableActionPenalty, calculateConditionMovement, applyDazedCondition, clearDazedCondition, expireDazedConditions, registerConditionStatusEffects });
+export const CombatConditionService = Object.freeze({ getDazed, getNamedCondition, getConditionDefinition, getConditionDefinitions, getConditionStatusOptions, resolveConditionKey, getConditionStatusSnapshot, applyNamedCondition, clearNamedCondition, syncNamedConditionEffect, syncExistingConditionEffects, setActorConditionFlag, registerConditionSocket, registerConditionHooks, applySilencedCondition, consumeSilencedAction, consumeConditionUse, getConditionRollMode, getConditionPeriodicSpec, processConditionTurnStart, isDazed, getAvailableActionPenalty, calculateConditionMovement, applyDazedCondition, clearDazedCondition, expireDazedConditions, registerConditionStatusEffects });
