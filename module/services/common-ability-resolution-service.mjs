@@ -1,5 +1,8 @@
 import {
   COMMON_ABILITY_OPERATION_TYPES,
+  COMMON_ABILITY_MOVEMENT_DIRECTIONS,
+  COMMON_ABILITY_MOVEMENT_KINDS,
+  COMMON_ABILITY_MOVEMENT_TARGET_MODES,
   COMMON_ABILITY_RESOURCE_DIRECTIONS,
   COMMON_ABILITY_RESOURCE_KEYS,
   COMMON_ABILITY_TARGET_MODES
@@ -14,6 +17,7 @@ import { applyDamage } from "./damage-application-service.mjs";
 import { resolveDamageReduction } from "./damage-reduction-service.mjs";
 import { rollConfiguredDamage, sendDamageToChat } from "./damage-roll-service.mjs";
 import { createSpellModifier, getActiveSpellModifiers, removeSpellModifiersBySourceItem } from "./spell-modifier-service.mjs";
+import { executeTokenMovement } from "./weapon-pull-service.mjs";
 
 const OPERATION_TYPES = new Map(COMMON_ABILITY_OPERATION_TYPES.map((entry) => [entry.key, entry]));
 const RESOURCE_KEYS = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
@@ -21,6 +25,10 @@ const RESOURCE_DIRECTIONS = new Set(COMMON_ABILITY_RESOURCE_DIRECTIONS.map(({ ke
 const TARGET_MODES = new Set(COMMON_ABILITY_TARGET_MODES.map(({ key }) => key));
 const NATURES = new Set(DAMAGE_NATURES.map(({ key }) => key));
 const DAMAGE_TYPE_KEYS = new Set(DAMAGE_TYPES.map(({ key }) => key));
+const MOVEMENT_DIRECTION_VECTORS = Object.freeze({ n: { x: 0, y: -1 }, ne: { x: 1, y: -1 }, e: { x: 1, y: 0 }, se: { x: 1, y: 1 }, s: { x: 0, y: 1 }, sw: { x: -1, y: 1 }, w: { x: -1, y: 0 }, nw: { x: -1, y: -1 } });
+const MOVEMENT_DIRECTION_KEYS = new Set(COMMON_ABILITY_MOVEMENT_DIRECTIONS.map(({ key }) => key));
+const MOVEMENT_KIND_KEYS = new Set(COMMON_ABILITY_MOVEMENT_KINDS.map(({ key }) => key));
+const MOVEMENT_TARGET_MODES = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(({ key }) => key));
 const CONDITION_KEYS = new Set(CONDITION_DEFINITIONS.map(({ key }) => key));
 const REDUCTION_CHARACTERISTICS = new Map(Object.entries(ARMOR_REDUCTION_RULES));
 const REDUCTION_TARGETS = new Set(ARMOR_ELEMENTS.map(({ key }) => key));
@@ -137,13 +145,13 @@ function actorCanBeUpdated(actor) {
 
 async function confirmOtherActor(actor, targetActor, operation) {
   if (actor === targetActor || actor?.uuid === targetActor?.uuid) return true;
-  const confirm = globalThis.foundry?.applications?.api?.DialogV2?.confirm;
-  if (typeof confirm !== "function") return false;
-  return Boolean(await confirm({
+  const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
+  if (typeof DialogV2?.confirm !== "function") return false;
+  return Boolean(await DialogV2.confirm({
     window: { title: localize("CMET.Ability.Resolutions.Confirm.Title") },
     content: `<p>${escape(format("CMET.Ability.Resolutions.Confirm.Message", { operation: operationLabel(operation), target: targetActor?.name ?? "" }))}</p>`,
-    yes: localize("CMET.Ability.Resolutions.Confirm.Apply"),
-    no: localize("CMET.Ability.Resolutions.Confirm.Cancel")
+    yes: { label: localize("CMET.Ability.Resolutions.Confirm.Apply") },
+    no: { label: localize("CMET.Ability.Resolutions.Confirm.Cancel") }
   }));
 }
 
@@ -403,6 +411,184 @@ async function executeCondition({ actor, item, operation, target }) {
   return { operation, target: target.actor, result };
 }
 
+function tokenForActor(actor) {
+  const tokens = collectionContents(globalThis.canvas?.tokens?.placeables);
+  return actor?.token?.object ?? actor?.token ?? tokens.find((token) => tokenActor(token)?.uuid === actor?.uuid || tokenActor(token)?.id === actor?.id) ?? null;
+}
+
+function movementDirectionFromTokens(source, target, mode) {
+  if (!source || !target || source === target) return null;
+  const grid = Number(globalThis.canvas?.grid?.size) || 1;
+  const center = (token) => {
+    const document = token.document ?? token;
+    return { x: Number(document.x ?? 0) + Number(document.width ?? 1) * grid / 2, y: Number(document.y ?? 0) + Number(document.height ?? 1) * grid / 2 };
+  };
+  const from = center(source);
+  const to = center(target);
+  const sign = mode === "away" ? 1 : -1;
+  const direction = { x: Math.sign((to.x - from.x) * sign), y: Math.sign((to.y - from.y) * sign) };
+  return direction.x || direction.y ? direction : null;
+}
+
+async function chooseMovementTarget(operation) {
+  const tokens = collectionContents(globalThis.canvas?.tokens?.placeables).filter((token) => tokenActor(token));
+  if (!tokens.length) return undefined;
+  const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
+  if (typeof DialogV2?.wait !== "function") return undefined;
+  const buttons = tokens.map((token, index) => ({
+    action: `token-${index}`,
+    label: token.name || tokenActor(token)?.name || token.document?.id || token.id,
+    type: "button",
+    callback: () => token.document?.id ?? token.id
+  }));
+  buttons.push({ action: "cancel", label: localize("CMET.Ability.Resolutions.Movement.Cancel"), type: "button", callback: () => null });
+  const selectedId = await DialogV2.wait({
+    window: { title: operationLabel(operation) },
+    content: `<p>${escape(localize("CMET.Ability.Resolutions.Movement.ChooseTarget"))}</p>`,
+    buttons
+  });
+  return selectedId == null ? null : tokens.find((token) => (token.document?.id ?? token.id) === selectedId) ?? undefined;
+}
+
+async function chooseMovementDirection(operation) {
+  const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
+  if (typeof DialogV2?.wait !== "function") return null;
+  const buttons = Object.entries(MOVEMENT_DIRECTION_VECTORS).map(([key, vector]) => ({
+    action: key,
+    label: localize(`CMET.Ability.Resolutions.Movement.Directions.${key}`),
+    type: "button",
+    callback: () => vector
+  }));
+  buttons.push({ action: "cancel", label: localize("CMET.Ability.Resolutions.Movement.Cancel"), type: "button", callback: () => null });
+  return DialogV2.wait({
+    window: { title: operationLabel(operation) },
+    content: `<p>${escape(localize("CMET.Ability.Resolutions.Movement.ChooseDirection"))}</p>`,
+    buttons
+  });
+}
+
+async function confirmMovementCheck(operation) {
+  if (operation.movementCheckRequired !== true) return true;
+  const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
+  if (typeof DialogV2?.wait !== "function") return false;
+  const detail = text(operation.movementCheckDescription);
+  return DialogV2.wait({
+    window: { title: operationLabel(operation) },
+    content: `<p>${escape(localize("CMET.Ability.Resolutions.Movement.ResolveCheck"))}</p>${detail ? `<p>${escape(detail)}</p>` : ""}`,
+    buttons: [
+      { action: "success", label: localize("CMET.Ability.Resolutions.Movement.CheckSucceeded"), type: "button", callback: () => true },
+      { action: "cancel", label: localize("CMET.Ability.Resolutions.Movement.Cancel"), type: "button", callback: () => false }
+    ]
+  });
+}
+
+function movementBlockedLabel(reason) {
+  const keys = { wall: "Wall", token: "Creature", sceneBoundary: "SceneBoundary", attackerSpace: "OccupiedSpace", overlap: "NoDirection", unsnapped: "InvalidGridPosition", permission: "NoPermission", apiError: "ApiError", movementStopped: "MovementStopped", confirmation: "NoConfirmation" };
+  return localize(`CMET.Ability.Resolutions.Movement.Blocked.${keys[reason] ?? "Unknown"}`);
+}
+
+async function executeMovement({ actor, item, operation }) {
+  const mode = operation.targetMode ?? "self";
+  if (!MOVEMENT_TARGET_MODES.has(mode)
+    || !MOVEMENT_DIRECTION_KEYS.has(operation.movementDirection ?? "manual")
+    || !MOVEMENT_KIND_KEYS.has(operation.movementKind ?? "voluntary")) {
+    notify("MovementChooseDirection");
+    return null;
+  }
+  let targetToken = null;
+  if (mode === "self") targetToken = tokenForActor(actor);
+  else if (mode === "manual") targetToken = await chooseMovementTarget(operation);
+  else {
+    const resolved = resolveCommonAbilityTargets(actor, operation);
+    targetToken = resolved.targets[0]?.token ?? null;
+  }
+  if (mode === "manual" && targetToken === null) return { operation, cancelled: true };
+  if (!targetToken) {
+    notify(mode === "self" ? "MovementMissingToken" : "MissingTarget");
+    return null;
+  }
+  const target = tokenActor(targetToken);
+  if (!target) {
+    notify("MovementMissingToken");
+    return null;
+  }
+  if (!(await confirmOtherActor(actor, target, operation))) return { operation, target, cancelled: true };
+  if (!(await confirmMovementCheck(operation))) return { operation, target, cancelled: true, manualCheck: true };
+
+  let spaces;
+  let roll = null;
+  if (text(operation.formula)) {
+    const evaluated = await evaluateFormula(operation.formula);
+    if (!evaluated) return null;
+    spaces = evaluated.total;
+    roll = evaluated.roll;
+  } else spaces = Number(operation.movementSpaces);
+  if (!Number.isInteger(spaces) || spaces <= 0) {
+    notify("MovementInvalidDistance");
+    return null;
+  }
+
+  const sourceToken = tokenForActor(actor);
+  if (operation.movementDirection !== "manual" && !sourceToken) {
+    notify("MovementMissingUserToken");
+    return null;
+  }
+  if (operation.movementDirection !== "manual" && targetToken === sourceToken) {
+    notify("MovementChooseDirection");
+    return null;
+  }
+  let direction = operation.movementDirection === "manual"
+    ? await chooseMovementDirection(operation)
+    : movementDirectionFromTokens(sourceToken, targetToken, operation.movementDirection);
+  if (direction == null) return { operation, target, cancelled: true };
+  if (!direction.x && !direction.y) {
+    notify("MovementChooseDirection");
+    return null;
+  }
+  let result;
+  try {
+    result = await executeTokenMovement({
+      token: targetToken,
+      spaces,
+      direction,
+      forced: operation.movementKind === "forced"
+    });
+  } catch (error) {
+    console.error("CMET | Falha na resolução de movimento da habilidade", {
+      itemId: item?.id,
+      operationId: operation?.id,
+      targetTokenId: targetToken.document?.id ?? targetToken.id,
+      spaces,
+      direction,
+      error
+    });
+    result = { moved: false, confirmed: false, executed: false, blockedReason: "apiError", failureReason: "apiError" };
+  }
+  const moved = result?.moved === true && result?.confirmed === true;
+  const details = text(operation.description);
+  const outcome = moved
+    ? `<p>${escape(format("CMET.Ability.Resolutions.Movement.Completed", { target: target.name ?? "", spaces: result.movedSpaces ?? spaces }))}</p>`
+    : `<p>${escape(format("CMET.Ability.Resolutions.Movement.NotCompleted", { target: target.name ?? "", reason: movementBlockedLabel(result?.blockedReason ?? result?.failureReason) }))}</p>`;
+  const collision = result?.blocked
+    ? `<p>${escape(format("CMET.Ability.Resolutions.Movement.StoppedBy", { reason: movementBlockedLabel(result.blockedReason) }))}</p>`
+    : "";
+  const content = `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}${outcome}${collision}${details ? `<p><strong>${escape(localize("CMET.Ability.Resolutions.Movement.ManualFollowUp"))}:</strong> ${escape(details)}</p>` : ""}</article>`;
+  if (globalThis.ChatMessage) {
+    try {
+      await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content, rolls: roll?.toJSON ? [roll.toJSON()] : [] });
+    } catch (error) {
+      console.error("CMET | Movimento resolvido, mas não foi possível publicar o cartão no chat", {
+        itemId: item?.id,
+        operationId: operation?.id,
+        moved,
+        error
+      });
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Resolutions.Notifications.MovementChatFailed"));
+    }
+  }
+  return { operation, target, result, roll, manualFollowUp: details || null };
+}
+
 async function executeManual({ actor, item, operation }) {
   const instructions = text(operation.description) || localize("CMET.Ability.Chat.NoAutomaticEffects");
   const content = `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}<p><strong>${escape(localize("CMET.Ability.Resolutions.ManualInstructions"))}:</strong> ${escape(instructions)}</p></article>`;
@@ -416,6 +602,7 @@ export async function executeCommonAbilityOperation({ actor, item, operation } =
   if (operationLocks.has(operationKey)) return { locked: true };
   operationLocks.add(operationKey);
   try {
+    if (operation.type === "movement") return await executeMovement({ actor, item, operation });
     const targets = resolveCommonAbilityTargets(actor, operation);
     if (!targets.targets.length) {
       notify(targets.reason === "multiple" ? "MultipleTargets" : "MissingTarget");
@@ -429,6 +616,12 @@ export async function executeCommonAbilityOperation({ actor, item, operation } =
     if (operation.type === "conditionAdd" || operation.type === "conditionRemove") return executeCondition({ actor, item, operation, target });
     return executeManual({ actor, item, operation });
   } catch (error) {
+    console.error("CMET | Falha ao executar resolução de habilidade", {
+      itemId: item?.id,
+      operationId: operation?.id,
+      operationType: operation?.type,
+      error
+    });
     notify("OperationFailed", { operation: operationLabel(operation) });
     return null;
   } finally {

@@ -61,6 +61,17 @@ test("interrompe Puxar em parede e não atravessa o atacante", () => {
   assert.equal(adjacentPath.blockedReason, "attackerSpace");
 });
 
+test("interrompe deslocamento forçado no limite da cena sem ultrapassar o mapa", () => {
+  makeScene();
+  const source = makeToken("source", 100, 0);
+  const target = makeToken("target", 900, 0);
+  canvas.tokens.placeables = [source, target];
+  const path = calculatePullPath({ attackerToken: target, targetToken: target, spaces: 2, direction: { x: 1, y: 0 } });
+  assert.equal(path.movedSpaces, 0);
+  assert.equal(path.blocked, true);
+  assert.equal(path.blockedReason, "sceneBoundary");
+});
+
 test("executa movimento pela API v14 e mantém a marcação de Puxar durante o movimento", async () => {
   makeScene();
   const attacker = makeToken("attacker", 0, 0);
