@@ -1,5 +1,8 @@
 import {
   ABILITY_ACTIVATION_TYPES,
+  COMMON_ABILITY_MOVEMENT_DIRECTIONS,
+  COMMON_ABILITY_MOVEMENT_KINDS,
+  COMMON_ABILITY_MOVEMENT_TARGET_MODES,
   COMMON_ABILITY_OPERATION_TYPES,
   COMMON_ABILITY_RESOURCE_DIRECTIONS,
   COMMON_ABILITY_RESOURCE_KEYS,
@@ -28,7 +31,7 @@ const createManualResolution = () => new SchemaField({
   reductionCharacteristic: new StringField({ initial: "encouracado", choices: Object.keys(ARMOR_REDUCTION_RULES) }),
   reductionValue: new NumberField({ initial: 0, min: 0, integer: true }),
   reductionTarget: new StringField({ initial: "", blank: true, choices: ["", ...ARMOR_ELEMENTS.map(({ key }) => key)] }),
-  targetMode: new StringField({ initial: "self", choices: COMMON_ABILITY_TARGET_MODES.map(({ key }) => key) }),
+  targetMode: new StringField({ initial: "self", choices: [...new Set([...COMMON_ABILITY_TARGET_MODES, ...COMMON_ABILITY_MOVEMENT_TARGET_MODES].map(({ key }) => key))] }),
   conditionKey: new StringField({ initial: "", blank: true, choices: ["", ...CONDITION_DEFINITIONS.map(({ key }) => key)] }),
   stage: text(),
   region: text(),
@@ -36,6 +39,11 @@ const createManualResolution = () => new SchemaField({
   grappler: text(),
   uses: new NumberField({ initial: 0, min: 0, integer: true }),
   durationTurns: new NumberField({ initial: 0, min: 0, integer: true }),
+  movementSpaces: new NumberField({ initial: 0, min: 0, integer: true }),
+  movementDirection: new StringField({ initial: "manual", choices: COMMON_ABILITY_MOVEMENT_DIRECTIONS.map(({ key }) => key) }),
+  movementKind: new StringField({ initial: "voluntary", choices: COMMON_ABILITY_MOVEMENT_KINDS.map(({ key }) => key) }),
+  movementCheckRequired: new BooleanField({ initial: false }),
+  movementCheckDescription: text(),
   description: text()
 });
 

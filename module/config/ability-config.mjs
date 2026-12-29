@@ -20,6 +20,7 @@ export const COMMON_ABILITY_OPERATION_TYPES = Object.freeze([
   { key: "damage", label: "CMET.Ability.Resolutions.Types.Damage" },
   { key: "resource", label: "CMET.Ability.Resolutions.Types.Resource" },
   { key: "damageReduction", label: "CMET.Ability.Resolutions.Types.DamageReduction" },
+  { key: "movement", label: "CMET.Ability.Resolutions.Types.Movement" },
   { key: "conditionAdd", label: "CMET.Ability.Resolutions.Types.ConditionAdd" },
   { key: "conditionRemove", label: "CMET.Ability.Resolutions.Types.ConditionRemove" },
   { key: "manual", label: "CMET.Ability.Resolutions.Types.Manual" }
@@ -28,6 +29,23 @@ export const COMMON_ABILITY_OPERATION_TYPES = Object.freeze([
 export const COMMON_ABILITY_TARGET_MODES = Object.freeze([
   { key: "self", label: "CMET.Ability.Resolutions.Targets.Self" },
   { key: "selected", label: "CMET.Ability.Resolutions.Targets.Selected" }
+]);
+
+export const COMMON_ABILITY_MOVEMENT_DIRECTIONS = Object.freeze([
+  { key: "toward", label: "CMET.Ability.Resolutions.MovementDirections.Toward" },
+  { key: "away", label: "CMET.Ability.Resolutions.MovementDirections.Away" },
+  { key: "manual", label: "CMET.Ability.Resolutions.MovementDirections.Manual" }
+]);
+
+export const COMMON_ABILITY_MOVEMENT_TARGET_MODES = Object.freeze([
+  { key: "self", label: "CMET.Ability.Resolutions.Targets.Self" },
+  { key: "selected", label: "CMET.Ability.Resolutions.Targets.Selected" },
+  { key: "manual", label: "CMET.Ability.Resolutions.Targets.Manual" }
+]);
+
+export const COMMON_ABILITY_MOVEMENT_KINDS = Object.freeze([
+  { key: "voluntary", label: "CMET.Ability.Resolutions.MovementKinds.Voluntary" },
+  { key: "forced", label: "CMET.Ability.Resolutions.MovementKinds.Forced" }
 ]);
 
 export const COMMON_ABILITY_RESOURCE_KEYS = Object.freeze([

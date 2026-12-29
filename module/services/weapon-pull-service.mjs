@@ -263,19 +263,21 @@ function resolveToken(tokenIdValue, expectedSceneId = null) {
     ?? null;
 }
 
-function getDirection(attackerToken, targetToken) {
+function getDirection(attackerToken, targetToken, override = null) {
+  if ([override?.x, override?.y].every((value) => Number.isInteger(value) && value >= -1 && value <= 1)
+    && (override.x !== 0 || override.y !== 0)) return override;
   const attacker = center(attackerToken);
   const target = center(targetToken);
   return { x: Math.sign(attacker.x - target.x), y: Math.sign(attacker.y - target.y) };
 }
 
-export function calculatePullPath({ attackerToken, targetToken, spaces } = {}) {
+export function calculatePullPath({ attackerToken, targetToken, spaces, direction: directionOverride = null } = {}) {
   const maximum = Number(spaces);
   if (!Number.isInteger(maximum) || maximum <= 0) throw new RangeError("CMET | A quantidade de espaços de Puxar deve ser um inteiro positivo.");
   const document = tokenDocument(targetToken);
   if (!document) throw new TypeError("CMET | O alvo de Puxar não possui TokenDocument.");
   const origin = { x: Number(document.x ?? 0), y: Number(document.y ?? 0) };
-  const direction = getDirection(attackerToken, targetToken);
+  const direction = getDirection(attackerToken, targetToken, directionOverride);
   const positions = [origin];
   let current = origin;
   let blocked = false;
@@ -335,8 +337,8 @@ export function calculatePullPath({ attackerToken, targetToken, spaces } = {}) {
   };
 }
 
-export async function executePullMovement({ attackerToken, targetToken, spaces } = {}) {
-  const path = calculatePullPath({ attackerToken, targetToken, spaces });
+export async function executePullMovement({ attackerToken, targetToken, spaces, direction = null, forced = true } = {}) {
+  const path = calculatePullPath({ attackerToken, targetToken, spaces, direction });
   const document = tokenDocument(targetToken);
   if (path.positions.length < 2) {
     const result = {
@@ -396,7 +398,7 @@ export async function executePullMovement({ attackerToken, targetToken, spaces }
 
   const id = tokenId(targetToken);
   const movementId = nextPullMovementId(id);
-  forcedPullTokenIds.add(id);
+  if (forced) forcedPullTokenIds.add(id);
   const previousMovement = document.movement;
   const pendingMovement = { origin: path.origin, operationId: movementId, movementId: null, movement: null };
   activePullMovements.set(id, pendingMovement);
@@ -561,7 +563,7 @@ export async function processPullMovementRequest(message) {
   if (processingPullRequests.has(message.requestId)) return null;
   processingPullRequests.add(message.requestId);
   try {
-    if (game.combat?.id !== message.combatId) {
+    if (message.combatId && game.combat?.id !== message.combatId) {
       const result = { moved: false, executed: false, blockedReason: "combat" };
       emitPullResponse(message, result);
       return result;
@@ -579,7 +581,7 @@ export async function processPullMovementRequest(message) {
           failureReason: permission.reason,
           ...(permission.error ?? {})
         }
-      : await executePullMovement({ attackerToken, targetToken, spaces: message.spaces });
+      : await executePullMovement({ attackerToken, targetToken, spaces: message.spaces, direction: message.direction, forced: message.forced });
     processedPullRequests.set(message.requestId, result);
     setTimeout(() => processedPullRequests.delete(message.requestId), PULL_MOVEMENT_TIMEOUT_MS)?.unref?.();
     debugPullMovement({ phase: "socket-response-sent", requestId: message.requestId, result });
@@ -600,10 +602,10 @@ export function resolvePullMovementResponse(message) {
   pending.resolve(message.result ?? { moved: false, executed: false, blockedReason: "unknown" });
 }
 
-export async function requestPullMovement({ attackerToken, targetToken, spaces, combatId, timeoutMs = PULL_MOVEMENT_TIMEOUT_MS } = {}) {
+export async function requestPullMovement({ attackerToken, targetToken, spaces, direction = null, forced = true, combatId = null, timeoutMs = PULL_MOVEMENT_TIMEOUT_MS } = {}) {
   const authority = targetMovementAuthority(targetToken);
   if (!authority) return { moved: false, executed: false, blockedReason: "permission", failureReason: "permission" };
-  if (authority.id === game.user.id) return executePullMovement({ attackerToken, targetToken, spaces });
+  if (authority.id === game.user.id) return executePullMovement({ attackerToken, targetToken, spaces, direction, forced });
   const requestId = foundry.utils.randomID();
   const result = await new Promise((resolve) => {
     const timeoutId = setTimeout(() => {
@@ -633,10 +635,18 @@ export async function requestPullMovement({ attackerToken, targetToken, spaces, 
       sceneId: sceneId(targetToken),
       targetTokenId: tokenId(targetToken),
       attackerTokenId: tokenId(attackerToken),
-      spaces
+      spaces,
+      direction,
+      forced
     });
   });
   return result;
 }
 
-export const WeaponPullService = Object.freeze({ calculatePullPath, executePullMovement, requestPullMovement, processPullMovementRequest, resolvePullMovementResponse, isForcedPullMovement, recordPullMovementConfirmation });
+export async function executeTokenMovement({ token, spaces, direction, forced = false } = {}) {
+  if (!token || !direction) return { moved: false, executed: false, blockedReason: "invalidMovement", failureReason: "invalidMovement" };
+  if (!globalThis.game?.user || !globalThis.game?.users) return executePullMovement({ attackerToken: token, targetToken: token, spaces, direction, forced });
+  return requestPullMovement({ attackerToken: token, targetToken: token, spaces, direction, forced });
+}
+
+export const WeaponPullService = Object.freeze({ calculatePullPath, executePullMovement, executeTokenMovement, requestPullMovement, processPullMovementRequest, resolvePullMovementResponse, isForcedPullMovement, recordPullMovementConfirmation });

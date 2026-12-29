@@ -2,6 +2,9 @@ import {
   ABILITY_ACTIVATION_TYPES,
   ABILITY_CATEGORIES,
   COMMON_ABILITY_OPERATION_TYPES,
+  COMMON_ABILITY_MOVEMENT_DIRECTIONS,
+  COMMON_ABILITY_MOVEMENT_KINDS,
+  COMMON_ABILITY_MOVEMENT_TARGET_MODES,
   COMMON_ABILITY_RESOURCE_DIRECTIONS,
   COMMON_ABILITY_RESOURCE_KEYS,
   COMMON_ABILITY_TARGET_MODES
@@ -41,6 +44,11 @@ function prepareResolution(resolution, index) {
     grappler: resolution.grappler || "",
     uses: resolution.uses ?? 0,
     durationTurns: resolution.durationTurns ?? 0,
+    movementSpaces: resolution.movementSpaces ?? 0,
+    movementDirection: resolution.movementDirection || "manual",
+    movementKind: resolution.movementKind || "voluntary",
+    movementCheckRequired: resolution.movementCheckRequired === true,
+    movementCheckDescription: resolution.movementCheckDescription || "",
     description: resolution.description || ""
   };
   const condition = CONDITION_DEFINITIONS.find(({ key }) => key === normalized.conditionKey);
@@ -53,6 +61,9 @@ function prepareResolution(resolution, index) {
     targetModes: localizedOptions(COMMON_ABILITY_TARGET_MODES, normalized.targetMode),
     resourceKeys: localizedOptions(COMMON_ABILITY_RESOURCE_KEYS, normalized.resourceKey),
     directions: localizedOptions(COMMON_ABILITY_RESOURCE_DIRECTIONS, normalized.direction),
+    movementDirections: localizedOptions(COMMON_ABILITY_MOVEMENT_DIRECTIONS, normalized.movementDirection),
+    movementKinds: localizedOptions(COMMON_ABILITY_MOVEMENT_KINDS, normalized.movementKind),
+    movementTargetModes: localizedOptions(COMMON_ABILITY_MOVEMENT_TARGET_MODES, normalized.targetMode),
     reductionCharacteristics: Object.entries(ARMOR_REDUCTION_RULES).map(([key, rule]) => ({ key, label: localize(rule.label), selected: key === normalized.reductionCharacteristic })),
     reductionTargets: ARMOR_ELEMENTS.map((entry) => ({ ...entry, label: localize(entry.label), selected: entry.key === normalized.reductionTarget })),
     natures: localizedOptions(DAMAGE_NATURES, normalized.nature),

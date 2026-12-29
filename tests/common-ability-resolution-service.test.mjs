@@ -49,6 +49,7 @@ globalThis.ui = { notifications: { warn() {} } };
 
 const { executeCommonAbilityOperation, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
 const { SpellModifierService } = await import("../module/services/spell-modifier-service.mjs");
+const { isForcedPullMovement } = await import("../module/services/weapon-pull-service.mjs");
 const { collectReductionSources, resolveDamageGroup } = await import("../module/services/damage-reduction-service.mjs");
 const habilidadeData = fs.readFileSync(new URL("../module/data-models/item/habilidade-data.mjs", import.meta.url), "utf8");
 
@@ -92,6 +93,23 @@ function ability(parent, resolutions) {
   return { id: "ability-1", uuid: "Item.ability-1", name: "Investida", type: "habilidade", parent, system: { manualResolutions: resolutions } };
 }
 
+function movementToken(id, actorDocument, x, y, { collision = () => false } = {}) {
+  const document = {
+    id, x, y, width: 1, height: 1, parent: { id: "scene-movement" },
+    getSnappedPosition: (position) => ({ x: Math.round(position.x / 100) * 100, y: Math.round(position.y / 100) * 100 }),
+    measureMovementPath: ([origin, destination]) => ({ spaces: Math.max(Math.abs(destination.x - origin.x), Math.abs(destination.y - origin.y)) / 100 }),
+    async move(waypoints) {
+      const destination = waypoints.at(-1);
+      this.x = destination.x;
+      this.y = destination.y;
+      return true;
+    }
+  };
+  const token = { id, name: actorDocument.name, actor: actorDocument, document, checkCollision: (_point, options) => collision(options) };
+  actorDocument.token = token;
+  return token;
+}
+
 test("o modelo comum adiciona resoluções sem alterar o custo legado", () => {
   assert.match(habilidadeData, /manualResolutions: new ArrayField/);
   assert.match(habilidadeData, /cost: new NumberField/);
@@ -99,6 +117,9 @@ test("o modelo comum adiciona resoluções sem alterar o custo legado", () => {
   assert.match(habilidadeData, /reductionCharacteristic: new StringField/);
   assert.match(habilidadeData, /reductionValue: new NumberField/);
   assert.match(habilidadeData, /reductionTarget: new StringField/);
+  assert.match(habilidadeData, /movementSpaces: new NumberField/);
+  assert.match(habilidadeData, /movementDirection: new StringField/);
+  assert.match(habilidadeData, /movementKind: new StringField/);
 });
 
 test("valida fórmula e exige exatamente um alvo selecionado", () => {
@@ -243,4 +264,166 @@ test("redução rejeita valor inválido e característica elemental sem alvo", a
   assert.equal(invalidValue, null);
   assert.equal(invalidTarget, null);
   assert.equal(fractionalDuration, null);
+});
+
+test("movimento usa distância fixa e executa deslocamento forçado confirmado pela cena", async () => {
+  const source = actor();
+  const target = actor();
+  target.uuid = "Actor.target-1";
+  const sourceToken = movementToken("source-token", source, 100, 100);
+  const targetToken = movementToken("target-token", target, 400, 100);
+  globalThis.canvas = { scene: { id: "scene-movement", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, targetToken] } };
+  game.user.targets = new Set([targetToken]);
+  let forcedDuringMove = false;
+  const move = targetToken.document.move;
+  targetToken.document.move = async function (waypoints, options) {
+    forcedDuringMove = isForcedPullMovement(targetToken, { method: options.method });
+    return move.call(this, waypoints, options);
+  };
+  let message;
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async (data) => { message = data; return data; } };
+  let confirmation;
+  globalThis.foundry.applications.api.DialogV2.confirm = async function (config) {
+    assert.equal(this, globalThis.foundry.applications.api.DialogV2);
+    confirmation = config;
+    assert.equal(typeof config.yes, "object");
+    assert.equal(typeof config.no, "object");
+    assert.ok(config.yes.label);
+    assert.ok(config.no.label);
+    return true;
+  };
+
+  const result = await executeCommonAbilityOperation({
+    actor: source,
+    item: ability(source, []),
+    operation: { id: "push", type: "movement", name: "Empurrar", targetMode: "selected", movementDirection: "away", movementKind: "forced", movementSpaces: 3, formula: "1d6", description: "Confirmar manualmente qualquer efeito de colisão." }
+  });
+
+  assert.equal(result.result.moved, true);
+  assert.equal(result.result.movedSpaces, 3);
+  assert.equal(result.roll.formula, "1d6");
+  assert.equal(targetToken.document.x, 700);
+  assert.equal(forcedDuringMove, true);
+  assert.ok(confirmation);
+  assert.match(message.content, /Movement\.Completed/);
+  assert.match(message.content, /Confirmar manualmente/);
+});
+
+test("fórmula de movimento usa a rolagem suportada e movimento voluntário não é marcado como forçado", async () => {
+  const source = actor();
+  const target = actor();
+  const sourceToken = movementToken("source-token", source, 100, 100);
+  const targetToken = movementToken("target-token", target, 500, 100);
+  globalThis.canvas = { scene: { id: "scene-movement", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, targetToken] } };
+  game.user.targets = new Set([targetToken]);
+  let forcedDuringMove = null;
+  const move = targetToken.document.move;
+  targetToken.document.move = async function (waypoints, options) {
+    forcedDuringMove = isForcedPullMovement(targetToken, { method: options.method });
+    return move.call(this, waypoints, options);
+  };
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => ({}) };
+
+  const result = await executeCommonAbilityOperation({
+    actor: source,
+    item: ability(source, []),
+    operation: { id: "walk", type: "movement", name: "Mover", targetMode: "selected", movementDirection: "toward", movementKind: "voluntary", movementSpaces: 4, formula: "1d6" }
+  });
+
+  assert.equal(result.result.movedSpaces, 3);
+  assert.equal(targetToken.document.x, 200);
+  assert.equal(forcedDuringMove, false);
+});
+
+test("colisão interrompe o movimento e deixa dano e condição para resolução manual", async () => {
+  const source = actor();
+  const target = actor();
+  const sourceToken = movementToken("source-token", source, 100, 100);
+  let checks = 0;
+  const targetToken = movementToken("target-token", target, 400, 100, { collision: () => ++checks > 1 });
+  globalThis.canvas = { scene: { id: "scene-movement", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, targetToken] } };
+  game.user.targets = new Set([targetToken]);
+  let message;
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async (data) => { message = data; return data; } };
+
+  const result = await executeCommonAbilityOperation({
+    actor: source,
+    item: ability(source, []),
+    operation: { id: "collision", type: "movement", name: "Investida", targetMode: "selected", movementDirection: "away", movementKind: "forced", movementSpaces: 3, description: "Teste de Fortitude e condição somente conforme a habilidade." }
+  });
+
+  assert.equal(result.result.blocked, true);
+  assert.equal(result.result.movedSpaces, 1);
+  assert.match(message.content, /Movement\.Completed/);
+  assert.match(message.content, /Movement\.StoppedBy/);
+  assert.match(message.content, /Teste de Fortitude/);
+});
+
+test("movimento sem token em cena não altera posição e teste manual cancelado não desloca", async () => {
+  const source = actor();
+  const item = ability(source, []);
+  globalThis.canvas = { scene: { id: "scene-movement" }, grid: { size: 100 }, tokens: { placeables: [] } };
+  const missing = await executeCommonAbilityOperation({ actor: source, item, operation: { id: "missing", type: "movement", targetMode: "self", movementDirection: "manual", movementSpaces: 1 } });
+  assert.equal(missing, null);
+
+  const token = movementToken("source-token", source, 100, 100);
+  globalThis.canvas.tokens.placeables = [token];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => false;
+  const cancelled = await executeCommonAbilityOperation({ actor: source, item, operation: { id: "check", type: "movement", targetMode: "self", movementDirection: "manual", movementKind: "voluntary", movementSpaces: 1, movementCheckRequired: true, movementCheckDescription: "Teste exigido pela habilidade." } });
+  assert.equal(cancelled.manualCheck, true);
+  assert.equal(token.document.x, 100);
+  globalThis.foundry.applications.api.DialogV2.wait = async () => true;
+});
+
+test("alvo e direção manuais são escolhidos antes de mover; escolha própria requer direção manual", async () => {
+  const source = actor();
+  const target = actor();
+  const sourceToken = movementToken("source-token", source, 100, 100);
+  const targetToken = movementToken("target-token", target, 400, 100);
+  globalThis.canvas = { scene: { id: "scene-movement", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, targetToken] } };
+  let message;
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async (data) => { message = data; return data; } };
+  globalThis.foundry.applications.api.DialogV2.wait = async ({ buttons }) => {
+    if (buttons.some(({ action }) => action === "token-0")) return buttons.find(({ action }) => action === "token-1").callback();
+    return buttons.find(({ action }) => action === "e").callback();
+  };
+
+  const result = await executeCommonAbilityOperation({
+    actor: source,
+    item: ability(source, []),
+    operation: { id: "manual", type: "movement", targetMode: "manual", movementDirection: "manual", movementKind: "voluntary", movementSpaces: 1 }
+  });
+  assert.equal(result.target, target);
+  assert.equal(targetToken.document.x, 500);
+
+  const self = await executeCommonAbilityOperation({
+    actor: source,
+    item: ability(source, []),
+    operation: { id: "self-relative", type: "movement", targetMode: "self", movementDirection: "away", movementKind: "voluntary", movementSpaces: 1 }
+  });
+  assert.equal(self, null);
+  assert.equal(sourceToken.document.x, 100);
+  assert.ok(message);
+});
+
+test("falha ao publicar o cartão não mascara a confirmação nem a posição do movimento", async () => {
+  const source = actor();
+  const target = actor();
+  const sourceToken = movementToken("source-token", source, 100, 100);
+  const targetToken = movementToken("target-token", target, 400, 100);
+  globalThis.canvas = { scene: { id: "scene-movement", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, targetToken] } };
+  game.user.targets = new Set([targetToken]);
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => { throw new Error("chat unavailable"); } };
+  const warnings = [];
+  globalThis.ui.notifications.warn = (message) => warnings.push(message);
+
+  const result = await executeCommonAbilityOperation({
+    actor: source,
+    item: ability(source, []),
+    operation: { id: "chat-failure", type: "movement", targetMode: "selected", movementDirection: "away", movementKind: "forced", movementSpaces: 1 }
+  });
+  assert.equal(result.result.moved, true);
+  assert.equal(result.result.confirmed, true);
+  assert.equal(targetToken.document.x, 500);
+  assert.ok(warnings.some((message) => String(message).includes("MovementChatFailed")));
 });
