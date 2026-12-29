@@ -62,6 +62,9 @@ test("a ficha de habilidade mantém o editor de resoluções estruturadas", () =
   assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.type/);
   assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.formula/);
   assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.conditionKey/);
+  assert.match(abilityTemplate, /eq type "damageReduction"/);
+  assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.reductionCharacteristic/);
+  assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.reductionValue/);
   assert.match(abilitySheet, /manualResolutions/);
   assert.match(abilitySheet, /#handleResolutionAction/);
   assert.match(abilitySheet, /randomID\(\)/);

@@ -6,6 +6,7 @@ import {
   COMMON_ABILITY_TARGET_MODES
 } from "../../config/ability-config.mjs";
 import { CONDITION_DEFINITIONS } from "../../config/condition-config.mjs";
+import { ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { DAMAGE_NATURES, DAMAGE_TYPES } from "../../config/weapon-config.mjs";
 
 const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
@@ -24,6 +25,9 @@ const createManualResolution = () => new SchemaField({
   damageType: new StringField({ initial: "impacto", choices: DAMAGE_TYPES.map(({ key }) => key) }),
   resourceKey: new StringField({ initial: "vida", choices: COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key) }),
   direction: new StringField({ initial: "recover", choices: COMMON_ABILITY_RESOURCE_DIRECTIONS.map(({ key }) => key) }),
+  reductionCharacteristic: new StringField({ initial: "encouracado", choices: Object.keys(ARMOR_REDUCTION_RULES) }),
+  reductionValue: new NumberField({ initial: 0, min: 0, integer: true }),
+  reductionTarget: new StringField({ initial: "", blank: true, choices: ["", ...ARMOR_ELEMENTS.map(({ key }) => key)] }),
   targetMode: new StringField({ initial: "self", choices: COMMON_ABILITY_TARGET_MODES.map(({ key }) => key) }),
   conditionKey: new StringField({ initial: "", blank: true, choices: ["", ...CONDITION_DEFINITIONS.map(({ key }) => key)] }),
   stage: text(),

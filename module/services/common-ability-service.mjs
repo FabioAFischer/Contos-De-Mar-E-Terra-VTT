@@ -1,9 +1,10 @@
 import { ABILITY_ACTIVATION_TYPES } from "../config/ability-config.mjs";
 import { ITEM_TYPES } from "../config/constants.mjs";
 import { resolveItemRollSkill, rollItemSkill } from "./item-roll-service.mjs";
-import { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions } from "./common-ability-resolution-service.mjs";
+import { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, removeCommonAbilityReductionSources, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
 
 const ACTIVATION_TYPES = new Map(ABILITY_ACTIVATION_TYPES.map((entry) => [entry.key, entry]));
+let commonAbilityHooksRegistered = false;
 
 function localize(key) {
   return globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -73,8 +74,27 @@ export async function toggleCommonAbility({ item, active } = {}) {
     globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.NoPermission"));
     return false;
   }
-  await item.update({ "system.active": Boolean(active) });
-  return Boolean(active);
+  const previous = item.system.active === true;
+  const next = Boolean(active);
+  try {
+    await item.update({ "system.active": next });
+    await syncCommonAbilityPassiveReductions({ actor: item.parent, item, active: next });
+    return next;
+  } catch (error) {
+    await item.update({ "system.active": previous });
+    try { await syncCommonAbilityPassiveReductions({ actor: item.parent, item, active: previous }); } catch {}
+    globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Resolutions.Notifications.UpdateFailed"));
+    return previous;
+  }
+}
+
+export function registerCommonAbilityHooks() {
+  if (commonAbilityHooksRegistered || !globalThis.Hooks) return;
+  commonAbilityHooksRegistered = true;
+  Hooks.on("deleteItem", async (item) => {
+    if (item?.type !== ITEM_TYPES.HABILIDADE || !item.parent) return;
+    try { await removeCommonAbilityReductionSources(item.parent, item); } catch (error) { console.warn("CMET | Não foi possível remover reduções da habilidade excluída.", error); }
+  });
 }
 
 export async function executeCommonAbility({ actor, item } = {}) {
@@ -130,4 +150,4 @@ export const CommonAbilityService = Object.freeze({
   executeCommonAbility
 });
 
-export { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions };
+export { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, removeCommonAbilityReductionSources, syncCommonAbilityPassiveReductions };
