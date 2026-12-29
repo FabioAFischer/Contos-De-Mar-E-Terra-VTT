@@ -19,6 +19,7 @@ export const COMMON_ABILITY_OPERATION_TYPES = Object.freeze([
   { key: "effectRoll", label: "CMET.Ability.Resolutions.Types.EffectRoll" },
   { key: "damage", label: "CMET.Ability.Resolutions.Types.Damage" },
   { key: "resource", label: "CMET.Ability.Resolutions.Types.Resource" },
+  { key: "damageReduction", label: "CMET.Ability.Resolutions.Types.DamageReduction" },
   { key: "conditionAdd", label: "CMET.Ability.Resolutions.Types.ConditionAdd" },
   { key: "conditionRemove", label: "CMET.Ability.Resolutions.Types.ConditionRemove" },
   { key: "manual", label: "CMET.Ability.Resolutions.Types.Manual" }

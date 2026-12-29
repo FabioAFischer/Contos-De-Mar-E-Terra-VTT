@@ -52,7 +52,7 @@ export async function expireSpellModifiers(actor, { now = currentWorldTime() } =
   return { expired, modifiers: remaining };
 }
 
-async function createSpellModifierDirect({ targetActor, sourceActor, sourceItem, spellInstanceId, sourceEffectId, effect = {}, mechanics = {}, turnKey = null } = {}) {
+async function createSpellModifierDirect({ targetActor, sourceActor, sourceItem, spellInstanceId, sourceEffectId, sourceKind = "spell", effect = {}, mechanics = {}, turnKey = null } = {}) {
   if (!targetActor?.setFlag) throw new Error("CMET | O Actor alvo não suporta modificadores persistentes.");
   const property = normalizeModifierProperty(effect.propertyKey, effect.modifierTarget);
   if (!property) return { modifier: null, created: false, code: "unsupportedModifierProperty" };
@@ -61,11 +61,13 @@ async function createSpellModifierDirect({ targetActor, sourceActor, sourceItem,
   const current = storedModifiers(targetActor);
   const existing = current.find((entry) => entry.active !== false
     && entry.spellInstanceId === spellInstanceId
-    && entry.propertyKey === property.propertyKey);
+    && entry.propertyKey === property.propertyKey
+    && (entry.sourceKind ?? "spell") === sourceKind);
   if (existing) return { modifier: existing, created: false };
   const modifier = {
     id: randomId(),
     spellInstanceId,
+    sourceKind,
     sourceEffectId: sourceEffectId ?? effect.id ?? null,
     sourceItemId: sourceItem?.id ?? null,
     sourceItemUuid: sourceItem?.uuid ?? null,
@@ -91,7 +93,7 @@ async function createSpellModifierDirect({ targetActor, sourceActor, sourceItem,
         origin: sourceItem?.uuid ?? null,
         disabled: false,
         changes: [],
-        flags: { [scope()]: { cmetType: "spellModifier", modifierId: modifier.id, spellInstanceId, sourceItemUuid: sourceItem?.uuid ?? null } }
+        flags: { [scope()]: { cmetType: "spellModifier", modifierId: modifier.id, spellInstanceId, sourceKind, sourceItemUuid: sourceItem?.uuid ?? null } }
       }]);
       const activeEffectId = created?.[0]?.id ?? null;
       if (activeEffectId) {
@@ -134,6 +136,7 @@ function requestRemoteModifierCreation(args, authority) {
       sourceItem: { id: args.sourceItem?.id ?? null, uuid: args.sourceItem?.uuid ?? null, name: args.sourceItem?.name ?? "", img: args.sourceItem?.img ?? null },
       spellInstanceId: args.spellInstanceId,
       sourceEffectId: args.sourceEffectId ?? null,
+      sourceKind: args.sourceKind ?? "spell",
       effect: args.effect,
       mechanics: args.mechanics,
       turnKey: args.turnKey ?? null
@@ -143,6 +146,38 @@ function requestRemoteModifierCreation(args, authority) {
       pendingModifierRequests.delete(requestId);
       Hooks.off("cmetSpellModifierResponse", handler);
       reject(new Error("CMET | A autoridade do alvo não respondeu ao modificador."));
+    }, 30000);
+  });
+}
+
+function requestRemoteModifierRemoval({ actor, sourceItem, sourceKind, reason }, authority) {
+  const requestId = randomId();
+  return new Promise((resolve, reject) => {
+    const handler = (message) => {
+      if (message?.type !== "spell-modifier-response" || message.requestId !== requestId || message.requesterId !== game.user.id) return;
+      Hooks.off("cmetSpellModifierResponse", handler);
+      pendingModifierRequests.delete(requestId);
+      if (message.error) reject(new Error(message.error.message)); else resolve(message.result);
+    };
+    pendingModifierRequests.set(requestId, handler);
+    Hooks.on("cmetSpellModifierResponse", handler);
+    game.socket.emit(SOCKET_CHANNEL, {
+      type: "spell-modifier-remove-by-source",
+      requestId,
+      requesterId: game.user.id,
+      authorityId: authority.id,
+      targetId: actor?.id ?? null,
+      targetUuid: actor?.uuid ?? null,
+      sourceItemId: sourceItem?.id ?? (typeof sourceItem === "string" ? sourceItem : null),
+      sourceItemUuid: sourceItem?.uuid ?? null,
+      sourceKind,
+      reason
+    });
+    setTimeout(() => {
+      if (!pendingModifierRequests.has(requestId)) return;
+      pendingModifierRequests.delete(requestId);
+      Hooks.off("cmetSpellModifierResponse", handler);
+      reject(new Error("CMET | A autoridade do alvo não respondeu à remoção do modificador."));
     }, 30000);
   });
 }
@@ -168,13 +203,17 @@ export function registerSpellModifierSocket() {
   }
   if (!globalThis.game?.socket) return;
   game.socket.on(SOCKET_CHANNEL, async (message) => {
-    if (message?.type !== "spell-modifier-create" || message.requesterId === game.user?.id || message.authorityId !== game.user?.id) return;
+    if (!["spell-modifier-create", "spell-modifier-remove-by-source"].includes(message?.type) || message.requesterId === game.user?.id || message.authorityId !== game.user?.id) return;
     let result;
     let error;
     try {
       const targetActor = await resolveActor(message);
       if (!targetActor || getActorUpdateAuthority(targetActor)?.id !== game.user.id) throw new Error("CMET | Autoridade inválida para criar o modificador.");
-      result = await createSpellModifierDirect({ targetActor, sourceActor: message.sourceActor, sourceItem: message.sourceItem, spellInstanceId: message.spellInstanceId, sourceEffectId: message.sourceEffectId, effect: message.effect, mechanics: message.mechanics, turnKey: message.turnKey });
+      if (message.type === "spell-modifier-remove-by-source") {
+        result = await removeSpellModifiersBySourceItemDirect(targetActor, { id: message.sourceItemId, uuid: message.sourceItemUuid }, { sourceKind: message.sourceKind ?? null, reason: message.reason ?? "source-removed" });
+      } else {
+        result = await createSpellModifierDirect({ targetActor, sourceActor: message.sourceActor, sourceItem: message.sourceItem, spellInstanceId: message.spellInstanceId, sourceEffectId: message.sourceEffectId, sourceKind: message.sourceKind ?? "spell", effect: message.effect, mechanics: message.mechanics, turnKey: message.turnKey });
+      }
     } catch (cause) { error = { message: cause.message }; }
     game.socket.emit(SOCKET_CHANNEL, { type: "spell-modifier-response", requesterId: message.requesterId, requestId: message.requestId, result, error });
   });
@@ -198,6 +237,33 @@ export async function removeSpellModifiersByInstance(actor, spellInstanceId, opt
     if (result.removed) removed.push(result.modifier);
   }
   return removed;
+}
+
+async function removeSpellModifiersBySourceItemDirect(actor, sourceItem, { sourceKind = null, reason = "source-removed" } = {}) {
+  const sourceId = sourceItem?.uuid ?? sourceItem?.id ?? sourceItem ?? null;
+  if (!sourceId) return [];
+  const sourceUuid = sourceItem?.uuid ?? null;
+  const sourceDocumentId = sourceItem?.id ?? (typeof sourceItem === "string" && !sourceItem.includes(".") ? sourceItem : null);
+  const matches = storedModifiers(actor).filter((entry) => {
+    if (sourceKind && (entry.sourceKind ?? "spell") !== sourceKind) return false;
+    return (sourceUuid && entry.sourceItemUuid === sourceUuid)
+      || (sourceDocumentId && entry.sourceItemId === sourceDocumentId)
+      || entry.spellInstanceId?.startsWith?.(`${sourceId}:`);
+  });
+  const removed = [];
+  for (const modifier of matches) {
+    const result = await removeSpellModifier(actor, modifier.id, { reason });
+    if (result.removed) removed.push(result.modifier);
+  }
+  return removed;
+}
+
+export async function removeSpellModifiersBySourceItem(actor, sourceItem, { sourceKind = null, reason = "source-removed", localOnly = false } = {}) {
+  const authority = getActorUpdateAuthority(actor);
+  if (!localOnly && authority && authority.id !== game.user?.id) {
+    return requestRemoteModifierRemoval({ actor, sourceItem, sourceKind, reason }, authority);
+  }
+  return removeSpellModifiersBySourceItemDirect(actor, sourceItem, { sourceKind, reason });
 }
 
 export async function advanceSpellModifierDurations(actor, turnKey, { now = currentWorldTime() } = {}) {
@@ -227,6 +293,7 @@ export function collectSpellReductionSources(actor) {
       channel: property.channel,
       target: property.target,
       amount: number(modifier.value),
+      sourceKind: modifier.sourceKind ?? "spell",
       sourceModifierId: modifier.id
     }];
   });
@@ -241,6 +308,7 @@ export const SpellModifierService = Object.freeze({
   createSpellModifier,
   removeSpellModifier,
   removeSpellModifiersByInstance,
+  removeSpellModifiersBySourceItem,
   advanceSpellModifierDurations,
   collectSpellReductionSources,
   registerSpellModifierSocket,

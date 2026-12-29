@@ -18,15 +18,21 @@ globalThis.game = {
   system: { id: "contos-de-mar-e-terra" },
   user: { id: "gm", isGM: true, targets: new Set() },
   users: [{ id: "gm", active: true, isGM: true }],
-  i18n: { localize: (key) => key, format: (key) => key },
+  i18n: {
+    localize: (key) => key,
+    format: (key, data = {}) => key === "CMET.Ability.Resolutions.DurationSummary"
+      ? `${data.turns} turno(s)`
+      : String(key).replace(/\{\{(\w+)\}\}/g, (_match, name) => data[name] ?? "")
+  },
   combat: null
 };
 globalThis.CONFIG = { statusEffects: { core: { id: "core", name: "Core", img: "icons/svg/star.svg" } } };
 globalThis.Hooks = { callAll() {}, on() {}, off() {} };
+let modifierCounter = 0;
 globalThis.foundry = {
   utils: {
     escapeHTML: (value) => String(value).replaceAll("<", "&lt;").replaceAll(">", "&gt;"),
-    randomID: () => "generated-id",
+    randomID: () => `generated-id-${++modifierCounter}`,
     deepClone: (value) => structuredClone(value)
   },
   applications: {
@@ -41,7 +47,9 @@ globalThis.foundry = {
 };
 globalThis.ui = { notifications: { warn() {} } };
 
-const { executeCommonAbilityOperation, resolveCommonAbilityTargets, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
+const { executeCommonAbilityOperation, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
+const { SpellModifierService } = await import("../module/services/spell-modifier-service.mjs");
+const { resolveDamageGroup } = await import("../module/services/damage-reduction-service.mjs");
 const habilidadeData = fs.readFileSync(new URL("../module/data-models/item/habilidade-data.mjs", import.meta.url), "utf8");
 
 function actor(initialHealth = 10) {
@@ -88,6 +96,9 @@ test("o modelo comum adiciona resoluções sem alterar o custo legado", () => {
   assert.match(habilidadeData, /manualResolutions: new ArrayField/);
   assert.match(habilidadeData, /cost: new NumberField/);
   assert.match(habilidadeData, /type: new StringField\(\{ initial: "manual"/);
+  assert.match(habilidadeData, /reductionCharacteristic: new StringField/);
+  assert.match(habilidadeData, /reductionValue: new NumberField/);
+  assert.match(habilidadeData, /reductionTarget: new StringField/);
 });
 
 test("valida fórmula e exige exatamente um alvo selecionado", () => {
@@ -149,4 +160,59 @@ test("condição usa o serviço compartilhado e conserva a origem da operação"
   assert.equal(target.getFlag(game.system.id, "conditions").queimado.sources[0].id, "common-ability:Item.ability-1:condition");
   const removed = await executeCommonAbilityOperation({ actor: target, item, operation: { ...operation, type: "conditionRemove" } });
   assert.equal(removed.result, true);
+});
+
+test("redução ativa persiste, entra no cálculo e expira por turno", async () => {
+  const target = actor();
+  const item = { ...ability(target, []), name: "Postura Defensiva" };
+  let message;
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: target.id }), create: async (data) => { message = data; return data; } };
+  const operation = { id: "reduction", type: "damageReduction", name: "Couraça", reductionCharacteristic: "encouracado", reductionValue: 4, durationTurns: 2, targetMode: "self" };
+  const result = await executeCommonAbilityOperation({ actor: target, item, operation });
+  assert.equal(result.created, true);
+  assert.equal(result.modifier.sourceKind, "commonAbility");
+  assert.equal(SpellModifierService.collectSpellReductionSources(target)[0].amount, 4);
+  assert.equal(resolveDamageGroup({ nature: "physical", type: "cortante", rawDamage: 10 }, SpellModifierService.collectSpellReductionSources(target)).finalDamage, 6);
+  assert.match(message.content, /Postura Defensiva/);
+  assert.match(message.content, /2 turno/);
+  await SpellModifierService.advanceSpellModifierDurations(target, "turn-1");
+  assert.equal(SpellModifierService.getActiveSpellModifiers(target).length, 1);
+  await SpellModifierService.advanceSpellModifierDurations(target, "turn-2");
+  assert.equal(SpellModifierService.getActiveSpellModifiers(target).length, 0);
+});
+
+test("passiva aplica uma fonte estável sem duplicar e remove apenas sua própria redução", async () => {
+  const target = actor();
+  const otherItem = { uuid: "Item.spell", id: "spell", name: "Proteção externa" };
+  await SpellModifierService.createSpellModifier({
+    targetActor: target,
+    sourceItem: otherItem,
+    spellInstanceId: "spell-instance",
+    effect: { propertyKey: "damageReduction.absorcao", modifierValue: 2 },
+    mechanics: { durationUnit: "special" }
+  });
+  const item = {
+    ...ability(target, [{ id: "passive-reduction", type: "damageReduction", reductionCharacteristic: "encouracado", reductionValue: 5, durationTurns: 0 }]),
+    uuid: "Actor.actor-1.Item.passive",
+    system: { activationType: "passiva", active: true, manualResolutions: [{ id: "passive-reduction", type: "damageReduction", reductionCharacteristic: "encouracado", reductionValue: 5, durationTurns: 0 }] }
+  };
+  await syncCommonAbilityPassiveReductions({ actor: target, item, active: true });
+  await syncCommonAbilityPassiveReductions({ actor: target, item, active: true });
+  const stored = target.getFlag(game.system.id, "spellModifiers");
+  assert.equal(stored.filter((entry) => entry.sourceKind === "commonAbility").length, 1);
+  assert.equal(SpellModifierService.collectSpellReductionSources(target).length, 2);
+  await syncCommonAbilityPassiveReductions({ actor: target, item, active: false });
+  assert.equal(target.getFlag(game.system.id, "spellModifiers").filter((entry) => entry.sourceKind === "commonAbility").length, 0);
+  assert.equal(SpellModifierService.collectSpellReductionSources(target).length, 1);
+  await removeCommonAbilityReductionSources(target, item);
+  assert.equal(target.getFlag(game.system.id, "spellModifiers").length, 1);
+});
+
+test("redução rejeita valor inválido e característica elemental sem alvo", async () => {
+  const target = actor();
+  const item = ability(target, []);
+  const invalidValue = await executeCommonAbilityOperation({ actor: target, item, operation: { id: "invalid-value", type: "damageReduction", reductionCharacteristic: "encouracado", reductionValue: 0, durationTurns: 1, targetMode: "self" } });
+  const invalidTarget = await executeCommonAbilityOperation({ actor: target, item, operation: { id: "invalid-target", type: "damageReduction", reductionCharacteristic: "revestimento", reductionValue: 2, reductionTarget: "", durationTurns: 1, targetMode: "self" } });
+  assert.equal(invalidValue, null);
+  assert.equal(invalidTarget, null);
 });

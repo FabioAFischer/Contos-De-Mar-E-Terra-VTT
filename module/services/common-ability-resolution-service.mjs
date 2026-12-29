@@ -4,6 +4,7 @@ import {
   COMMON_ABILITY_RESOURCE_KEYS,
   COMMON_ABILITY_TARGET_MODES
 } from "../config/ability-config.mjs";
+import { ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../config/armor-config.mjs";
 import { CONDITION_STAGES, CONDITION_DEFINITIONS, CONDITION_REGION_KEYS } from "../config/condition-config.mjs";
 import { DAMAGE_NATURES, DAMAGE_TYPES } from "../config/weapon-config.mjs";
 import { calculateCharacterDerivedData } from "./character-calculations.mjs";
@@ -12,6 +13,7 @@ import { applyNamedCondition, clearNamedCondition, getConditionDefinition } from
 import { applyDamage } from "./damage-application-service.mjs";
 import { resolveDamageReduction } from "./damage-reduction-service.mjs";
 import { rollConfiguredDamage, sendDamageToChat } from "./damage-roll-service.mjs";
+import { createSpellModifier, removeSpellModifiersBySourceItem } from "./spell-modifier-service.mjs";
 
 const OPERATION_TYPES = new Map(COMMON_ABILITY_OPERATION_TYPES.map((entry) => [entry.key, entry]));
 const RESOURCE_KEYS = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
@@ -20,6 +22,8 @@ const TARGET_MODES = new Set(COMMON_ABILITY_TARGET_MODES.map(({ key }) => key));
 const NATURES = new Set(DAMAGE_NATURES.map(({ key }) => key));
 const DAMAGE_TYPE_KEYS = new Set(DAMAGE_TYPES.map(({ key }) => key));
 const CONDITION_KEYS = new Set(CONDITION_DEFINITIONS.map(({ key }) => key));
+const REDUCTION_CHARACTERISTICS = new Map(Object.entries(ARMOR_REDUCTION_RULES));
+const REDUCTION_TARGETS = new Set(ARMOR_ELEMENTS.map(({ key }) => key));
 const operationLocks = new Set();
 
 function localize(key) {
@@ -69,6 +73,11 @@ export function getCommonAbilityOperationDefinition(operation) {
 
 export function isCommonAbilityStructuredOperation(operation) {
   return Boolean(operation && operation.type && operation.type !== "manual" && OPERATION_TYPES.has(operation.type));
+}
+
+export function getCommonAbilityReductionDefinition(key) {
+  const rule = REDUCTION_CHARACTERISTICS.get(key);
+  return rule ? { key, ...rule } : null;
 }
 
 export function validateCommonAbilityFormula(formula, { RollClass = globalThis.Roll } = {}) {
@@ -204,6 +213,99 @@ async function executeResource({ actor, item, operation, target }) {
   return { operation, target: target.actor, amount, current, next, roll: amountResult?.roll ?? null };
 }
 
+function reductionPropertyKey(operation) {
+  return `damageReduction.${operation.reductionCharacteristic}`;
+}
+
+function reductionTarget(operation) {
+  const definition = getCommonAbilityReductionDefinition(operation.reductionCharacteristic);
+  return operation.reductionCharacteristic === "revestimento" ? operation.reductionTarget : definition?.target ?? null;
+}
+
+function validReductionOperation(operation, { persistent = false } = {}) {
+  const definition = getCommonAbilityReductionDefinition(operation.reductionCharacteristic);
+  const value = Number(operation.reductionValue);
+  const durationTurns = Math.trunc(Number(operation.durationTurns));
+  if (!definition || !Number.isFinite(value) || value <= 0 || !Number.isInteger(value)) return { valid: false, reason: "value" };
+  if (definition.key === "revestimento" && !REDUCTION_TARGETS.has(operation.reductionTarget)) return { valid: false, reason: "target" };
+  if (!persistent && (!Number.isInteger(durationTurns) || durationTurns <= 0)) return { valid: false, reason: "duration" };
+  return { valid: true, definition, value, durationTurns, target: reductionTarget(operation) };
+}
+
+function currentTurnKeyForActor(actor) {
+  const combat = globalThis.game?.combat;
+  const combatant = collectionContents(combat?.combatants).find((entry) => entry.actor === actor || entry.actor?.id === actor?.id);
+  if (!combat?.id || !combatant || !Number.isInteger(combat.round) || !Number.isInteger(combat.turn)) return null;
+  return `${combat.id}:${combat.round}:${combat.turn}:${combatant.id}`;
+}
+
+function reductionDurationLabel(persistent, turns) {
+  if (persistent) return localize("CMET.Ability.Resolutions.Persistent");
+  return format("CMET.Ability.Resolutions.DurationSummary", { turns });
+}
+
+function reductionChatContent({ actor, item, operation, target, validation, persistent }) {
+  const characteristic = validation.definition;
+  const targetLabel = validation.target ? ` (${escape(localize(ARMOR_ELEMENTS.find(({ key }) => key === validation.target)?.label ?? validation.target))})` : "";
+  return `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}<p><strong>${escape(localize("CMET.Ability.Resolutions.ReductionTargetActor"))}:</strong> ${escape(target.actor?.name ?? "")}</p><p><strong>${escape(localize(characteristic.label))}${targetLabel}:</strong> ${escape(validation.value)}</p><p><strong>${escape(localize("CMET.Ability.Resolutions.Duration"))}:</strong> ${escape(reductionDurationLabel(persistent, validation.durationTurns))}</p></article>`;
+}
+
+async function createCommonAbilityReduction({ actor, item, operation, target, persistent = false }) {
+  const validation = validReductionOperation(operation, { persistent });
+  if (!validation.valid) {
+    notify(`InvalidReduction${validation.reason[0].toUpperCase()}${validation.reason.slice(1)}`, { operation: operationLabel(operation) });
+    return null;
+  }
+  if (!(await confirmOtherActor(actor, target.actor, operation))) return { cancelled: true };
+  const sourceId = operationSource(item, operation);
+  const result = await createSpellModifier({
+    targetActor: target.actor,
+    sourceActor: actor,
+    sourceItem: item,
+    sourceKind: "commonAbility",
+    spellInstanceId: sourceId,
+    sourceEffectId: operation.id ?? null,
+    effect: {
+      id: operation.id ?? null,
+      propertyKey: reductionPropertyKey(operation),
+      modifierValue: validation.value,
+      modifierTarget: validation.target,
+      modifierOperation: "add"
+    },
+    mechanics: persistent
+      ? { durationUnit: "special", durationValue: 0 }
+      : { durationUnit: "turns", durationTurns: validation.durationTurns },
+    turnKey: persistent ? null : currentTurnKeyForActor(target.actor)
+  });
+  if (!result?.modifier) {
+    notify("ReductionFailed", { operation: operationLabel(operation) });
+    return null;
+  }
+  if (!persistent) await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content: reductionChatContent({ actor, item, operation, target, validation, persistent }) });
+  return { operation, target: target.actor, modifier: result.modifier, created: result.created === true, persistent };
+}
+
+export async function removeCommonAbilityReductionSources(actor, item) {
+  return removeSpellModifiersBySourceItem(actor, item, { sourceKind: "commonAbility", reason: "ability-removed" });
+}
+
+export async function syncCommonAbilityPassiveReductions({ actor, item, active = item?.system?.active === true } = {}) {
+  if (!actor || !item || item?.system?.activationType !== "passiva") return { removed: [], applied: [] };
+  const removed = await removeCommonAbilityReductionSources(actor, item);
+  if (!active) return { removed, applied: [] };
+  const applied = [];
+  for (const operation of getCommonAbilityResolutions(item).filter((entry) => entry.type === "damageReduction")) {
+    const result = await createCommonAbilityReduction({ actor, item, operation, target: { actor, token: null }, persistent: true });
+    if (result?.modifier) applied.push(result);
+  }
+  return { removed, applied };
+}
+
+async function executeDamageReduction({ actor, item, operation, target }) {
+  const persistent = item?.system?.activationType === "passiva";
+  return createCommonAbilityReduction({ actor, item, operation, target, persistent });
+}
+
 function missingConditionParameters(operation, definition) {
   const fields = definition?.parameters ?? [];
   return fields.filter((field) => {
@@ -273,6 +375,7 @@ export async function executeCommonAbilityOperation({ actor, item, operation } =
     if (operation.type === "effectRoll") return executeEffectRoll({ actor, item, operation });
     if (operation.type === "damage") return executeDamage({ actor, item, operation, target });
     if (operation.type === "resource") return executeResource({ actor, item, operation, target });
+    if (operation.type === "damageReduction") return executeDamageReduction({ actor, item, operation, target });
     if (operation.type === "conditionAdd" || operation.type === "conditionRemove") return executeCondition({ actor, item, operation, target });
     return executeManual({ actor, item, operation });
   } catch (error) {
@@ -286,8 +389,11 @@ export async function executeCommonAbilityOperation({ actor, item, operation } =
 export const CommonAbilityResolutionService = Object.freeze({
   getCommonAbilityResolutions,
   getCommonAbilityOperationDefinition,
+  getCommonAbilityReductionDefinition,
   isCommonAbilityStructuredOperation,
   validateCommonAbilityFormula,
   resolveCommonAbilityTargets,
-  executeCommonAbilityOperation
+  executeCommonAbilityOperation,
+  removeCommonAbilityReductionSources,
+  syncCommonAbilityPassiveReductions
 });

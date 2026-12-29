@@ -6,6 +6,7 @@ import {
   COMMON_ABILITY_RESOURCE_KEYS,
   COMMON_ABILITY_TARGET_MODES
 } from "../../config/ability-config.mjs";
+import { ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { CONDITION_DEFINITIONS, CONDITION_REGION_KEYS, CONDITION_STAGES } from "../../config/condition-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "../../config/constants.mjs";
 import { DAMAGE_NATURES, DAMAGE_TYPES } from "../../config/weapon-config.mjs";
@@ -29,6 +30,9 @@ function prepareResolution(resolution, index) {
     damageType: resolution.damageType || "impacto",
     resourceKey: resolution.resourceKey || "vida",
     direction: resolution.direction || "recover",
+    reductionCharacteristic: resolution.reductionCharacteristic || "encouracado",
+    reductionValue: resolution.reductionValue ?? 0,
+    reductionTarget: resolution.reductionTarget || "",
     targetMode: resolution.targetMode || "self",
     conditionKey: resolution.conditionKey || "",
     stage: resolution.stage || "",
@@ -49,6 +53,8 @@ function prepareResolution(resolution, index) {
     targetModes: localizedOptions(COMMON_ABILITY_TARGET_MODES, normalized.targetMode),
     resourceKeys: localizedOptions(COMMON_ABILITY_RESOURCE_KEYS, normalized.resourceKey),
     directions: localizedOptions(COMMON_ABILITY_RESOURCE_DIRECTIONS, normalized.direction),
+    reductionCharacteristics: Object.entries(ARMOR_REDUCTION_RULES).map(([key, rule]) => ({ key, label: localize(rule.label), selected: key === normalized.reductionCharacteristic })),
+    reductionTargets: ARMOR_ELEMENTS.map((entry) => ({ ...entry, label: localize(entry.label), selected: entry.key === normalized.reductionTarget })),
     natures: localizedOptions(DAMAGE_NATURES, normalized.nature),
     damageTypes: localizedOptions(DAMAGE_TYPES, normalized.damageType),
     conditionOptions: CONDITION_DEFINITIONS.map((entry) => ({ ...entry, localizedLabel: localize(entry.label), selected: entry.key === normalized.conditionKey })),
@@ -60,7 +66,8 @@ function prepareResolution(resolution, index) {
     showGrappler: parameters.includes("grappler"),
     showUses: parameters.includes("uses"),
     showDuration: normalized.type === "conditionAdd",
-    showTarget: ["damage", "resource", "conditionAdd", "conditionRemove"].includes(normalized.type)
+    showReductionTarget: normalized.type === "damageReduction" && normalized.reductionCharacteristic === "revestimento",
+    showTarget: ["damage", "resource", "damageReduction", "conditionAdd", "conditionRemove"].includes(normalized.type)
   };
 }
 
@@ -118,7 +125,7 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
       return;
     }
     const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
-    if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", targetMode: "self", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
+    if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", reductionCharacteristic: "encouracado", reductionValue: 0, reductionTarget: "", targetMode: "self", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
     if (["remove", "up", "down"].includes(action) && (!Number.isInteger(index) || !resolutions[index])) return;
     if (action === "remove") resolutions.splice(index, 1);
     if (action === "up" && index > 0) [resolutions[index - 1], resolutions[index]] = [resolutions[index], resolutions[index - 1]];
