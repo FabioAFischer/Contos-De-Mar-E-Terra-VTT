@@ -13,7 +13,7 @@ import { applyNamedCondition, clearNamedCondition, getConditionDefinition } from
 import { applyDamage } from "./damage-application-service.mjs";
 import { resolveDamageReduction } from "./damage-reduction-service.mjs";
 import { rollConfiguredDamage, sendDamageToChat } from "./damage-roll-service.mjs";
-import { createSpellModifier, removeSpellModifiersBySourceItem } from "./spell-modifier-service.mjs";
+import { createSpellModifier, getActiveSpellModifiers, removeSpellModifiersBySourceItem } from "./spell-modifier-service.mjs";
 
 const OPERATION_TYPES = new Map(COMMON_ABILITY_OPERATION_TYPES.map((entry) => [entry.key, entry]));
 const RESOURCE_KEYS = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
@@ -25,6 +25,7 @@ const CONDITION_KEYS = new Set(CONDITION_DEFINITIONS.map(({ key }) => key));
 const REDUCTION_CHARACTERISTICS = new Map(Object.entries(ARMOR_REDUCTION_RULES));
 const REDUCTION_TARGETS = new Set(ARMOR_ELEMENTS.map(({ key }) => key));
 const operationLocks = new Set();
+const passiveReductionLocks = new Map();
 
 function localize(key) {
   return globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -219,16 +220,17 @@ function reductionPropertyKey(operation) {
 
 function reductionTarget(operation) {
   const definition = getCommonAbilityReductionDefinition(operation.reductionCharacteristic);
-  return operation.reductionCharacteristic === "revestimento" ? operation.reductionTarget : definition?.target ?? null;
+  return definition?.targetRequired ? operation.reductionTarget : definition?.target ?? null;
 }
 
 function validReductionOperation(operation, { persistent = false } = {}) {
   const definition = getCommonAbilityReductionDefinition(operation.reductionCharacteristic);
   const value = Number(operation.reductionValue);
-  const durationTurns = Math.trunc(Number(operation.durationTurns));
+  const configuredDuration = Number(operation.durationTurns);
+  const durationTurns = Number.isFinite(configuredDuration) ? configuredDuration : 0;
   if (!definition || !Number.isFinite(value) || value <= 0 || !Number.isInteger(value)) return { valid: false, reason: "value" };
-  if (definition.key === "revestimento" && !REDUCTION_TARGETS.has(operation.reductionTarget)) return { valid: false, reason: "target" };
-  if (!persistent && (!Number.isInteger(durationTurns) || durationTurns <= 0)) return { valid: false, reason: "duration" };
+  if (definition.targetRequired && !REDUCTION_TARGETS.has(operation.reductionTarget)) return { valid: false, reason: "target" };
+  if (!persistent && (!Number.isInteger(configuredDuration) || durationTurns <= 0)) return { valid: false, reason: "duration" };
   return { valid: true, definition, value, durationTurns, target: reductionTarget(operation) };
 }
 
@@ -289,16 +291,64 @@ export async function removeCommonAbilityReductionSources(actor, item) {
   return removeSpellModifiersBySourceItem(actor, item, { sourceKind: "commonAbility", reason: "ability-removed" });
 }
 
+async function withPassiveReductionLock(actor, callback) {
+  const key = actor?.uuid ?? actor?.id ?? actor;
+  const previous = passiveReductionLocks.get(key) ?? Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  passiveReductionLocks.set(key, current);
+  await previous;
+  try {
+    return await callback();
+  } finally {
+    release();
+    if (passiveReductionLocks.get(key) === current) passiveReductionLocks.delete(key);
+  }
+}
+
+function modifierBelongsToAbility(modifier, item) {
+  return modifier?.sourceKind === "commonAbility"
+    && ((item?.uuid && modifier.sourceItemUuid === item.uuid)
+      || (item?.id && modifier.sourceItemId === item.id));
+}
+
+function passiveReductionMatches(modifier, item, operation, validation) {
+  return modifier.spellInstanceId === operationSource(item, operation)
+    && modifier.propertyKey === reductionPropertyKey(operation)
+    && modifier.operation === "add"
+    && Number(modifier.value) === validation.value
+    && modifier.duration?.unit === "special"
+    && (modifier.target ?? null) === (validation.target ?? null);
+}
+
 export async function syncCommonAbilityPassiveReductions({ actor, item, active = item?.system?.active === true } = {}) {
   if (!actor || !item || item?.system?.activationType !== "passiva") return { removed: [], applied: [] };
-  const removed = await removeCommonAbilityReductionSources(actor, item);
-  if (!active) return { removed, applied: [] };
-  const applied = [];
-  for (const operation of getCommonAbilityResolutions(item).filter((entry) => entry.type === "damageReduction")) {
-    const result = await createCommonAbilityReduction({ actor, item, operation, target: { actor, token: null }, persistent: true });
-    if (result?.modifier) applied.push(result);
-  }
-  return { removed, applied };
+  return withPassiveReductionLock(actor, async () => {
+    const operations = active
+      ? getCommonAbilityResolutions(item).filter((entry) => entry.type === "damageReduction")
+      : [];
+    const configured = operations.map((operation) => ({
+      operation,
+      validation: validReductionOperation(operation, { persistent: true })
+    }));
+    for (const entry of configured.filter(({ validation }) => !validation.valid)) {
+      notify(`InvalidReduction${entry.validation.reason[0].toUpperCase()}${entry.validation.reason.slice(1)}`, { operation: operationLabel(entry.operation) });
+    }
+    const valid = configured.filter(({ validation }) => validation.valid);
+    const existing = getActiveSpellModifiers(actor).filter((modifier) => modifierBelongsToAbility(modifier, item));
+    const matches = existing.length === valid.length && valid.every(({ operation, validation }) => (
+      existing.some((modifier) => passiveReductionMatches(modifier, item, operation, validation))
+    ));
+    if (matches) return { removed: [], applied: [], unchanged: true };
+
+    const removed = await removeCommonAbilityReductionSources(actor, item);
+    const applied = [];
+    for (const { operation } of valid) {
+      const result = await createCommonAbilityReduction({ actor, item, operation, target: { actor, token: null }, persistent: true });
+      if (result?.modifier) applied.push(result);
+    }
+    return { removed, applied };
+  });
 }
 
 async function executeDamageReduction({ actor, item, operation, target }) {

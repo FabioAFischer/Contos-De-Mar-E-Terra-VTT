@@ -24,5 +24,5 @@ export const ARMOR_REDUCTION_RULES = Object.freeze({
   absorcao: { channel: "type", target: "impacto", label: "CMET.Armor.Characteristics.Absorcao" },
   carapaca: { channel: "type", target: "perfurante", label: "CMET.Armor.Characteristics.Carapaca" },
   selo: { channel: "nature", target: "magical", label: "CMET.Armor.Characteristics.Selo" },
-  revestimento: { channel: "type", label: "CMET.Armor.Characteristics.Revestimento" }
+  revestimento: { channel: "type", targetRequired: true, label: "CMET.Armor.Characteristics.Revestimento" }
 });

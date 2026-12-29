@@ -66,7 +66,7 @@ function prepareResolution(resolution, index) {
     showGrappler: parameters.includes("grappler"),
     showUses: parameters.includes("uses"),
     showDuration: normalized.type === "conditionAdd",
-    showReductionTarget: normalized.type === "damageReduction" && normalized.reductionCharacteristic === "revestimento",
+    showReductionTarget: normalized.type === "damageReduction" && ARMOR_REDUCTION_RULES[normalized.reductionCharacteristic]?.targetRequired === true,
     showTarget: ["damage", "resource", "damageReduction", "conditionAdd", "conditionRemove"].includes(normalized.type)
   };
 }
@@ -79,6 +79,11 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
   };
 
   static PARTS = { main: { template: "systems/contos-de-mar-e-terra/templates/item/habilidade-sheet.hbs", root: true } };
+
+  constructor(...args) {
+    super(...args);
+    this._resolutionEditQueue = Promise.resolve();
+  }
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
@@ -119,18 +124,52 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
     }, { signal: this._resolutionListeners.signal });
   }
 
+  async _onFieldChange(event) {
+    const input = event.target.closest("[name]");
+    const match = input?.name.match(/^system\.manualResolutions\.(\d+)\.([^.]+)$/);
+    if (!match) return super._onFieldChange(event);
+
+    const [, rawIndex, field] = match;
+    const index = Number(rawIndex);
+    const value = input.type === "checkbox"
+      ? input.checked
+      : input.type === "number"
+        ? (input.value === "" ? 0 : Number(input.value))
+        : input.value;
+    const shouldRender = input.matches("[data-parameter-toggle]");
+
+    this._resolutionEditQueue = this._resolutionEditQueue.then(async () => {
+      const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
+      if (!resolutions[index]) return;
+      resolutions[index][field] = value;
+      await this.item.update({ "system.manualResolutions": resolutions }, { render: false });
+      if (shouldRender) await this.render();
+    }).catch((error) => {
+      console.error("CMET | Falha ao salvar resolução de habilidade", error);
+      ui.notifications.error(game.i18n.localize("CMET.Ability.Resolutions.Notifications.UpdateFailed"));
+    });
+    return this._resolutionEditQueue;
+  }
+
   async #handleResolutionAction(action, index) {
     if (this.item.isOwner === false) {
       ui.notifications.warn(game.i18n.localize("CMET.Ability.Notifications.NoPermission"));
       return;
     }
-    const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
-    if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", reductionCharacteristic: "encouracado", reductionValue: 0, reductionTarget: "", targetMode: "self", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
-    if (["remove", "up", "down"].includes(action) && (!Number.isInteger(index) || !resolutions[index])) return;
-    if (action === "remove") resolutions.splice(index, 1);
-    if (action === "up" && index > 0) [resolutions[index - 1], resolutions[index]] = [resolutions[index], resolutions[index - 1]];
-    if (action === "down" && index < resolutions.length - 1) [resolutions[index + 1], resolutions[index]] = [resolutions[index], resolutions[index + 1]];
-    await this.item.update({ "system.manualResolutions": resolutions });
-    await this.render();
+    this._resolutionEditQueue = this._resolutionEditQueue.then(async () => {
+      const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
+      if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", reductionCharacteristic: "encouracado", reductionValue: 0, reductionTarget: "", targetMode: "self", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
+      if (["remove", "up", "down"].includes(action) && (!Number.isInteger(index) || !resolutions[index])) return;
+      if (action === "remove") resolutions.splice(index, 1);
+      if (action === "up" && index > 0) [resolutions[index - 1], resolutions[index]] = [resolutions[index], resolutions[index - 1]];
+      if (action === "down" && index < resolutions.length - 1) [resolutions[index + 1], resolutions[index]] = [resolutions[index], resolutions[index + 1]];
+      this._uiState.activeTab = this.tabGroups.primary ?? this._uiState.activeTab;
+      await this.item.update({ "system.manualResolutions": resolutions }, { render: false });
+      await this.render();
+    }).catch((error) => {
+      console.error("CMET | Falha ao atualizar resoluções de habilidade", error);
+      ui.notifications.warn(game.i18n.localize("CMET.Ability.Resolutions.Notifications.UpdateFailed"));
+    });
+    return this._resolutionEditQueue;
   }
 }

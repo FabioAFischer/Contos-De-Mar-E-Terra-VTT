@@ -68,4 +68,10 @@ test("a ficha de habilidade mantém o editor de resoluções estruturadas", () =
   assert.match(abilitySheet, /manualResolutions/);
   assert.match(abilitySheet, /#handleResolutionAction/);
   assert.match(abilitySheet, /randomID\(\)/);
+  assert.match(abilitySheet, /async _onFieldChange\(event\)/);
+  assert.match(abilitySheet, /this\._resolutionEditQueue = this\._resolutionEditQueue\.then/);
+  assert.match(abilitySheet, /resolutions\[index\]\[field\] = value/);
+  assert.match(abilitySheet, /this\.item\.update\(\{ "system\.manualResolutions": resolutions \}, \{ render: false \}\)/);
+  assert.match(abilitySheet, /if \(shouldRender\) await this\.render\(\)/);
+  assert.doesNotMatch(abilitySheet, /this\.item\.update\(\{\s*\[input\.name\]: value\s*\}\)/);
 });

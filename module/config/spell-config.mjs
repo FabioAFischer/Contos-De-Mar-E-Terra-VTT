@@ -122,7 +122,7 @@ export const SPELL_MODIFIER_PROPERTIES = Object.freeze([
     label: rule.label,
     characteristic: key,
     channel: rule.channel,
-    targetRequired: key === "revestimento"
+    targetRequired: rule.targetRequired === true
   }))
 ]);
 
