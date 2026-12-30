@@ -200,6 +200,13 @@ export function registerSpellModifierSocket() {
       if (!current.some((modifier) => modifier.id === modifierId)) return;
       await actor.setFlag(scope(), MODIFIER_FLAG, current.filter((modifier) => modifier.id !== modifierId));
     });
+    Hooks.on("updateWorldTime", async (worldTime) => {
+      for (const actor of globalThis.game?.actors?.contents ?? []) {
+        if (getActorUpdateAuthority(actor)?.id !== globalThis.game?.user?.id) continue;
+        try { await expireSpellModifiers(actor, { now: Number(worldTime) }); }
+        catch (error) { console.warn("CMET | Falha ao expirar um modificador por tempo de mundo.", error); }
+      }
+    });
   }
   if (!globalThis.game?.socket) return;
   game.socket.on(SOCKET_CHANNEL, async (message) => {
@@ -285,6 +292,7 @@ export function collectSpellReductionSources(actor) {
     const property = normalizeModifierProperty(modifier.propertyKey, modifier.target);
     if (!property || modifier.operation !== "add" || number(modifier.value) <= 0) return [];
     const rule = ARMOR_REDUCTION_RULES[property.characteristic];
+    if (!rule) return [];
     return [{
       sourceItemId: modifier.sourceItemId ?? modifier.id,
       sourceItemName: modifier.sourceItemName,
@@ -292,6 +300,21 @@ export function collectSpellReductionSources(actor) {
       label: rule.label,
       channel: property.channel,
       target: property.target,
+      amount: number(modifier.value),
+      sourceKind: modifier.sourceKind ?? "spell",
+      sourceModifierId: modifier.id
+    }];
+  });
+}
+
+export function collectSpellSkillModifiers(actor, skillKey) {
+  const propertyKey = `skill.${String(skillKey ?? "").trim()}`;
+  return getActiveSpellModifiers(actor).flatMap((modifier) => {
+    if (modifier.propertyKey !== propertyKey || !["add", "advantage", "disadvantage"].includes(modifier.operation)) return [];
+    return [{
+      source: modifier.sourceItemName || modifier.sourceItemUuid || modifier.id,
+      sourceItemId: modifier.sourceItemId ?? modifier.id,
+      operation: modifier.operation,
       amount: number(modifier.value),
       sourceKind: modifier.sourceKind ?? "spell",
       sourceModifierId: modifier.id
@@ -311,6 +334,7 @@ export const SpellModifierService = Object.freeze({
   removeSpellModifiersBySourceItem,
   advanceSpellModifierDurations,
   collectSpellReductionSources,
+  collectSpellSkillModifiers,
   registerSpellModifierSocket,
   getSpellModifierFlagKey
 });

@@ -1,10 +1,15 @@
 import { ABILITY_ACTIVATION_TYPES } from "../config/ability-config.mjs";
 import { ITEM_TYPES } from "../config/constants.mjs";
-import { resolveItemRollSkill, rollItemSkill } from "./item-roll-service.mjs";
-import { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, removeCommonAbilityReductionSources, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
+import { resolveItemRollSkill, rollItemSkill, rollConfiguredItemSkill } from "./item-roll-service.mjs";
+import { compareSkillRolls, findSkillDefinition } from "./skill-roll-service.mjs";
+import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, isCommonAbilityStructuredOperation, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
+import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 
 const ACTIVATION_TYPES = new Map(ABILITY_ACTIVATION_TYPES.map((entry) => [entry.key, entry]));
 let commonAbilityHooksRegistered = false;
+let commonAbilityTestSocketRegistered = false;
+const pendingAbilityTestRequests = new Map();
+const handledAbilityTestRequests = new Set();
 
 function localize(key) {
   return globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -12,6 +17,10 @@ function localize(key) {
 
 function escape(value) {
   return globalThis.foundry?.utils?.escapeHTML?.(String(value ?? "")) ?? String(value ?? "");
+}
+
+function format(key, data = {}) {
+  return globalThis.game?.i18n?.format?.(key, data) ?? localize(key);
 }
 
 function text(value) {
@@ -29,6 +38,10 @@ export function getCommonAbilityActivationDefinition(item) {
 
 export function isCommonAbilityPassive(item) {
   return item?.type === ITEM_TYPES.HABILIDADE && getCommonAbilityActivationType(item) === "passiva";
+}
+
+export function isCommonAbilityTestConfigured(item) {
+  return item?.type === ITEM_TYPES.HABILIDADE && ![undefined, null, "", "manual"].includes(item.system?.testType);
 }
 
 export function canUseCommonAbility(item, user = globalThis.game?.user) {
@@ -91,10 +104,204 @@ export async function toggleCommonAbility({ item, active } = {}) {
 export function registerCommonAbilityHooks() {
   if (commonAbilityHooksRegistered || !globalThis.Hooks) return;
   commonAbilityHooksRegistered = true;
+  registerCommonAbilityTestSocket();
   Hooks.on("deleteItem", async (item) => {
     if (item?.type !== ITEM_TYPES.HABILIDADE || !item.parent) return;
     try { await removeCommonAbilityReductionSources(item.parent, item); } catch (error) { console.warn("CMET | Não foi possível remover reduções da habilidade excluída.", error); }
   });
+  Hooks.on("updateItem", async (item, changes = {}) => {
+    if (item?.type !== ITEM_TYPES.HABILIDADE) return;
+    const activationChanged = Object.hasOwn(changes, "system.activationType") || Object.hasOwn(changes.system ?? {}, "activationType");
+    const resolutionsChanged = Object.hasOwn(changes, "system.manualResolutions") || Object.hasOwn(changes.system ?? {}, "manualResolutions");
+    const activeChanged = Object.hasOwn(changes, "system.active") || Object.hasOwn(changes.system ?? {}, "active");
+    if (!activationChanged && !resolutionsChanged && !activeChanged) return;
+    try {
+      if (item.system?.activationType === "passiva") await syncCommonAbilityPassiveReductions({ actor: item.parent, item, active: item.system?.active === true });
+      else if (activationChanged) await removeCommonAbilityReductionSources(item.parent, item);
+    } catch (error) { console.warn("CMET | Não foi possível sincronizar os efeitos da habilidade passiva.", error); }
+  });
+  Hooks.on("combatTurnChange", async (combat, prior, current) => {
+    const currentCombatant = current?.combatantId ? combat.combatants.get(current.combatantId) : null;
+    const previousCombatant = prior?.combatantId ? combat.combatants.get(prior.combatantId) : null;
+    const handle = async (combatant, trigger) => {
+      const actor = combatant?.actor;
+      if (!actor || getActorUpdateAuthority(actor)?.id !== game.user?.id) return;
+      await executeCommonAbilityTrigger({ actor, trigger, context: { combat, combatant } });
+    };
+    if (!prior?.combatantId && current?.combatantId) await handle(currentCombatant, "combatStart");
+    if (prior?.combatantId && (current?.combatantId !== prior.combatantId || current?.round !== prior?.round)) await handle(previousCombatant, "turnEnd");
+    if (current?.combatantId && (current?.combatantId !== prior?.combatantId || current?.round !== prior?.round)) await handle(currentCombatant, "turnStart");
+    if (Number.isInteger(current?.round) && current.round > Number(prior?.round ?? 0) && currentCombatant?.actor) {
+      await handle(currentCombatant, "roundStart");
+    }
+  });
+  Hooks.on("cmetAttackConfirmed", async (payload) => {
+    if (!payload?.actor || !payload.effectiveHitTargets?.length || getActorUpdateAuthority(payload.actor)?.id !== game.user?.id) return;
+    await executeCommonAbilityTrigger({ actor: payload.actor, trigger: "attackHit", context: payload });
+  });
+}
+
+function serializableSkillResult(result) {
+  if (!result?.result) return null;
+  const { roll, ...serializable } = result.result;
+  return { result: serializable };
+}
+
+function requestAuthoritySkillRoll({ actor, item, skillKey, modifier, role = "tester", context } = {}) {
+  if (actor?.isOwner === true || game.user?.isGM) return rollConfiguredItemSkill({ actor, item, skillKey, modifier, context });
+  const authority = getActorUpdateAuthority(actor);
+  if (!authority || !actor?.uuid || !item?.uuid || !globalThis.game?.socket) return Promise.resolve(null);
+  if (authority.id === game.user?.id) return rollConfiguredItemSkill({ actor, item, skillKey, modifier, context });
+  const requestId = foundry.utils.randomID();
+  return new Promise((resolve) => {
+    let timer;
+    const finish = (result) => {
+      clearTimeout(timer);
+      pendingAbilityTestRequests.delete(requestId);
+      resolve(result ?? null);
+    };
+    pendingAbilityTestRequests.set(requestId, finish);
+    timer = setTimeout(() => finish(null), 30000);
+    game.socket.emit(`system.${game.system.id}`, {
+      type: "common-ability-test-request",
+      requestId,
+      requesterId: game.user.id,
+      targetUserId: authority.id,
+      actorUuid: actor.uuid,
+      itemUuid: item.uuid,
+      skillKey,
+      modifier,
+      role,
+      context: { ...context, targetActorName: context?.targetActor?.name, targetActor: undefined }
+    });
+  });
+}
+
+function registerCommonAbilityTestSocket() {
+  if (commonAbilityTestSocketRegistered || !globalThis.game?.socket) return;
+  commonAbilityTestSocketRegistered = true;
+  game.socket.on(`system.${game.system.id}`, async (message) => {
+    if (message?.type === "common-ability-test-response") {
+      if (message.requesterId !== game.user?.id) return;
+      pendingAbilityTestRequests.get(message.requestId)?.(message.result);
+      return;
+    }
+    if (message?.type !== "common-ability-test-request" || message.targetUserId !== game.user?.id || !message.requestId || handledAbilityTestRequests.has(message.requestId)) return;
+    handledAbilityTestRequests.add(message.requestId);
+    try {
+      const [actor, item] = await Promise.all([fromUuid(message.actorUuid), fromUuid(message.itemUuid)]);
+      const requester = game.users?.get?.(message.requesterId);
+      const authority = getActorUpdateAuthority(actor);
+      const validation = configuredTestValidation(item);
+      const expectedSkill = message.role === "opponent" ? item?.system?.testOpposedSkill : item?.system?.rollSkill;
+      const expectedModifier = message.role === "opponent" ? 0 : Number(item?.system?.testModifier ?? 0);
+      const expectedSourceActor = message.role === "opponent"
+        ? (item?.system?.testActorMode === "target" ? item.parent : null)
+        : (item?.system?.testActorMode === "target" ? null : item?.parent);
+      const isExpectedActor = message.role === "opponent"
+        ? (expectedSourceActor ? actor === expectedSourceActor : actor !== item?.parent)
+        : (expectedSourceActor ? actor === expectedSourceActor : true);
+      const validRole = ["tester", "opponent"].includes(message.role)
+        && (message.role !== "opponent" || validation.resolutionMode === "opposed")
+        && message.skillKey === expectedSkill
+        && Number(message.modifier) === expectedModifier
+        && isExpectedActor;
+      if (!actor || !item || item.type !== ITEM_TYPES.HABILIDADE || !validation.valid || !validation.automatic || !validRole || !requester?.active || !canUseCommonAbility(item, requester) || authority?.id !== game.user.id) {
+        game.socket.emit(`system.${game.system.id}`, {
+          type: "common-ability-test-response", requestId: message.requestId,
+          requesterId: message.requesterId, result: null
+        });
+        return;
+      }
+      const result = await rollConfiguredItemSkill({
+        actor, item, skillKey: message.skillKey, modifier: Number(message.modifier) || 0,
+        context: { ...(message.context ?? {}), actorName: actor.name }
+      });
+      game.socket.emit(`system.${game.system.id}`, {
+        type: "common-ability-test-response", requestId: message.requestId,
+        requesterId: message.requesterId, result: serializableSkillResult(result)
+      });
+    } catch (error) {
+      console.error("CMET | Falha ao rolar teste de habilidade pela autoridade do alvo.", error);
+      game.socket.emit(`system.${game.system.id}`, {
+        type: "common-ability-test-response", requestId: message.requestId,
+        requesterId: message.requesterId, result: null
+      });
+    } finally {
+      handledAbilityTestRequests.delete(message.requestId);
+    }
+  });
+}
+
+function configuredTestValidation(item) {
+  const system = item?.system ?? {};
+  const testType = system.testType ?? "manual";
+  if (testType === "manual") return { valid: true, automatic: false };
+  if (!findSkillDefinition(system.rollSkill)) return { valid: false, field: "rollSkill" };
+  if (!Number.isInteger(Number(system.testModifier ?? 0))) return { valid: false, field: "testModifier" };
+  if (!["user", "target"].includes(system.testActorMode ?? "user")) return { valid: false, field: "testActorMode" };
+  const groups = new Set(getCommonAbilityGroups(item).map(({ name }) => name));
+  if (text(system.testSuccessGroup) && !groups.has(text(system.testSuccessGroup))) return { valid: false, field: "testSuccessGroup" };
+  if (text(system.testFailureGroup) && !groups.has(text(system.testFailureGroup))) return { valid: false, field: "testFailureGroup" };
+  if (!["skill", "resistance", "opposed"].includes(testType)) return { valid: false, field: "testType" };
+  const resolutionMode = testType === "opposed" ? "opposed" : testType === "resistance" ? (system.testResolutionMode ?? "fixed") : "fixed";
+  if (!["fixed", "opposed"].includes(resolutionMode)) return { valid: false, field: "testResolutionMode" };
+  if (resolutionMode === "opposed" && !findSkillDefinition(system.testOpposedSkill)) return { valid: false, field: "testOpposedSkill" };
+  return { valid: true, automatic: true, testType, resolutionMode };
+}
+
+async function executeConfiguredAbilityTest({ actor, item } = {}) {
+  const validation = configuredTestValidation(item);
+  if (!validation.valid) {
+    globalThis.ui?.notifications?.warn?.(format("CMET.Ability.Tests.Notifications.MissingConfiguration", { field: localize(`CMET.Ability.Tests.Fields.${validation.field}`) }));
+    return null;
+  }
+  if (!validation.automatic) return { configured: false };
+  const system = item.system;
+  let target = null;
+  if (system.testActorMode === "target" || validation.resolutionMode === "opposed") {
+    const resolved = resolveCommonAbilityTargets(actor, { targetMode: "selected" });
+    if (resolved.targets.length !== 1) {
+      globalThis.ui?.notifications?.warn?.(localize(resolved.reason === "multiple" ? "CMET.Ability.Tests.Notifications.MultipleTargets" : "CMET.Ability.Tests.Notifications.TargetRequired"));
+      return null;
+    }
+    target = resolved.targets[0].actor;
+  }
+  const tester = system.testActorMode === "target" ? target : actor;
+  const opponent = validation.resolutionMode === "opposed" ? (system.testActorMode === "target" ? actor : target) : null;
+  const context = {
+    ...getCommonAbilityRollContext(actor, item),
+    actorName: tester?.name ?? actor?.name ?? "",
+    testType: system.testType,
+    targetActor: opponent
+  };
+  const testerRoll = await requestAuthoritySkillRoll({ actor: tester, item, skillKey: system.rollSkill, modifier: Number(system.testModifier ?? 0), role: "tester", context });
+  if (!testerRoll?.result) {
+    globalThis.ui?.notifications?.warn?.(localize(system.testActorMode === "target" ? "CMET.Ability.Tests.Notifications.TargetRollUnavailable" : "CMET.Ability.Tests.Notifications.RollUnavailable"));
+    return null;
+  }
+  let success = testerRoll.result.success;
+  let opponentRoll = null;
+  if (validation.resolutionMode === "opposed") {
+    opponentRoll = await requestAuthoritySkillRoll({ actor: opponent, item, skillKey: system.testOpposedSkill, modifier: 0, role: "opponent", context: { ...context, actorName: opponent?.name ?? "", targetActor: tester } });
+    if (!opponentRoll?.result) {
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Tests.Notifications.OpponentRollUnavailable"));
+      return null;
+    }
+    success = compareSkillRolls(testerRoll.result, opponentRoll.result).winner === "attack";
+  }
+  const outcomeGroup = text(success ? system.testSuccessGroup : system.testFailureGroup);
+  let groupResult = null;
+  if (outcomeGroup) groupResult = await executeCommonAbilityGroup({ actor, item, groupName: outcomeGroup, confirmOtherActors: false });
+  const outcomeLabel = localize(success ? "CMET.Ability.Tests.Success" : "CMET.Ability.Tests.Failure");
+  const consequence = outcomeGroup
+    ? format("CMET.Ability.Tests.ConsequenceApplied", { group: outcomeGroup, status: groupResult?.status ?? "failed" })
+    : localize("CMET.Ability.Tests.NoConsequence");
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    content: `<article class="cmet-chat-card cmet-common-ability-card"><header><strong>${escape(item.name)}</strong> — ${escape(localize("CMET.Ability.Tests.Result"))}</header><p>${escape(localize(`CMET.Ability.Tests.Types.${system.testType[0].toUpperCase()}${system.testType.slice(1)}`))}: ${escape(tester?.name ?? "")} — ${escape(outcomeLabel)}</p>${opponentRoll ? `<p>${escape(format("CMET.Ability.Tests.OpposedRoll", { name: opponent?.name ?? "", skill: opponentRoll.result.skillLabel, degree: localize(`CMET.Rolling.${opponentRoll.result.degree}`), roll: opponentRoll.result.selectedRoll }))}</p>` : ""}<p>${escape(consequence)}</p></article>`
+  });
+  return { configured: true, success, testerRoll, opponentRoll, groupResult, outcomeGroup };
 }
 
 export async function executeCommonAbility({ actor, item } = {}) {
@@ -105,17 +312,46 @@ export async function executeCommonAbility({ actor, item } = {}) {
   }
 
   const activation = getCommonAbilityActivationDefinition(item);
+  const testResult = await executeConfiguredAbilityTest({ actor, item });
+  if (!testResult) return null;
+  if (testResult.configured) return testResult;
   const resolvedRoll = resolveItemRollSkill(item);
   const content = `<article class="cmet-common-ability-resolution"><h3>${escape(item.name)}</h3><p><strong>${escape(localize("CMET.Ability.Fields.ActivationType"))}:</strong> ${escape(localize(activation.label))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Requirements"))}:</strong> ${escape(abilityValue(item, "requirements"))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Description"))}:</strong> ${escape(abilityValue(item, "description"))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Effect"))}:</strong> ${escape(abilityValue(item, "effect"))}</p><p><strong>${escape(localize("CMET.Ability.Fields.Upgrade"))}:</strong> ${escape(abilityValue(item, "upgrade"))}</p><p class="hint">${escape(localize("CMET.Ability.Chat.NoAutomaticEffects"))}</p></article>`;
   const { DialogV2 } = foundry.applications.api;
   const context = getCommonAbilityRollContext(actor, item);
-  const buttons = getCommonAbilityResolutions(item).map((operation, index) => ({
+  const attemptedOperations = new Set();
+  const operationKey = (operation) => operation.id ?? operation;
+  const availableOperations = getCommonAbilityResolutions(item).filter((operation) => ["activation", "reaction"].includes(operation.trigger ?? "activation"));
+  const hasStructuredActivation = availableOperations.some(isCommonAbilityStructuredOperation);
+  const buttons = availableOperations.filter((operation) => !attemptedOperations.has(operationKey(operation))).map((operation, index) => ({
     action: `resolution-${operation.id ?? index}`,
     label: `${operation.name || localize(getCommonAbilityOperationDefinition(operation).label)} — ${localize(getCommonAbilityOperationDefinition(operation).label)}`,
     type: "button",
-    callback: () => executeCommonAbilityOperation({ actor, item, operation })
+    callback: () => {
+      const key = operationKey(operation);
+      if (attemptedOperations.has(key)) {
+        globalThis.ui?.notifications?.info?.(localize("CMET.Ability.Resolutions.Notifications.AlreadyExecuted"));
+        return null;
+      }
+      attemptedOperations.add(key);
+      return executeCommonAbilityOperation({ actor, item, operation });
+    }
   }));
-  buttons.push(
+  for (const group of getCommonAbilityGroups(item)) buttons.push({
+    action: `group-${group.name}`,
+    label: `${localize("CMET.Ability.Resolutions.ExecuteGroup")}: ${group.name}`,
+    type: "button",
+    callback: () => {
+      const keys = group.operations.map(operationKey);
+      if (keys.some((key) => attemptedOperations.has(key))) {
+        globalThis.ui?.notifications?.info?.(localize("CMET.Ability.Resolutions.Notifications.AlreadyExecuted"));
+        return null;
+      }
+      for (const key of keys) attemptedOperations.add(key);
+      return executeCommonAbilityGroup({ actor, item, groupName: group.name });
+    }
+  });
+  if (!hasStructuredActivation) buttons.push(
     {
       action: "resolve-manually",
       label: localize("CMET.Ability.Actions.ResolveManually"),
@@ -143,11 +379,21 @@ export const CommonAbilityService = Object.freeze({
   getCommonAbilityActivationType,
   getCommonAbilityActivationDefinition,
   isCommonAbilityPassive,
+  isCommonAbilityTestConfigured,
   canUseCommonAbility,
   getCommonAbilityRollContext,
   publishCommonAbilityResolution,
   toggleCommonAbility,
-  executeCommonAbility
+  executeCommonAbility,
+  executeCommonAbilityGroup
 });
 
-export { executeCommonAbilityOperation, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, removeCommonAbilityReductionSources, syncCommonAbilityPassiveReductions };
+export async function executeCommonAbilityGroup({ actor, item, groupName, confirmOtherActors = true } = {}) {
+  if (!canUseCommonAbility(item)) {
+    globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.NoPermission"));
+    return null;
+  }
+  return runCommonAbilityGroup({ actor, item, groupName, confirmOtherActors });
+}
+
+export { executeCommonAbilityOperation, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, removeCommonAbilityReductionSources, syncCommonAbilityPassiveReductions };

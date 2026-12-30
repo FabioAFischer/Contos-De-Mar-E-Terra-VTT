@@ -1,6 +1,7 @@
 import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "../config/constants.mjs";
 import { isNpc, resolveActorTestValue } from "./npc-test-service.mjs";
 import { consumeConditionUse, getConditionRollMode } from "./combat-condition-service.mjs";
+import { collectSpellSkillModifiers } from "./spell-modifier-service.mjs";
 
 export const SKILL_ROLL_MODES = Object.freeze({
   NORMAL: "normal",
@@ -138,9 +139,18 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
     globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.localize?.("CMET.Conditions.FullCoverBlocked") ?? "Este ataque não pode atingir o alvo atrás de cobertura total.");
     return null;
   }
-  const totalModifier = adjustment + conditionRoll.modifier;
+  const persistentModifiers = collectSpellSkillModifiers(actor, skillKey);
+  const persistentBonus = persistentModifiers
+    .filter(({ operation }) => operation === "add")
+    .reduce((total, { amount }) => total + amount, 0);
+  const advantages = [...conditionRoll.advantages, ...persistentModifiers.filter(({ operation }) => operation === "advantage").map(({ source }) => source)];
+  const disadvantages = [...conditionRoll.disadvantages, ...persistentModifiers.filter(({ operation }) => operation === "disadvantage").map(({ source }) => source)];
+  const effectiveRollMode = advantages.length && disadvantages.length
+    ? SKILL_ROLL_MODES.NORMAL
+    : advantages.length ? SKILL_ROLL_MODES.ADVANTAGE
+      : disadvantages.length ? SKILL_ROLL_MODES.DISADVANTAGE : SKILL_ROLL_MODES.NORMAL;
+  const totalModifier = adjustment + conditionRoll.modifier + persistentBonus;
   const { rawTarget, effectiveTarget } = calculateEffectiveTarget(baseValue, totalModifier);
-  const effectiveRollMode = conditionRoll.rollMode;
   const formula = getRollFormula(effectiveRollMode);
   if (beforeRoll && (await beforeRoll()) === false) return null;
   const DiceRoll = rollClass ?? Roll;
@@ -149,7 +159,11 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
   const rollData = extractRollData(roll);
   const { rolls, selectedRoll } = rollData;
   const degree = classifySkillRoll(selectedRoll, effectiveTarget);
-  if (conditionRoll.consumesInspired) await consumeConditionUse(actor, "inspirado");
+  if (conditionRoll.consumesInspired && effectiveRollMode === SKILL_ROLL_MODES.ADVANTAGE) await consumeConditionUse(actor, "inspirado");
+  const resultContext = {
+    ...context,
+    modifierSources: [...(context?.modifierSources ?? []), ...persistentModifiers.filter(({ operation }) => operation === "add")]
+  };
   return {
     actorId: actor.id,
     actorName: actor.name,
@@ -167,9 +181,9 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
     thresholds: calculateThresholds(effectiveTarget),
     degree,
     success: SUCCESS_DEGREES.has(degree),
-    conditionAdvantages: conditionRoll.advantages,
-    conditionDisadvantages: conditionRoll.disadvantages,
-    context,
+    conditionAdvantages: [...new Set(advantages)],
+    conditionDisadvantages: [...new Set(disadvantages)],
+    context: resultContext,
     roll
   };
 }

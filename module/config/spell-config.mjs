@@ -1,5 +1,6 @@
 import { DAMAGE_NATURES, DAMAGE_TYPES } from "./weapon-config.mjs";
 import { ARMOR_REDUCTION_RULES } from "./armor-config.mjs";
+import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "./constants.mjs";
 
 export const SPELL_TARGET_TYPES = Object.freeze([
   { key: "self", label: "CMET.Spell.TargetTypes.Self" },
@@ -123,7 +124,15 @@ export const SPELL_MODIFIER_PROPERTIES = Object.freeze([
     characteristic: key,
     channel: rule.channel,
     targetRequired: rule.targetRequired === true
-  }))
+  })),
+  ...ATTRIBUTE_DEFINITIONS.flatMap(({ skills }) => skills.map((skillKey) => ({
+    key: `skill.${skillKey}`,
+    label: SKILL_LABELS[skillKey] ?? skillKey,
+    characteristic: "skill",
+    channel: "skill",
+    target: skillKey,
+    abilityOnly: true
+  })))
 ]);
 
 export const SPELL_MODIFIER_OPERATIONS = Object.freeze([
