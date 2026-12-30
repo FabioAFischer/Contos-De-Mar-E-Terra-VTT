@@ -20,7 +20,7 @@ import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
 import { getActiveSpellModifiers } from "../../services/spell-modifier-service.mjs";
 import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
 import { getActiveSummons } from "../../services/spell-summon-service.mjs";
-import { canUseCommonAbility, executeCommonAbility, getCommonAbilityActivationDefinition, getCommonAbilityActivationType, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, isCommonAbilityPassive, toggleCommonAbility } from "../../services/common-ability-service.mjs";
+import { canUseCommonAbility, executeCommonAbility, executeCommonAbilityGroup, getCommonAbilityActivationDefinition, getCommonAbilityActivationType, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, isCommonAbilityPassive, isCommonAbilityTestConfigured, toggleCommonAbility } from "../../services/common-ability-service.mjs";
 
 function getSheetCombatant(actor) {
   const combat = globalThis.game?.combat;
@@ -131,6 +131,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const passive = isCommonAbilityPassive(item);
         const canUse = canUseCommonAbility(item);
         const resolutions = getCommonAbilityResolutions(item);
+        const resolutionGroups = isCommonAbilityTestConfigured(item) ? [] : getCommonAbilityGroups(item).map(({ name }) => ({ name }));
         const resolutionSummary = resolutions.length
           ? `${game.i18n.localize("CMET.Ability.Resolutions.Summary")}: ${resolutions.map((resolution) => resolution.name || game.i18n.localize(getCommonAbilityOperationDefinition(resolution).label)).join(", ")}`
           : "";
@@ -153,6 +154,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           showPassiveToggle: passive,
           canToggle: passive && canUse,
           active: item.system.active === true,
+          resolutionGroups,
           canRoll: false,
           rollSkillKey: roll?.skillKey ?? "",
           rollSkillLabel: roll?.skillLabel ?? ""
@@ -432,6 +434,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return;
     }
     if (action.dataset.action === "execute-common-ability" && item?.type === ITEM_TYPES.HABILIDADE) return executeCommonAbility({ actor: this.actor, item });
+    if (action.dataset.action === "execute-common-ability-group" && item?.type === ITEM_TYPES.HABILIDADE) return executeCommonAbilityGroup({ actor: this.actor, item, groupName: action.dataset.groupName });
     if (action.dataset.action === "rollItemSkill" && item) return rollItemSkill({ actor: this.actor, item });
     if (action.dataset.action === "castSpell" && item?.type === ITEM_TYPES.MAGIA) return openSpellCastingDialog({ actor: this.actor, item });
     if (action.dataset.action === "maintain-concentration") return maintainConcentration({ actor: this.actor });

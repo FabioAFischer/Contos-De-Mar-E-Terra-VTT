@@ -20,6 +20,8 @@ export const COMMON_ABILITY_OPERATION_TYPES = Object.freeze([
   { key: "damage", label: "CMET.Ability.Resolutions.Types.Damage" },
   { key: "resource", label: "CMET.Ability.Resolutions.Types.Resource" },
   { key: "damageReduction", label: "CMET.Ability.Resolutions.Types.DamageReduction" },
+  { key: "modifier", label: "CMET.Ability.Resolutions.Types.Modifier" },
+  { key: "attack", label: "CMET.Ability.Resolutions.Types.Attack" },
   { key: "movement", label: "CMET.Ability.Resolutions.Types.Movement" },
   { key: "conditionAdd", label: "CMET.Ability.Resolutions.Types.ConditionAdd" },
   { key: "conditionRemove", label: "CMET.Ability.Resolutions.Types.ConditionRemove" },
@@ -28,7 +30,81 @@ export const COMMON_ABILITY_OPERATION_TYPES = Object.freeze([
 
 export const COMMON_ABILITY_TARGET_MODES = Object.freeze([
   { key: "self", label: "CMET.Ability.Resolutions.Targets.Self" },
-  { key: "selected", label: "CMET.Ability.Resolutions.Targets.Selected" }
+  { key: "selected", label: "CMET.Ability.Resolutions.Targets.Selected" },
+  { key: "multiple", label: "CMET.Ability.Resolutions.Targets.Multiple" },
+  { key: "area", label: "CMET.Ability.Resolutions.Targets.Area" },
+  { key: "manual", label: "CMET.Ability.Resolutions.Targets.Manual" }
+]);
+
+export const COMMON_ABILITY_ATTACK_TYPES = Object.freeze([
+  { key: "weapon", label: "CMET.Ability.Resolutions.AttackTypes.Weapon" },
+  { key: "natural", label: "CMET.Ability.Resolutions.AttackTypes.Natural" }
+]);
+
+export const COMMON_ABILITY_ATTACK_MODES = Object.freeze([
+  { key: "normal", label: "CMET.Ability.Resolutions.AttackModes.normal" },
+  { key: "pull", label: "CMET.Ability.Resolutions.AttackModes.pull" },
+  { key: "golpeDeRetaguarda", label: "CMET.Ability.Resolutions.AttackModes.golpeDeRetaguarda" }
+]);
+
+export const COMMON_ABILITY_TEST_TYPES = Object.freeze([
+  { key: "manual", label: "CMET.Ability.Tests.Types.Manual" },
+  { key: "skill", label: "CMET.Ability.Tests.Types.Skill" },
+  { key: "resistance", label: "CMET.Ability.Tests.Types.Resistance" },
+  { key: "opposed", label: "CMET.Ability.Tests.Types.Opposed" }
+]);
+
+export const COMMON_ABILITY_TEST_ACTORS = Object.freeze([
+  { key: "user", label: "CMET.Ability.Tests.User" },
+  { key: "target", label: "CMET.Ability.Tests.Target" }
+]);
+
+export const COMMON_ABILITY_TEST_METHODS = Object.freeze([
+  { key: "fixed", label: "CMET.Ability.Tests.Methods.Fixed" },
+  { key: "opposed", label: "CMET.Ability.Tests.Methods.Opposed" }
+]);
+
+export const COMMON_ABILITY_MODIFIER_MODES = Object.freeze([
+  { key: "add", label: "CMET.Ability.Resolutions.ModifierModes.Numeric" },
+  { key: "advantage", label: "CMET.Ability.Resolutions.ModifierModes.Advantage" },
+  { key: "disadvantage", label: "CMET.Ability.Resolutions.ModifierModes.Disadvantage" }
+]);
+
+export const COMMON_ABILITY_TRIGGERS = Object.freeze([
+  { key: "activation", label: "CMET.Ability.Resolutions.Triggers.Activation" },
+  { key: "combatStart", label: "CMET.Ability.Resolutions.Triggers.CombatStart" },
+  { key: "turnStart", label: "CMET.Ability.Resolutions.Triggers.TurnStart" },
+  { key: "roundStart", label: "CMET.Ability.Resolutions.Triggers.RoundStart" },
+  { key: "turnEnd", label: "CMET.Ability.Resolutions.Triggers.TurnEnd" },
+  { key: "attackHit", label: "CMET.Ability.Resolutions.Triggers.AttackHit" },
+  { key: "reaction", label: "CMET.Ability.Resolutions.Triggers.Reaction" }
+]);
+
+export const COMMON_ABILITY_USE_RESETS = Object.freeze([
+  { key: "never", label: "CMET.Ability.Resolutions.UseResets.Never" },
+  { key: "turnStart", label: "CMET.Ability.Resolutions.UseResets.TurnStart" },
+  { key: "roundStart", label: "CMET.Ability.Resolutions.UseResets.RoundStart" },
+  { key: "combatStart", label: "CMET.Ability.Resolutions.UseResets.CombatStart" }
+]);
+
+export const COMMON_ABILITY_RELATIONS = Object.freeze([
+  { key: "any", label: "CMET.Ability.Resolutions.Relations.Any" },
+  { key: "self", label: "CMET.Ability.Resolutions.Relations.Self" },
+  { key: "ally", label: "CMET.Ability.Resolutions.Relations.Ally" },
+  { key: "enemy", label: "CMET.Ability.Resolutions.Relations.Enemy" }
+]);
+
+export const COMMON_ABILITY_AREA_ORIGINS = Object.freeze([
+  { key: "user", label: "CMET.Ability.Resolutions.AreaOrigins.User" },
+  { key: "selected", label: "CMET.Ability.Resolutions.AreaOrigins.Selected" }
+]);
+
+export const COMMON_ABILITY_DURATION_UNITS = Object.freeze([
+  { key: "turns", label: "CMET.Spell.DurationUnits.Turns" },
+  { key: "rounds", label: "CMET.Spell.DurationUnits.Rounds" },
+  { key: "minutes", label: "CMET.Spell.DurationUnits.Minutes" },
+  { key: "hours", label: "CMET.Spell.DurationUnits.Hours" },
+  { key: "special", label: "CMET.Spell.DurationUnits.Special" }
 ]);
 
 export const COMMON_ABILITY_MOVEMENT_DIRECTIONS = Object.freeze([

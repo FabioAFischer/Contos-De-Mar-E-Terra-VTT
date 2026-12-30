@@ -6,11 +6,13 @@ class FakeRoll {
   constructor(formula) {
     if (!/^\d+d\d+(?:[+-]\d+)?$/.test(String(formula))) throw new Error("invalid formula");
     this.formula = String(formula);
-    this.total = this.formula === "1d8" ? 5 : this.formula === "1d6" ? 3 : 7;
+    this.total = this.formula === "1d8" ? 5 : this.formula === "1d6" ? 3 : this.formula === "1d100" ? 10 : 7;
+    this.dice = this.formula === "1d100" ? [{ results: [{ result: this.total, active: true }] }] : [];
   }
 
   async evaluate() { return this; }
   toJSON() { return { formula: this.formula, total: this.total }; }
+  async toMessage(data) { return { ...data, roll: this.toJSON() }; }
 }
 
 globalThis.Roll = FakeRoll;
@@ -47,8 +49,9 @@ globalThis.foundry = {
 };
 globalThis.ui = { notifications: { warn() {} } };
 
-const { executeCommonAbilityOperation, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
+const { executeCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
 const { SpellModifierService } = await import("../module/services/spell-modifier-service.mjs");
+const { rollSkill } = await import("../module/services/skill-roll-service.mjs");
 const { isForcedPullMovement } = await import("../module/services/weapon-pull-service.mjs");
 const { collectReductionSources, resolveDamageGroup } = await import("../module/services/damage-reduction-service.mjs");
 const habilidadeData = fs.readFileSync(new URL("../module/data-models/item/habilidade-data.mjs", import.meta.url), "utf8");
@@ -120,6 +123,139 @@ test("o modelo comum adiciona resoluções sem alterar o custo legado", () => {
   assert.match(habilidadeData, /movementSpaces: new NumberField/);
   assert.match(habilidadeData, /movementDirection: new StringField/);
   assert.match(habilidadeData, /movementKind: new StringField/);
+  assert.match(habilidadeData, /testType: new StringField/);
+  assert.match(habilidadeData, /executionGroup: text\(\)/);
+  assert.match(habilidadeData, /maxUses: new NumberField/);
+  assert.match(habilidadeData, /modifierSkill: new StringField/);
+  assert.match(habilidadeData, /attackItemId: text\(\)/);
+});
+
+test("grupos executam em ordem e param no primeiro erro sem continuar efeitos", async () => {
+  const source = actor();
+  const item = ability(source, [
+    { id: "first", name: "Primeiro", type: "effectRoll", formula: "1d8", executionGroup: "combo" },
+    { id: "broken", name: "Inválido", type: "effectRoll", formula: "1d", executionGroup: "combo" },
+    { id: "last", name: "Último", type: "effectRoll", formula: "1d8", executionGroup: "combo" }
+  ]);
+  const messages = [];
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async (data) => { messages.push(data); return data; } };
+  assert.deepEqual(getCommonAbilityGroups(item).map(({ name }) => name), ["combo"]);
+  const result = await executeCommonAbilityGroup({ actor: source, item, groupName: "combo" });
+  assert.equal(result.status, "failed");
+  assert.equal(result.applied.length, 1);
+  assert.deepEqual(result.pending.map(({ id }) => id), ["last"]);
+  assert.equal(messages.length, 2);
+  assert.match(messages.at(-1).content, /GroupStopped/);
+});
+
+test("cargas por operação são persistidas e a segunda execução é impedida", async () => {
+  const source = actor();
+  const item = ability(source, []);
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => ({}) };
+  const operation = { id: "charge", type: "effectRoll", formula: "1d8", maxUses: 1 };
+  assert.ok(await executeCommonAbilityOperation({ actor: source, item, operation }));
+  assert.equal(source.getFlag(game.system.id, "commonAbilityUses")["common-ability:Item.ability-1:charge"].remaining, 0);
+  assert.equal(await executeCommonAbilityOperation({ actor: source, item, operation }), null);
+});
+
+test("Golpe de Retaguarda entrega os dois alvos selecionados ao serviço de combate", async () => {
+  const source = actor();
+  const first = actor();
+  const second = actor();
+  const weapon = { id: "weapon-1", type: "arma", name: "Lança", system: {} };
+  source.items = { contents: [weapon] };
+  const item = ability(source, []);
+  game.user.targets = new Set([
+    movementToken("rear-front", first, 100, 0),
+    movementToken("rear-back", second, -100, 0)
+  ]);
+  const notifications = [];
+  globalThis.ui.notifications.warn = (message) => notifications.push(message);
+  const result = await executeCommonAbilityOperation({
+    actor: source,
+    item,
+    operation: { id: "rear", type: "attack", attackType: "weapon", attackItemId: weapon.id, attackMode: "golpeDeRetaguarda", targetMode: "selected" }
+  });
+  assert.equal(result, null);
+  assert.ok(notifications.includes("CMET.CombatAttack.Notifications.CombatRequired"));
+  game.user.targets = new Set();
+});
+
+test("operação aplicada a múltiplos alvos usa o alvo selecionado em cada atualização", async () => {
+  const source = actor();
+  const first = actor(2);
+  const second = actor(3);
+  const item = ability(source, []);
+  game.user.targets = new Set([
+    { id: "first-token", actor: first },
+    { id: "second-token", actor: second }
+  ]);
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => ({}) };
+  const result = await executeCommonAbilityOperation({ actor: source, item, operation: { id: "multi", type: "resource", resourceKey: "vida", direction: "recover", amount: 1, targetMode: "multiple" } });
+  assert.equal(result.results.length, 2);
+  assert.equal(first.system.resources.vida.value, 3);
+  assert.equal(second.system.resources.vida.value, 4);
+  game.user.targets = new Set();
+});
+
+test("bônus persistente de habilidade modifica a próxima rolagem e respeita duração", async () => {
+  const target = actor();
+  target.system.attributes.fisico.skills = { fortitude: 40 };
+  const item = ability(target, []);
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: target.id }), create: async () => ({}) };
+  const operation = { id: "bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "add", modifierValue: 5, durationUnit: "turns", durationValue: 2, targetMode: "self" };
+  const applied = await executeCommonAbilityOperation({ actor: target, item, operation });
+  assert.equal(applied.created, true);
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "fortitude")[0].amount, 5);
+  const roll = await rollSkill({ actor: target, skillKey: "fortitude" });
+  assert.equal(roll.effectiveTarget, 45);
+  await SpellModifierService.advanceSpellModifierDurations(target, "skill-turn-1");
+  await SpellModifierService.advanceSpellModifierDurations(target, "skill-turn-2");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "fortitude").length, 0);
+});
+
+test("efeitos de passiva são sincronizados sem duplicar e removidos da origem correta", async () => {
+  const target = actor();
+  const item = { ...ability(target, [{ id: "passive-bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "advantage" }]), system: { activationType: "passiva", active: true, manualResolutions: [{ id: "passive-bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "advantage" }] } };
+  await syncCommonAbilityPassiveReductions({ actor: target, item, active: true });
+  await syncCommonAbilityPassiveReductions({ actor: target, item, active: true });
+  const sources = SpellModifierService.collectSpellSkillModifiers(target, "fortitude");
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].operation, "advantage");
+  await syncCommonAbilityPassiveReductions({ actor: target, item, active: false });
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "fortitude").length, 0);
+});
+
+test("checkbox de passiva não aplica antes do tempo um modificador com gatilho de turno", async () => {
+  const source = actor();
+  const item = { ...ability(source, [{ id: "turn-bonus", type: "modifier", trigger: "turnStart", modifierSkill: "fortitude", modifierMode: "add", modifierValue: 4 }]), system: { activationType: "passiva", active: true, manualResolutions: [{ id: "turn-bonus", type: "modifier", trigger: "turnStart", modifierSkill: "fortitude", modifierMode: "add", modifierValue: 4 }] } };
+  const result = await syncCommonAbilityPassiveReductions({ actor: source, item, active: true });
+  assert.equal(result.applied.length, 0);
+  assert.equal(SpellModifierService.getActiveSpellModifiers(source).length, 0);
+  source.items = { contents: [item] };
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => ({}) };
+  item.system.manualResolutions[0].durationUnit = "turns";
+  item.system.manualResolutions[0].durationValue = 2;
+  const triggered = await executeCommonAbilityTrigger({ actor: source, trigger: "turnStart" });
+  assert.equal(triggered.length, 1);
+  assert.equal(SpellModifierService.getActiveSpellModifiers(source)[0].duration.unit, "turns");
+});
+
+test("gatilho de fim de turno executa somente operações com esse gatilho", async () => {
+  const source = actor();
+  const item = { ...ability(source, [
+    { id: "end", type: "effectRoll", formula: "1d8", trigger: "turnEnd" },
+    { id: "start", type: "effectRoll", formula: "1d8", trigger: "turnStart" }
+  ]), system: { activationType: "reativa", manualResolutions: [
+    { id: "end", type: "effectRoll", formula: "1d8", trigger: "turnEnd" },
+    { id: "start", type: "effectRoll", formula: "1d8", trigger: "turnStart" }
+  ] } };
+  source.items = { contents: [item] };
+  const messages = [];
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async (data) => { messages.push(data); return data; } };
+  const results = await executeCommonAbilityTrigger({ actor: source, trigger: "turnEnd" });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].operation.id, "end");
 });
 
 test("valida fórmula e exige exatamente um alvo selecionado", () => {

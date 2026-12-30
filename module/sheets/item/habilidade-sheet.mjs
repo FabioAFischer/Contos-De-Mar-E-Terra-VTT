@@ -2,6 +2,17 @@ import {
   ABILITY_ACTIVATION_TYPES,
   ABILITY_CATEGORIES,
   COMMON_ABILITY_OPERATION_TYPES,
+  COMMON_ABILITY_ATTACK_TYPES,
+  COMMON_ABILITY_ATTACK_MODES,
+  COMMON_ABILITY_TEST_TYPES,
+  COMMON_ABILITY_TEST_ACTORS,
+  COMMON_ABILITY_TEST_METHODS,
+  COMMON_ABILITY_MODIFIER_MODES,
+  COMMON_ABILITY_TRIGGERS,
+  COMMON_ABILITY_RELATIONS,
+  COMMON_ABILITY_AREA_ORIGINS,
+  COMMON_ABILITY_DURATION_UNITS,
+  COMMON_ABILITY_USE_RESETS,
   COMMON_ABILITY_MOVEMENT_DIRECTIONS,
   COMMON_ABILITY_MOVEMENT_KINDS,
   COMMON_ABILITY_MOVEMENT_TARGET_MODES,
@@ -12,8 +23,8 @@ import {
 import { ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { CONDITION_DEFINITIONS, CONDITION_REGION_KEYS, CONDITION_STAGES } from "../../config/condition-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "../../config/constants.mjs";
-import { DAMAGE_NATURES, DAMAGE_TYPES } from "../../config/weapon-config.mjs";
-import { getCommonAbilityOperationDefinition } from "../../services/common-ability-resolution-service.mjs";
+import { DAMAGE_NATURES, DAMAGE_TYPES, WEAPON_COMBAT_SKILLS } from "../../config/weapon-config.mjs";
+import { getCommonAbilityGroups, getCommonAbilityOperationDefinition } from "../../services/common-ability-resolution-service.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
 
 function localize(key) { return game.i18n.localize(key); }
@@ -22,11 +33,15 @@ function localizedOptions(definitions, value) {
   return definitions.map((entry) => ({ ...entry, label: localize(entry.label), selected: entry.key === value }));
 }
 
-function prepareResolution(resolution, index) {
+function prepareResolution(resolution, index, weapons = []) {
   const normalized = {
     id: resolution.id || foundry.utils.randomID(),
     name: resolution.name || "",
     type: resolution.type || "manual",
+    executionGroup: resolution.executionGroup || "",
+    trigger: resolution.trigger || "activation",
+    maxUses: resolution.maxUses ?? 0,
+    usesReset: resolution.usesReset || "never",
     formula: resolution.formula || "",
     amount: resolution.amount ?? 0,
     nature: resolution.nature || "physical",
@@ -37,6 +52,20 @@ function prepareResolution(resolution, index) {
     reductionValue: resolution.reductionValue ?? 0,
     reductionTarget: resolution.reductionTarget || "",
     targetMode: resolution.targetMode || "self",
+    targetRelation: resolution.targetRelation || "any",
+    targetRange: resolution.targetRange ?? 0,
+    areaRadius: resolution.areaRadius ?? 0,
+    areaOrigin: resolution.areaOrigin || "user",
+    modifierSkill: resolution.modifierSkill || "",
+    modifierMode: resolution.modifierMode || "add",
+    modifierValue: resolution.modifierValue ?? 0,
+    durationUnit: resolution.durationUnit || "turns",
+    durationValue: resolution.durationValue ?? resolution.durationTurns ?? 0,
+    attackType: resolution.attackType || "weapon",
+    attackItemId: resolution.attackItemId || "",
+    attackSkill: resolution.attackSkill || "corpoACorpo",
+    attackDamageFormula: resolution.attackDamageFormula || "",
+    attackMode: resolution.attackMode || "normal",
     conditionKey: resolution.conditionKey || "",
     stage: resolution.stage || "",
     region: resolution.region || "",
@@ -64,6 +93,20 @@ function prepareResolution(resolution, index) {
     movementDirections: localizedOptions(COMMON_ABILITY_MOVEMENT_DIRECTIONS, normalized.movementDirection),
     movementKinds: localizedOptions(COMMON_ABILITY_MOVEMENT_KINDS, normalized.movementKind),
     movementTargetModes: localizedOptions(COMMON_ABILITY_MOVEMENT_TARGET_MODES, normalized.targetMode),
+    triggerOptions: localizedOptions(COMMON_ABILITY_TRIGGERS, normalized.trigger),
+    useResetOptions: localizedOptions(COMMON_ABILITY_USE_RESETS, normalized.usesReset),
+    modifierModes: localizedOptions(COMMON_ABILITY_MODIFIER_MODES, normalized.modifierMode),
+    modifierSkills: ATTRIBUTE_DEFINITIONS.map((definition) => ({
+      label: localize(definition.label),
+      skills: definition.skills.map((key) => ({ key, label: SKILL_LABELS[key], selected: key === normalized.modifierSkill }))
+    })),
+    durationUnits: localizedOptions(COMMON_ABILITY_DURATION_UNITS, normalized.durationUnit),
+    relationOptions: localizedOptions(COMMON_ABILITY_RELATIONS, normalized.targetRelation),
+    areaOrigins: localizedOptions(COMMON_ABILITY_AREA_ORIGINS, normalized.areaOrigin),
+    attackTypes: localizedOptions(COMMON_ABILITY_ATTACK_TYPES, normalized.attackType),
+    attackModes: localizedOptions(COMMON_ABILITY_ATTACK_MODES, normalized.attackMode),
+    attackSkills: localizedOptions(WEAPON_COMBAT_SKILLS, normalized.attackSkill),
+    attackWeapons: weapons.map((weapon) => ({ id: weapon.id, name: weapon.name, selected: weapon.id === normalized.attackItemId })),
     reductionCharacteristics: Object.entries(ARMOR_REDUCTION_RULES).map(([key, rule]) => ({ key, label: localize(rule.label), selected: key === normalized.reductionCharacteristic })),
     reductionTargets: ARMOR_ELEMENTS.map((entry) => ({ ...entry, label: localize(entry.label), selected: entry.key === normalized.reductionTarget })),
     natures: localizedOptions(DAMAGE_NATURES, normalized.nature),
@@ -78,7 +121,12 @@ function prepareResolution(resolution, index) {
     showUses: parameters.includes("uses"),
     showDuration: normalized.type === "conditionAdd",
     showReductionTarget: normalized.type === "damageReduction" && ARMOR_REDUCTION_RULES[normalized.reductionCharacteristic]?.targetRequired === true,
-    showTarget: ["damage", "resource", "damageReduction", "conditionAdd", "conditionRemove"].includes(normalized.type)
+    showTarget: ["damage", "resource", "damageReduction", "modifier", "attack", "conditionAdd", "conditionRemove"].includes(normalized.type),
+    showArea: normalized.targetMode === "area",
+    showTargetOptions: normalized.targetMode !== "self",
+    isPassive: false,
+    showAttackWeapon: normalized.type === "attack" && normalized.attackType === "weapon",
+    showNaturalAttack: normalized.type === "attack" && normalized.attackType === "natural"
   };
 }
 
@@ -117,7 +165,22 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
         label: game.i18n.localize(definition.label),
         skills: definition.skills.map((key) => ({ key, label: SKILL_LABELS[key], selected: key === system.rollSkill }))
       })),
-      resolutions: (system.manualResolutions ?? []).map(prepareResolution)
+      opposedSkillGroups: ATTRIBUTE_DEFINITIONS.map((definition) => ({
+        label: game.i18n.localize(definition.label),
+        skills: definition.skills.map((key) => ({ key, label: SKILL_LABELS[key], selected: key === system.testOpposedSkill }))
+      })),
+      testTypes: localizedOptions(COMMON_ABILITY_TEST_TYPES.filter((entry) => entry.key !== "opposed" || system.testType === "opposed"), system.testType || "manual"),
+      testActorModes: localizedOptions(COMMON_ABILITY_TEST_ACTORS, system.testActorMode || "user"),
+      testMethods: localizedOptions(COMMON_ABILITY_TEST_METHODS, system.testResolutionMode || "fixed"),
+      showResistanceMethod: system.testType === "resistance",
+      showOpposedSkill: system.testType === "opposed" || (system.testType === "resistance" && system.testResolutionMode === "opposed"),
+      testSuccessGroups: [{ name: "", label: localize("CMET.Ability.Tests.NoConsequence"), selected: !system.testSuccessGroup }, ...getCommonAbilityGroups(this.item).map(({ name }) => ({ name, label: name, selected: name === system.testSuccessGroup }))],
+      testFailureGroups: [{ name: "", label: localize("CMET.Ability.Tests.NoConsequence"), selected: !system.testFailureGroup }, ...getCommonAbilityGroups(this.item).map(({ name }) => ({ name, label: name, selected: name === system.testFailureGroup }))],
+      weapons: this.item.parent?.items?.contents?.filter((entry) => entry.type === "arma") ?? [],
+      resolutions: (system.manualResolutions ?? []).map((resolution, index) => ({
+        ...prepareResolution(resolution, index, this.item.parent?.items?.contents?.filter((entry) => entry.type === "arma") ?? []),
+        isPassive: system.activationType === "passiva"
+      }))
     };
   }
 
@@ -169,7 +232,7 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
     }
     this._resolutionEditQueue = this._resolutionEditQueue.then(async () => {
       const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
-      if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", reductionCharacteristic: "encouracado", reductionValue: 0, reductionTarget: "", targetMode: "self", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
+      if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", executionGroup: "", trigger: "activation", maxUses: 0, usesReset: "never", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", reductionCharacteristic: "encouracado", reductionValue: 0, reductionTarget: "", targetMode: "self", targetRelation: "any", targetRange: 0, areaRadius: 0, areaOrigin: "user", modifierSkill: "", modifierMode: "add", modifierValue: 0, durationUnit: "turns", durationValue: 0, attackType: "weapon", attackItemId: "", attackSkill: "corpoACorpo", attackDamageFormula: "", attackMode: "normal", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
       if (["remove", "up", "down"].includes(action) && (!Number.isInteger(index) || !resolutions[index])) return;
       if (action === "remove") resolutions.splice(index, 1);
       if (action === "up" && index > 0) [resolutions[index - 1], resolutions[index]] = [resolutions[index], resolutions[index - 1]];

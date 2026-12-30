@@ -717,49 +717,61 @@ export async function startCombinedWeaponAttack({ actor, attackMode = null }) {
   return waitForAttack(off, { disableCharacteristics: true, ignoreSequentialState: true });
 }
 
-export async function startWeaponAttack({ actor, item, attackMode = "normal" }) {
+export async function startWeaponAttack({ actor, item, attackMode = "normal", targetToken: requestedTarget = null, targetTokens: requestedTargets = null, onComplete = null } = {}) {
   clearPendingAttack();
+  const fail = (key) => {
+    const result = notify(key);
+    onComplete?.({ status: "failed", reason: key });
+    return result;
+  };
   const combat = game.combat;
-  if (!combat?.started) return notify("CombatRequired");
+  if (!combat?.started) return fail("CombatRequired");
   const attackerToken = getAttackerToken(actor, combat);
   const attackerCombatant = getCombatantForToken(combat, attackerToken);
-  if (!attackerCombatant) return notify("AttackerNotInCombat");
-  if (combat.combatant?.id !== attackerCombatant.id) return notify("NotActiveTurn");
-  if (CombatActionService.getState(attackerCombatant).current < 1) return notify("ActionInsufficient");
-  if (!resolveAttackSkill(actor, item)) return;
-  if (attackMode === "pull" && !isValidPullConfiguration(item)) return notifyPullConfiguration(item);
-  if (!canFire(item)) return notify("WeaponNotLoaded");
-  if (!isEffectivelyWielded(actor, item)) return notify("WeaponNotWielded");
+  if (!attackerCombatant) return fail("AttackerNotInCombat");
+  if (combat.combatant?.id !== attackerCombatant.id) return fail("NotActiveTurn");
+  if (CombatActionService.getState(attackerCombatant).current < 1) return fail("ActionInsufficient");
+  if (!resolveAttackSkill(actor, item)) return fail("InvalidSkill");
+  if (attackMode === "pull" && !isValidPullConfiguration(item)) return fail("InvalidPullSpaces");
+  if (!canFire(item)) return fail("WeaponNotLoaded");
+  if (!isEffectivelyWielded(actor, item)) return fail("WeaponNotWielded");
   breakNorisGuard(actor, "offensiveAction");
   if (attackMode === "golpeDeRetaguarda") {
-    const validation = validateRearStrikeTargets({ actor, item, attackerToken, combat, targetTokens: Array.from(game.user.targets ?? []) });
-    if (!validation.valid) return notify(validation.reason);
-    return prepareWeaponAttack({ actor, item, targetToken: validation.targetTokens[0], targetTokens: validation.targetTokens, combat, attackMode });
+    const validation = validateRearStrikeTargets({ actor, item, attackerToken, combat, targetTokens: requestedTargets ?? (requestedTarget ? [requestedTarget] : Array.from(game.user.targets ?? [])) });
+    if (!validation.valid) return fail(validation.reason);
+    return prepareWeaponAttack({ actor, item, targetToken: validation.targetTokens[0], targetTokens: validation.targetTokens, combat, attackMode, onComplete });
   }
-  const targetCount = Array.from(game.user.targets ?? []).length;
-  if (targetCount > 1) return notify("SelectOnlyOneTarget");
-  const targetToken = getSingleTarget();
+  const currentTargets = requestedTargets ?? Array.from(game.user.targets ?? []);
+  const targetCount = requestedTarget ? 1 : currentTargets.length;
+  if (targetCount > 1) return fail("SelectOnlyOneTarget");
+  const targetToken = requestedTarget ?? getSingleTarget();
   if (!targetToken) {
+    if (onComplete) return fail("SelectTarget");
     queuePendingAttack(actor, item, combat, attackMode);
     return;
   }
-  const targetTokens = attackMode === "pull"
+  const targetTokens = requestedTargets ?? (attackMode === "pull"
     ? [targetToken]
     : resolveEffectiveWeaponWielding({ actor, item, hand: getWeaponHand(actor, item) ?? "mainHand" }).usesTwoHands && !characteristicEnabled(item, "armaDeHaste")
     ? [targetToken, ...getLateralEnemies(targetToken)].filter((token, index, tokens) => tokens.findIndex((candidate) => (candidate.document?.id ?? candidate.id) === (token.document?.id ?? token.id)) === index)
-    : [targetToken];
-  return prepareWeaponAttack({ actor, item, targetToken, targetTokens, combat, attackMode });
+    : [targetToken]);
+  return prepareWeaponAttack({ actor, item, targetToken, targetTokens, combat, attackMode, onComplete });
 }
 
-export async function startNaturalAttack({ actor, attack }) {
+export async function startNaturalAttack({ actor, attack, targetToken: requestedTarget = null, onComplete = null } = {}) {
   clearPendingAttack();
+  const fail = (key) => {
+    const result = notify(key);
+    onComplete?.({ status: "failed", reason: key });
+    return result;
+  };
   const combat = game.combat;
-  if (!combat?.started) return notify("CombatRequired");
+  if (!combat?.started) return fail("CombatRequired");
   const attackerToken = getAttackerToken(actor, combat);
   const attackerCombatant = getCombatantForToken(combat, attackerToken);
-  if (!attackerCombatant) return notify("AttackerNotInCombat");
-  if (combat.combatant?.id !== attackerCombatant.id) return notify("NotActiveTurn");
-  if (CombatActionService.getState(attackerCombatant).current < 1) return notify("ActionInsufficient");
+  if (!attackerCombatant) return fail("AttackerNotInCombat");
+  if (combat.combatant?.id !== attackerCombatant.id) return fail("NotActiveTurn");
+  if (CombatActionService.getState(attackerCombatant).current < 1) return fail("ActionInsufficient");
   const item = {
     id: `natural-${attack.id}`,
     name: attack.name,
@@ -770,9 +782,9 @@ export async function startNaturalAttack({ actor, attack }) {
       characteristics: { alcance: { enabled: false }, armaDeHaste: { enabled: false }, recarregar: { enabled: false }, duasMaos: { enabled: false }, puxar: { enabled: false } }
     }
   };
-  const targetTokens = Array.from(game.user.targets ?? []);
-  if (targetTokens.length !== 1) return notify(targetTokens.length ? "SelectOnlyOneTarget" : "SelectTarget");
-  return prepareWeaponAttack({ actor, item, targetToken: targetTokens[0], targetTokens, combat, unarmed: true });
+  const targetTokens = requestedTarget ? [requestedTarget] : Array.from(game.user.targets ?? []);
+  if (targetTokens.length !== 1) return fail(targetTokens.length ? "SelectOnlyOneTarget" : "SelectTarget");
+  return prepareWeaponAttack({ actor, item, targetToken: targetTokens[0], targetTokens, combat, unarmed: true, onComplete });
 }
 
 function norisUnarmedItem(actor, name = "Ataque desarmado") {
