@@ -4,7 +4,7 @@ import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Level } from "level";
-import { SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_DAMAGE_TYPES } from "../module/config/spell-config.mjs";
+import { SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_DAMAGE_TYPES, SPELL_TEST_TIMINGS, SPELL_TEST_ROLLERS, SPELL_TEST_KINDS, SPELL_ROLL_KINDS } from "../module/config/spell-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SYSTEM_ID } from "../module/config/constants.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,8 +21,17 @@ const validOperations = new Set(SPELL_OPERATION_TYPES.map(({ key }) => key));
 const validTargetTypes = new Set(SPELL_TARGET_TYPES.map(({ key }) => key));
 const validRelations = new Set(SPELL_TARGET_RELATIONS.map(({ key }) => key));
 const validDamageTypes = new Set(SPELL_DAMAGE_TYPES.map(({ key }) => key));
+const validTestTimings = new Set(SPELL_TEST_TIMINGS.map(({ key }) => key));
+const validTestRollers = new Set(SPELL_TEST_ROLLERS.map(({ key }) => key));
+const validTestKinds = new Set(SPELL_TEST_KINDS.map(({ key }) => key));
+const validRollKinds = new Set(SPELL_ROLL_KINDS.map(({ key }) => key));
 
 function idFor(kind, value) { return createHash("sha256").update(`${kind}:${value}`).digest("hex").slice(0, 16); }
+function countBy(values) {
+  const counts = {};
+  for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
+  return counts;
+}
 function parseSource() { return JSON.parse(readFileSync(sourcePath, "utf8")); }
 function spellMechanics(record) {
   const targeting = { type: "single", relation: "any", count: 1, rangeMode: "distance", range: 0, areaShape: "radius", areaSize: 0, areaOrigin: "caster", areaAttachment: "fixed" };
@@ -40,20 +49,11 @@ function spellMechanics(record) {
   if (targetCount) { targeting.type = "multiple"; targeting.count = Number(targetCount[1]); }
   if (/inimig/i.test(`${targetText} ${record.effect}`) && !/aliad/i.test(`${targetText} ${record.effect}`)) targeting.relation = "enemy";
   else if (/aliad/i.test(targetText)) targeting.relation = "ally";
-  const defenseMatch = record.effect.match(/teste(?:m|s)? de (Esquiva|Bloqueio|Fortitude|Vontade)/i);
-  let defense = { type: "none", skillKey: "", successOutcome: "avoid", instructions: "" };
-  if (defenseMatch) {
-    const testName = defenseMatch[1].toLocaleLowerCase("pt-BR");
-    const type = ({ esquiva: "esquivar", bloqueio: "bloquear" })[testName] ?? testName;
-    const outcome = /reduzir[^.]*metade|à metade/i.test(record.effect) ? "halfDamage"
-      : /em sucesso[^.]*não|em sucesso[^.]*evit/i.test(record.effect) ? "avoid" : "manual";
-    defense = { type, skillKey: "", successOutcome: outcome, instructions: "" };
-  }
   const dur = record.durationText.match(/(\d+)\s*(turnos?|rodadas?|horas?|minutos?)/i);
   const durationMap = dur ? (/hora/i.test(dur[2]) ? ["hours", Number(dur[1])] : /minuto/i.test(dur[2]) ? ["minutes", Number(dur[1])] : [/rodada/i.test(dur[2]) ? "rounds" : "turns", Number(dur[1])]) : ["instant", 0];
   return {
     actionCost: 1, targeting,
-    defense,
+    defense: { type: "none", skillKey: "", successOutcome: "avoid", instructions: "" },
     concentration: { required: !/instantânea|instantâneo/i.test(record.concentrationText), turns: 0 },
     durationUnit: durationMap[0], durationValue: durationMap[1], durationTurns: ["turns", "rounds"].includes(durationMap[0]) ? durationMap[1] : 0
   };
@@ -104,6 +104,17 @@ export function readSpellSource() {
     if (!record.name || !validSchools.has(record.school) || record.school !== SCHOOL_MAP[record.schoolText]) throw new Error(`Escola ou título inválido: ${record.name || "(vazio)"}`);
     if (!record.mechanicalReview?.baseCategory || (record.mechanicalReview.baseReason != null && typeof record.mechanicalReview.baseReason !== "string")) throw new Error(`${record.name}: revisão mecânica da base ausente no banco-fonte.`);
     if (!record.mechanicalReview?.upgradeCategory || (record.mechanicalReview.upgradeReason != null && typeof record.mechanicalReview.upgradeReason !== "string")) throw new Error(`${record.name}: revisão mecânica do aprimoramento ausente no banco-fonte.`);
+    if (!Array.isArray(record.mechanicalMapping?.rollTests) || !Array.isArray(record.mechanicalMapping?.rolls) || !record.mechanicalReview?.rollsReviewed) throw new Error(`${record.name}: auditoria explícita de testes e rolagens ausente no banco-fonte.`);
+    for (const entry of record.mechanicalMapping.rollTests) {
+      if (!entry.id || !validTestKinds.has(entry.kind) || !validTestTimings.has(entry.timing) || !validTestRollers.has(entry.roller)) throw new Error(`${record.name}: teste configurado com tipo/momento/responsável inválido.`);
+      if (entry.kind === "skill" && !entry.skillKey) throw new Error(`${record.name}: teste de perícia sem chave explícita.`);
+      if (["unmapped", "attribute", "fixedThreshold"].includes(entry.kind) && !entry.manualReason) throw new Error(`${record.name}: teste sem fluxo correspondente deve informar a lacuna.`);
+    }
+    for (const roll of record.mechanicalMapping.rolls) {
+      if (!roll.id || !/^\d+d\d+(?:\s*[+-]\s*\d+)?$/i.test(roll.formula) || !validTestTimings.has(roll.timing) || !validTestRollers.has(roll.roller) || !validRollKinds.has(roll.kind) || !["automatic", "manual", "effect"].includes(roll.execution)) throw new Error(`${record.name}: rolagem configurada com fórmula/momento/responsável inválido.`);
+      if (roll.execution === "manual" && !roll.manualReason) throw new Error(`${record.name}: rolagem manual sem motivo específico.`);
+      if (roll.sourcePart === "upgrade" && roll.execution === "automatic" && !roll.upgradeId) throw new Error(`${record.name}: rolagem de aprimoramento automática sem vínculo à seleção do aprimoramento.`);
+    }
     for (const field of ["costText", "castingText", "concentrationText", "durationText", "description", "effect", "upgrade"]) if (typeof record[field] !== "string" || !record[field].trim()) throw new Error(`${record.name}: campo-fonte ausente: ${field}`);
     if (!Number.isInteger(record.manaCost) || record.manaCost < 0) throw new Error(`${record.name}: custo de mana inválido.`);
     if (record.targetText && typeof record.targetText !== "string") throw new Error(`${record.name}: Alvo inválido.`);
@@ -118,11 +129,21 @@ export function createSpellPackItems(source) {
     const upgrades = upgradeMechanics(record);
     const review = reviewFor(record, effects, upgrades);
     const mapping = record.mechanicalMapping ?? {};
+    const rollTests = mapping.rollTests.map((entry) => ({ ...entry }));
+    const defenseTest = rollTests.find(({ handledByDefense }) => handledByDefense);
+    const configuredDefense = defenseTest ? {
+      ...(mapping.mechanics?.defense ?? {}),
+      type: mapping.mechanics?.defense?.type ?? (defenseTest.kind === "skill" ? defenseTest.skillKey : "manual"),
+      skillKey: mapping.mechanics?.defense?.skillKey ?? (defenseTest.kind === "skill" ? defenseTest.skillKey : ""),
+      testId: defenseTest.id,
+      successOutcome: mapping.mechanics?.defense?.successOutcome ?? defenseTest.successOutcome ?? "manual",
+      instructions: mapping.mechanics?.defense?.instructions ?? defenseTest.manualReason ?? ""
+    } : mapping.mechanics?.defense ?? null;
     const mechanics = {
       ...spellMechanics(record), ...mapping.mechanics,
-      effects, upgrades,
+      ...(configuredDefense ? { defense: configuredDefense } : {}),
+      effects, upgrades, rollTests, rolls: mapping.rolls.map((entry) => ({ ...entry })),
       ...(mapping.mechanics?.targeting ? { targeting: { ...spellMechanics(record).targeting, ...mapping.mechanics.targeting } } : {}),
-      ...(mapping.mechanics?.defense ? { defense: { ...spellMechanics(record).defense, ...mapping.mechanics.defense } } : {}),
       ...(mapping.mechanics?.concentration ? { concentration: { ...spellMechanics(record).concentration, ...mapping.mechanics.concentration } } : {})
     };
     return {
@@ -150,6 +171,17 @@ export function renderSpellAudit(source, items) {
   const review = items.map((item) => ({ item, review: item.flags[SYSTEM_ID].spellAutomationReview }));
   const totals = Object.fromEntries(["structured", "mixed", "manual"].map((status) => [status, review.filter(({ review: entry }) => entry.status === status).length]));
   const operationCounts = {};
+  const testEntries = items.flatMap((item) => item.system.mechanics.rollTests.map((test) => ({ item, test })));
+  const rollEntries = items.flatMap((item) => item.system.mechanics.rolls.map((roll) => ({ item, roll })));
+  const testTimingCounts = countBy(testEntries.map(({ test }) => test.timing));
+  const testKindCounts = countBy(testEntries.map(({ test }) => test.kind));
+  const rollExecutionCounts = countBy(rollEntries.map(({ roll }) => roll.execution));
+  const rollTimingCounts = countBy(rollEntries.map(({ roll }) => roll.timing));
+  const manualTests = testEntries.filter(({ item, test }) => {
+    if (test.handledByDefense || test.handledByPeriodicEffect) return false;
+    if (["attribute", "fixedThreshold", "unmapped"].includes(test.kind)) return true;
+    return !["onCast", "turnStart"].includes(test.timing) || (test.timing === "turnStart" && !item.system.mechanics.durationTurns);
+  });
   for (const { item } of review) for (const effect of [...item.system.mechanics.effects, ...item.system.mechanics.upgrades.flatMap(({ effects: entries }) => entries)]) operationCounts[effect.type] = (operationCounts[effect.type] ?? 0) + 1;
   const sourceFields = Object.fromEntries(["targetText", "rangeText", "materialText"].map((field) => [field, source.filter((record) => Boolean(record[field])).length]));
   const lines = [
@@ -166,6 +198,20 @@ export function renderSpellAudit(source, items) {
     `- Totalmente estruturadas: ${totals.structured}.`,
     `- Mistas (parte estruturada com subefeito ou aprimoramento manual): ${totals.mixed}.`,
     `- Totalmente manuais: ${totals.manual}.`, "",
+    "## Testes e rolagens da fonte", "",
+    "- Testes de conjuração: " + items.length + "; o fluxo existente usa a perícia da escola em personagens e Ataque Mágico simplificado em NPCs, sem repetir a rolagem.",
+    "- Testes de efeito configurados: " + testEntries.length + " em " + new Set(testEntries.map(({ item }) => item.name)).size + " magias.",
+    "- Defesa/resistência imediata integrada: " + testEntries.filter(({ test }) => test.handledByDefense).length + "; cada alvo rola separadamente no fluxo de defesa da conjuração.",
+    "- Testes por tipo: perícia " + (testKindCounts.skill ?? 0) + " (" + ((testKindCounts.skill ?? 0) - testEntries.filter(({ test }) => test.handledByDefense).length) + " independentes da defesa); defesa/resistência " + testEntries.filter(({ test }) => test.handledByDefense).length + "; atributo " + (testKindCounts.attribute ?? 0) + "; limiar fixo " + (testKindCounts.fixedThreshold ?? 0) + "; sem chave suportada " + (testKindCounts.unmapped ?? 0) + ".",
+    "- Momentos dos testes: " + Object.entries(testTimingCounts).map(([key, count]) => key + " " + count).join("; ") + ".",
+    "- Testes de turno agendados: " + testEntries.filter(({ item, test }) => test.timing === "turnStart" && !test.handledByPeriodicEffect && item.system.mechanics.durationTurns > 0 && test.kind === "skill").length + "; testes que continuam manuais: " + manualTests.length + ".",
+    "- Rolagens configuradas: " + rollEntries.length + "; executadas pela operação estruturada " + (rollExecutionCounts.effect ?? 0) + "; roll-only automática " + (rollExecutionCounts.automatic ?? 0) + "; manual " + (rollExecutionCounts.manual ?? 0) + ".",
+    "- Momentos das rolagens: " + Object.entries(rollTimingCounts).map(([key, count]) => key + " " + count).join("; ") + ".", "",
+    "### Testes que continuam manuais", "",
+    ...manualTests.map(({ item, test }) => "- **" + item.name + "** — " + (test.skillLabel || test.skillKey || test.name) + ": " + (test.trigger || test.timing) + ". " + (test.manualReason || "O serviço não recebe o evento indicado nem os dados para determinar quem rola; a fonte não define alternativa configurável.")), "",
+    "### Rolagens que continuam manuais", "",
+    ...rollEntries.filter(({ roll }) => roll.execution === "manual").map(({ item, roll }) => "- **" + item.name + "** — " + roll.formula + " (" + (roll.trigger || roll.timing) + "). " + roll.manualReason), "",
+    "As rolagens manuais mantêm fórmula, momento e motivo no Item e no chat. O teste de conjuração e os testes do efeito usam etapas distintas; um teste de defesa configurado não repete o teste da escola.", "",
     "Classificação: `generator-operation-unconfigured` = 0 após revisar as magias manuais; não restou efeito explicitamente especificado e integralmente coberto por serviço que esteja manual apenas por falta de mapeamento. `service-gap-*` identifica limites concretos do executor; `source-ambiguous` identifica parâmetro ausente/indeterminado; `partially-structured-with-manual-remainder` indica que a operação aplicada convive com uma consequência manual.", "",
     "Classes do motivo da parte-base manual ou parcial:", "",
     ...Object.entries(review.reduce((counts, { review: entry }) => { if (entry.baseReasonClass && entry.baseReasonClass !== "structured") counts[entry.baseReasonClass] = (counts[entry.baseReasonClass] ?? 0) + 1; return counts; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([category, count]) => `- \`${category}\`: ${count}`), "",
@@ -206,6 +252,10 @@ export function validatePack(source, items, folders) {
     for (const upgrade of item.system.mechanics.upgrades) {
       if (!Number.isInteger(upgrade.maxApplications) || upgrade.maxApplications < 0 || !Number.isInteger(upgrade.durationTurnsIncrease ?? 0) || Number(upgrade.durationTurnsIncrease ?? 0) < 0) throw new Error(`${item.name}: configuração de aprimoramento inválida.`);
     }
+    const testIds = item.system.mechanics.rollTests.map(({ id }) => id);
+    if (new Set(testIds).size !== testIds.length) throw new Error(`${item.name}: IDs de teste duplicados.`);
+    const rollIds = item.system.mechanics.rolls.map(({ id }) => id);
+    if (new Set(rollIds).size !== rollIds.length) throw new Error(`${item.name}: IDs de rolagem duplicados.`);
     const review = item.flags[SYSTEM_ID].spellAutomationReview;
     if (review.reasons.some((reason) => reason.length < 50)) throw new Error(`${item.name}: motivo manual ausente/inútil.`);
     const baseManual = item.system.mechanics.effects.some(({ type }) => type === "manual");
@@ -227,7 +277,25 @@ export function summarizeSpellCoverage(items) {
       operations[effect.type] = (operations[effect.type] ?? 0) + 1;
     }
   }
-  return { ...status, operations };
+  const tests = items.flatMap((item) => item.system.mechanics.rollTests);
+  const rolls = items.flatMap((item) => item.system.mechanics.rolls);
+  return {
+    ...status,
+    operations,
+    tests: {
+      spells: items.filter((item) => item.system.mechanics.rollTests.length).length,
+      effectTests: tests.length,
+      timing: countBy(tests.map(({ timing }) => timing)),
+      kinds: countBy(tests.map(({ kind }) => kind)),
+      immediateDefense: tests.filter(({ handledByDefense }) => handledByDefense).length,
+      scheduledTurnStart: tests.filter(({ timing, handledByPeriodicEffect }) => timing === "turnStart" && !handledByPeriodicEffect).length
+    },
+    rolls: {
+      configured: rolls.length,
+      execution: countBy(rolls.map(({ execution }) => execution)),
+      timing: countBy(rolls.map(({ timing }) => timing))
+    }
+  };
 }
 
 async function pathExists(path) { try { await stat(path); return true; } catch (error) { if (error.code === "ENOENT") return false; throw error; } }

@@ -58,7 +58,18 @@ test("operações cobertas correspondem a serviços existentes e o restante tem 
   assert.deepEqual(counts, { structured: 11, mixed: 4, manual: 140 });
   assert.deepEqual(summarizeSpellCoverage(items), {
     structured: 11, mixed: 4, manual: 140,
-    operations: { barrier: 4, evasion: 1, armorReduction: 2, guardian: 1, counterspell: 2, silentVeil: 1, damage: 8, heal: 4, modifier: 2, manual: 142 }
+    operations: { barrier: 4, evasion: 1, armorReduction: 2, guardian: 1, counterspell: 2, silentVeil: 1, damage: 8, modifier: 2, heal: 4, manual: 142 },
+    tests: {
+      spells: 58, effectTests: 58,
+      timing: { movementAttempt: 3, onCast: 32, turnStart: 9, otherEvent: 10, attack: 3, observation: 1 },
+      kinds: { skill: 55, fixedThreshold: 1, unmapped: 2 },
+      immediateDefense: 32, scheduledTurnStart: 8
+    },
+    rolls: {
+      configured: 144,
+      execution: { manual: 71, automatic: 61, effect: 12 },
+      timing: { attack: 14, movementAttempt: 7, onCast: 88, turnStart: 35 }
+    }
   });
   for (const item of items) {
     const review = item.flags["contos-de-mar-e-terra"].spellAutomationReview;
@@ -94,6 +105,28 @@ test("operações cobertas correspondem a serviços existentes e o restante tem 
   assert.equal(byName("Escudo arcano").system.mechanics.upgrades[0].maxApplications, 0);
   assert.equal(byName("Globo de energia").system.mechanics.upgrades[0].maxApplications, 0);
   assert.equal(byName("Limiar de Fogo e Gelo").system.mechanics.effects[0].type, "manual");
+});
+
+test("testes e rolagens explícitos são transferidos para cada Item sem regex de execução", () => {
+  for (const record of source) {
+    const item = byName(record.name);
+    assert.deepEqual(item.system.mechanics.rollTests, record.mechanicalMapping.rollTests, record.name);
+    assert.deepEqual(item.system.mechanics.rolls, record.mechanicalMapping.rolls, record.name);
+    assert.equal(record.mechanicalReview.rollsReviewed, true, record.name);
+    for (const testConfig of item.system.mechanics.rollTests) {
+      assert.ok(testConfig.id);
+      assert.ok(testConfig.timing);
+      if (testConfig.handledByDefense) assert.equal(item.system.mechanics.defense.testId, testConfig.id);
+    }
+  }
+  assert.equal(byName("Incendiar").system.mechanics.rollTests.find(({ handledByPeriodicEffect }) => handledByPeriodicEffect).skillKey, "fortitude");
+  assert.equal(byName("Duplicata imperfeita").system.mechanics.rollTests[0].threshold, 30);
+  assert.ok(byName("Duplicata imperfeita").system.mechanics.rollTests[0].manualReason);
+  for (const item of items) {
+    for (const roll of item.system.mechanics.rolls) {
+      if (roll.sourcePart === "upgrade" && !roll.upgradeId) assert.equal(roll.execution, "manual", `${item.name}: não rolar aprimoramento sem seleção vinculada`);
+    }
+  }
 });
 
 test("gerar novamente produz os mesmos documentos e pastas sem duplicação", async () => {

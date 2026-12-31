@@ -881,7 +881,9 @@
         "EffectApplyFailed": "efeito não pôde ser aplicado",
         "EffectRemoveFailed": "efeito não pôde ser removido",
         "ManualResolution": "Resolução manual",
-        "ManualResolutionFallback": "Consulte o efeito da magia."
+        "ManualResolutionFallback": "Consulte o efeito da magia.",
+        "ManualRollResult": "Rolagem exibida; aplique a consequência manual descrita pela magia.",
+        "ManualRollInstructions": "Testes e rolagens pendentes"
       },
       "Notifications": {
         "invalidSpell": "Item de magia inválido.",
