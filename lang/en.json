@@ -525,7 +525,7 @@
         "Types": { "EffectRoll": "Effect roll", "Damage": "Damage", "Resource": "Resource", "DamageReduction": "Damage reduction", "Modifier": "Bonus / penalty", "Attack": "Attack", "Movement": "Movement", "ConditionAdd": "Apply condition", "ConditionRemove": "Remove condition", "Manual": "Manual instruction" },
         "Targets": { "Self": "Character self", "Selected": "Selected token", "Multiple": "Multiple selected tokens", "Area": "Circular area", "Manual": "Choose token on activation", "EventTargets": "Targets hit by the event" },
         "ModifierModes": { "Numeric": "Numeric bonus or penalty", "Advantage": "Advantage", "Disadvantage": "Disadvantage" },
-        "Triggers": { "Activation": "On activation / manual", "CombatStart": "Combat start", "TurnStart": "Turn start", "RoundStart": "Round start", "TurnEnd": "Turn end", "AttackHit": "After a hit", "Reaction": "Reaction (manual trigger)" },
+        "Triggers": { "Activation": "On activation / manual", "CombatStart": "Combat start", "TurnStart": "Turn start", "RoundStart": "Round start", "TurnEnd": "Turn end", "AttackHit": "After a hit", "DefenseBlockWon": "After winning a Block contest", "DefenseDodgeWon": "After winning a Dodge contest", "Reaction": "Reaction (manual trigger)" },
         "UseResets": { "Never": "Do not restore automatically", "TurnStart": "Restore at turn start", "RoundStart": "Restore at round start", "CombatStart": "Restore at combat start" },
         "Relations": { "Any": "Any", "Self": "User", "Ally": "Ally by token disposition", "Enemy": "Enemy by token disposition" },
         "AreaOrigins": { "User": "User token", "Selected": "Selected token" },

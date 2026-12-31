@@ -392,10 +392,10 @@ async function requestDefense({ combatantId, defenderId, requestId, projectile =
 
 async function resolveDefense({ targetCombatant, targetActor, attacker, item, attack, projectile = false, spell = null, allowedDefenses = null, dialogContext = null }) {
   const state = CombatActionService.getState(targetCombatant);
-  if (state.reserved <= 0) return { defense: null, reason: "noReserved" };
+  if (state.reserved <= 0) return { defense: null, reason: "noReserved", choice: "none" };
   const requestId = foundry.utils.randomID();
   const responsible = getActorUpdateAuthority(targetActor);
-  if (!responsible) return { defense: null, reason: "noReserved" };
+  if (!responsible) return { defense: null, reason: "noReserved", choice: "none" };
   const respond = (payload) => game.socket.emit(SOCKET_CHANNEL, { type: "combat-defense-response", requestId, requesterId: game.user.id, ...payload });
   let response;
   if (responsible.id === game.user.id) {
@@ -538,10 +538,13 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         }
         await updateSkillRollMessage(attackMessage, "AttackMiss");
         if (attackMode === "pull") await sendPullOutcomeToChat({ actor, attackerName, defenderName, weaponName: item.name, attack });
+        // A failed attack roll never enters a defense contest, so it has no
+        // resolved-defense event to publish.
         return;
       }
       let anyHit = false;
       const effectiveHitTargets = new Set();
+      const resolvedDefenseEvents = [];
       let sharedDamage = null;
       let sharedBaseDamage = null;
       const multiTargetAttack = selectedTargets.length > 1;
@@ -572,6 +575,45 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         const { defense, reason } = defenseResult;
         const outcome = compareAttackAndDefense(attack, defense);
         const finalOutcome = { ...outcome, reason: defense ? outcome.reason : reason };
+        const defenderToken = currentTargetCombatant.token?.object ?? currentTargetToken;
+        const defenderTokenDocument = defenderToken?.document ?? defenderToken;
+        const attackerTokenDocument = attackerToken?.document ?? attackerToken;
+        const defenseType = defenseResult.choice ?? "none";
+        const defenderAuthority = getActorUpdateAuthority(currentTargetCombatant.actor);
+        const resolvedDefenseEvent = {
+          eventType: "attackDefenseResolved",
+          eventId: `${norisAttackId}:defense:${defenderTokenDocument?.uuid ?? currentTargetCombatant.id}`,
+          attackId: norisAttackId,
+          phase: "afterDamage",
+          attackerActor: actor,
+          attackerActorUuid: actor.uuid ?? null,
+          attackerToken,
+          attackerTokenUuid: attackerTokenDocument?.uuid ?? null,
+          defenderActor: currentTargetCombatant.actor,
+          defenderActorUuid: currentTargetCombatant.actor.uuid ?? null,
+          defenderToken,
+          defenderTokenUuid: defenderTokenDocument?.uuid ?? null,
+          attackItem: item,
+          attackItemUuid: item?.uuid ?? null,
+          attackItemName: item?.name ?? "",
+          attackItemType: item?.type ?? "",
+          actionType: attackMode === "pull" ? "pullAttack" : attackMode === "golpeDeRetaguarda" ? "rearStrike" : thrownAttack ? "thrownAttack" : reaction ? "reactionAttack" : "weaponAttack",
+          attackMode,
+          thrownAttack: thrownAttack === true,
+          reaction: reaction === true,
+          combinedAttack: combinedAttack === true,
+          physicalProjectile: isPhysicalProjectileAttack(item, { thrownAttack }),
+          defenseType,
+          attackRoll: serializableRollResult(attack),
+          defenseRoll: defense ? serializableRollResult(defense) : null,
+          comparisonResult: { ...finalOutcome },
+          attackDegree: attack?.degree ?? null,
+          defenseDegree: defense?.degree ?? null,
+          attackerAuthorityId: getActorUpdateAuthority(actor)?.id ?? null,
+          defenderAuthorityId: defenderAuthority?.id ?? null,
+          damageApplied: false
+        };
+        resolvedDefenseEvents.push(resolvedDefenseEvent);
         if (defense) await updateDefenseOutcome({ ...defenseResult, outcome: finalOutcome });
         else if (!multiTargetAttack) await updateSkillRollMessage(attackMessage, outcomeKey(finalOutcome));
         const effectiveHit = finalOutcome.winner === "attack";
@@ -626,6 +668,7 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         if (!damage) continue;
         const resolvedDamage = DamageReductionService.resolveDamageReduction({ groups: damage.groups, actor: currentTargetCombatant.actor });
         const damageApplication = await DamageApplicationService.applyDamage({ actor: currentTargetCombatant.actor, combatant: currentTargetCombatant, sourceToken: attackerToken, amount: resolvedDamage.totalFinalDamage, damageGroups: resolvedDamage.groups });
+        resolvedDefenseEvent.damageApplied = Number(damageApplication?.appliedDamage) > 0;
         await DamageRollService.sendDamageToChat({ ...damage, ...resolvedDamage }, { attackerName, defenderName: combatantDisplayName(currentTargetCombatant, currentTargetCombatant.actor), item, damageApplication });
       }
       // A single attack may resolve against several targets. Record one
@@ -643,6 +686,9 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         }
       }
       if (anyHit) await recordNorisFrenzyHit(combat, actor, { attackId: norisAttackId, melee: !isPhysicalProjectileAttack(item, { thrownAttack }) });
+      // Emit only after every original target outcome and damage application
+      // for this attack have finished. Consumers cannot change this attack.
+      for (const event of resolvedDefenseEvents) Hooks.callAll("cmetCombatDefenseResolved", event);
       Hooks.callAll("cmetAttackConfirmed", {
         attackId: norisAttackId,
         actor,

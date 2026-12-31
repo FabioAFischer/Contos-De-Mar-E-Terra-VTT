@@ -178,6 +178,17 @@ function validateSourceItems(items, manifest) {
       throw new Error(`Categoria incorreta em ${item.name}: esperado ${expectedCategory(item, manifest)}, encontrado ${item.category}.`);
     }
     if (!allowedCategories.has(item.category)) throw new Error(`Categoria não aceita pelo modelo em ${item.name}: ${item.category}`);
+    if (item.upgradeDefinitions !== undefined) {
+      if (!Array.isArray(item.upgradeDefinitions)) throw new Error(`Catálogo de aprimoramentos inválido em ${item.name}.`);
+      const upgradeIds = new Set();
+      for (const definition of item.upgradeDefinitions) {
+        if (!definition || typeof definition.id !== "string" || !definition.id.trim() || upgradeIds.has(definition.id)
+          || typeof definition.name !== "string" || !definition.name.trim()) {
+          throw new Error(`Definição de aprimoramento inválida ou duplicada em ${item.name}.`);
+        }
+        upgradeIds.add(definition.id);
+      }
+    }
     const expectedPath = item.name.match(/\s+[—–-]\s+aprimoramento de\s+(.+)$/i)?.[1] ?? "";
     if ((item.path ?? "") !== expectedPath) throw new Error(`Árvore/path não preservado em ${item.name}.`);
     sourceCostValue(item.costText, item.name);
@@ -222,11 +233,18 @@ function validateStructuredResolution(item, resolution) {
     throw new Error(`${field} ${detail} em ${item.name} (${resolution.name}).`);
   };
   const type = resolution.type;
+  if (["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
+    && (type !== "resource" || resolution.targetMode !== "self")) {
+    fail("Gatilho de defesa", "exige uma operação resource direcionada ao próprio Actor");
+  }
   if (resolution.targetMode === "eventTargets") {
     if (resolution.trigger !== "attackHit") fail("Gatilho de alvo do evento", "deve ser attackHit");
     if (!["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(type)) {
       fail("Operação compatível com alvos do evento");
     }
+  }
+  if (resolution.upgradeId && !(item.upgradeDefinitions ?? []).some((definition) => definition.id === resolution.upgradeId)) {
+    fail("Aprimoramento", "sem definição correspondente");
   }
   if (type === "effectRoll") {
     if (!validSimpleFormula(resolution.formula)) fail("Fórmula de rolagem");
@@ -368,7 +386,10 @@ function validateSourceResolutions(item) {
       const eventTriggered = resolution.trigger === "attackHit"
         && resolution.targetMode === "eventTargets"
         && ["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type);
-      if (!checkmarkSynchronized && !eventTriggered) throw new Error(`A resolução passiva de ${item.name} (${resolution.name}) não é sincronizada pelo checkmark nem vinculada a um evento compatível.`);
+      const resolvedDefense = ["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
+        && resolution.type === "resource"
+        && resolution.targetMode === "self";
+      if (!checkmarkSynchronized && !eventTriggered && !resolvedDefense) throw new Error(`A resolução passiva de ${item.name} (${resolution.name}) não é sincronizada pelo checkmark nem vinculada a um evento compatível.`);
     }
   }
 
@@ -442,6 +463,7 @@ export function createCommonAbilityPackItems(items, manifest) {
       category: item.category,
       activationType: activationTypeFor(item.typeText),
       active: false,
+      ...(item.upgradeDefinitions?.length ? { upgradeDefinitions: item.upgradeDefinitions } : {}),
       manualResolutions: item.manualResolutions.map((resolution) => resolution.requiresAcquiredUpgrade === true
         ? { ...resolution, requiresAcquiredUpgrade: true }
         : resolution),

@@ -16,6 +16,8 @@ let attackRolls;
 let chatId;
 let dialogWaits;
 let notifications;
+let defenseEvents;
+let damageCardsAtDefenseEvent;
 
 class DialogV2Mock {
   constructor(options) {
@@ -101,6 +103,8 @@ function setup({ attackResults = [50, 50], targetReserved = 0, targetX = 100, ma
   attackRolls = [...attackResults];
   chatId = 0;
   notifications = [];
+  defenseEvents = [];
+  damageCardsAtDefenseEvent = [];
 
   const main = makeWeapon({ id: "weapon-main", name: "Adaga principal", skill: "arcos", special: mainSpecial });
   const off = makeWeapon({ id: "weapon-off", name: "Adaga secundária", skill: "laminas", special: offSpecial });
@@ -219,8 +223,17 @@ function setup({ attackResults = [50, 50], targetReserved = 0, targetX = 100, ma
     }
   };
   globalThis.ui = { notifications: { warn(message) { notifications.push(message); }, info() {} } };
-  globalThis.Hooks = { on() {}, off() {}, callAll() {} };
-  return { actor, main, off, combat, attackerActions, targetActions, targetActor, targetToken, flags, notifications, get lastMoveOptions() { return lastMoveOptions; } };
+  globalThis.Hooks = {
+    on() {},
+    off() {},
+    callAll(event, payload) {
+      if (event === "cmetCombatDefenseResolved") {
+        defenseEvents.push(payload);
+        damageCardsAtDefenseEvent.push(damageCards.length);
+      }
+    }
+  };
+  return { actor, main, off, combat, attackerActions, targetActions, targetActor, targetToken, flags, notifications, defenseEvents, damageCardsAtDefenseEvent, get lastMoveOptions() { return lastMoveOptions; } };
 }
 
 function form() {
@@ -357,6 +370,95 @@ test("primeiro ataque defendido não impede a segunda rolagem", async () => {
   assert.equal(setupData.attackerActions.current, 0);
   assert.equal(setupData.targetActions.reserved, 0);
   assert.equal(damageCards.length, 1);
+});
+
+test("publica o resultado final de Bloqueio depois de resolver o dano original", async () => {
+  const setupData = setup({ attackResults: [50, 50], targetReserved: 1 });
+  const attack = startWeaponAttack({ actor: setupData.actor, item: setupData.main, targetToken: setupData.targetToken });
+  await Promise.resolve();
+  const attackRoll = rollDialog(dialogs[0]);
+  await new Promise((resolve) => setImmediate(resolve));
+  await dialogs[1].options.submit("block");
+  await rollDialog(dialogs[2]);
+  await attackRoll;
+  await attack;
+
+  assert.equal(setupData.defenseEvents.length, 1);
+  const event = setupData.defenseEvents[0];
+  assert.equal(event.eventType, "attackDefenseResolved");
+  assert.equal(event.phase, "afterDamage");
+  assert.match(event.eventId, new RegExp(`^${event.attackId}:defense:`));
+  assert.equal(event.defenseType, "block");
+  assert.ok(event.defenseRoll);
+  assert.deepEqual(event.comparisonResult, { winner: "defense", reason: "absoluteTie" });
+  assert.equal(event.attackerActor, setupData.actor);
+  assert.equal(event.defenderActor, setupData.targetActor);
+  assert.equal(event.attackItem, setupData.main);
+  assert.equal(event.damageApplied, false);
+  assert.deepEqual(setupData.damageCardsAtDefenseEvent, [0]);
+});
+
+test("evento de Esquiva preserva vitória do atacante e só é emitido após seu dano", async () => {
+  const setupData = setup({ attackResults: [1, 50], targetReserved: 1 });
+  const attack = startWeaponAttack({ actor: setupData.actor, item: setupData.main, targetToken: setupData.targetToken });
+  await Promise.resolve();
+  const attackRoll = rollDialog(dialogs[0]);
+  await new Promise((resolve) => setImmediate(resolve));
+  await dialogs[1].options.submit("dodge");
+  await rollDialog(dialogs[2]);
+  await attackRoll;
+  await attack;
+
+  assert.equal(setupData.defenseEvents.length, 1);
+  assert.equal(setupData.defenseEvents[0].defenseType, "dodge");
+  assert.equal(setupData.defenseEvents[0].comparisonResult.winner, "attack");
+  assert.equal(setupData.defenseEvents[0].damageApplied, true);
+  assert.deepEqual(setupData.damageCardsAtDefenseEvent, [1]);
+});
+
+test("rolagem de defesa cancelada resulta em defesa nenhuma e não mascara vitória do ataque", async () => {
+  const setupData = setup({ attackResults: [50, 1], targetReserved: 1 });
+  const attack = startWeaponAttack({ actor: setupData.actor, item: setupData.main, targetToken: setupData.targetToken });
+  await Promise.resolve();
+  const attackRoll = rollDialog(dialogs[0]);
+  await new Promise((resolve) => setImmediate(resolve));
+  await dialogs[1].options.submit("block");
+  dialogs[2].close();
+  await attackRoll;
+  await attack;
+
+  assert.equal(setupData.defenseEvents.length, 1);
+  assert.equal(setupData.defenseEvents[0].defenseType, "none");
+  assert.equal(setupData.defenseEvents[0].defenseRoll, null);
+  assert.equal(setupData.defenseEvents[0].comparisonResult.winner, "attack");
+  assert.equal(setupData.defenseEvents[0].damageApplied, true);
+});
+
+test("rolagem de defesa malsucedida não é confundida com disputa vencida", async () => {
+  const setupData = setup({ attackResults: [50, 80], targetReserved: 1 });
+  const attack = startWeaponAttack({ actor: setupData.actor, item: setupData.main, targetToken: setupData.targetToken });
+  await Promise.resolve();
+  const attackRoll = rollDialog(dialogs[0]);
+  await new Promise((resolve) => setImmediate(resolve));
+  await dialogs[1].options.submit("block");
+  await rollDialog(dialogs[2]);
+  await attackRoll;
+  await attack;
+
+  assert.equal(setupData.defenseEvents.length, 1);
+  assert.equal(setupData.defenseEvents[0].defenseType, "block");
+  assert.equal(setupData.defenseEvents[0].defenseRoll.success, false);
+  assert.equal(setupData.defenseEvents[0].comparisonResult.winner, "attack");
+});
+
+test("ataque que falha antes da disputa não emite evento de defesa", async () => {
+  const setupData = setup({ attackResults: [80], targetReserved: 1 });
+  const attack = startWeaponAttack({ actor: setupData.actor, item: setupData.main, targetToken: setupData.targetToken });
+  await Promise.resolve();
+  await rollDialog(dialogs[0]);
+  await attack;
+
+  assert.deepEqual(setupData.defenseEvents, []);
 });
 
 test("cancelar antes da primeira rolagem não consome ação nem abre a segunda", async () => {
