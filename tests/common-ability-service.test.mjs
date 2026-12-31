@@ -12,6 +12,14 @@ globalThis.foundry = {
   applications: { api: { DialogV2: class { constructor(options) { this.options = options; } render() { return this; } } } }
 };
 globalThis.ui = { notifications: { warn() {} } };
+const testHookListeners = new Map();
+globalThis.Hooks = {
+  on(event, callback) {
+    const handlers = testHookListeners.get(event) ?? [];
+    handlers.push(callback);
+    testHookListeners.set(event, handlers);
+  }
+};
 let nextDialogResult = "__auto__";
 let lastDialogOptions = null;
 globalThis.foundry.applications.api.DialogV2.wait = async (options) => {
@@ -28,10 +36,14 @@ globalThis.foundry.applications.api.DialogV2.wait = async (options) => {
 const {
   canUseCommonAbility,
   executeCommonAbility,
+  executeCommonAbilityPassiveManual,
+  executeCommonAbilityReaction,
+  getCommonAbilityReactionAvailability,
   getCommonAbilityActivationType,
   getCommonAbilityRollContext,
   isCommonAbilityPassive,
   isCommonAbilityTestConfigured,
+  reconcileCommonAbilityPassiveEffects,
   registerCommonAbilityHooks,
   publishCommonAbilityResolution,
   toggleCommonAbility
@@ -44,9 +56,13 @@ function commonAbility(overrides = {}) {
   const updates = [];
   const actor = {
     id: "actor-1",
+    uuid: "Actor.actor-1",
     name: "Aventureiro",
     isOwner: true,
-    testUserPermission: () => true
+    testUserPermission: () => true,
+    flags: {},
+    getFlag(_scope, key) { return this.flags[key] ?? null; },
+    async setFlag(_scope, key, value) { this.flags[key] = structuredClone(value); }
   };
   const item = {
     id: "item-1",
@@ -104,6 +120,100 @@ test("passiva persiste somente na cópia embedded e pode ser ligada/desligada", 
   assert.equal(original.active, false);
   assert.equal(await toggleCommonAbility({ item, active: false }), false);
   assert.equal(item.system.active, false);
+});
+
+test("reconciliação após recarga preserva uma única fonte persistente da passiva", async () => {
+  const { actor, item } = commonAbility({ activationType: "passiva", active: true, manualResolutions: [
+    { id: "reload-bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "add", modifierValue: 4 }
+  ] });
+  actor.items = { contents: [item] };
+  game.users = [{ id: game.user.id, active: true, isGM: false }];
+  const first = await reconcileCommonAbilityPassiveEffects([actor]);
+  const second = await reconcileCommonAbilityPassiveEffects([actor]);
+  const modifiers = actor.getFlag(game.system.id, "spellModifiers");
+  assert.equal(first.length, 1);
+  assert.equal(second[0].result.unchanged, true);
+  assert.equal(modifiers.filter((entry) => entry.sourceKind === "commonAbility").length, 1);
+  delete game.users;
+});
+
+test("passiva mantém efeitos incompatíveis para execução manual e só os executa após confirmação", async () => {
+  const { actor, item } = commonAbility({ activationType: "passiva", manualResolutions: [
+    { id: "passive-manual", type: "manual", description: "Aplicar depois de avaliar a situação." },
+    { id: "passive-bonus", type: "modifier", trigger: "activation", modifierSkill: "fortitude", modifierMode: "advantage" }
+  ] });
+  const messages = [];
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async (data) => { messages.push(data); return data; } };
+  nextDialogResult = null;
+  assert.equal(await executeCommonAbilityPassiveManual({ actor, item }), null);
+  assert.equal(messages.length, 0);
+  nextDialogResult = { groupName: "operation:passive-manual", targetId: "" };
+  const result = await executeCommonAbilityPassiveManual({ actor, item });
+  assert.equal(result.manual, true);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].content, /Aplicar depois de avaliar a situação/);
+});
+
+test("reações disponíveis são confirmadas antes de executar e cancelar não consome usos", async () => {
+  const { actor, item } = commonAbility({ activationType: "ativa", manualResolutions: [
+    { id: "reaction-effect", type: "manual", trigger: "reaction", maxUses: 1, description: "Bloquear a passagem." }
+  ] });
+  let messageCount = 0;
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async () => { messageCount++; return {}; } };
+  assert.equal(getCommonAbilityReactionAvailability({ actor, item }).available, true);
+  nextDialogResult = null;
+  assert.equal(await executeCommonAbilityReaction({ actor, item }), null);
+  assert.equal(actor.getFlag(game.system.id, "commonAbilityUses"), null);
+  assert.equal(messageCount, 0);
+
+  nextDialogResult = { groupName: "operation:reaction-effect", targetId: "" };
+  const result = await executeCommonAbilityReaction({ actor, item });
+  assert.equal(result.manual, true);
+  assert.equal(actor.getFlag(game.system.id, "commonAbilityUses")["common-ability:item-1:reaction-effect"].remaining, 0);
+  assert.equal(messageCount, 1);
+  assert.equal(getCommonAbilityReactionAvailability({ actor, item }).available, false);
+});
+
+test("reação confirmada executa o grupo configurado e respeita os usos de cada etapa", async () => {
+  const { actor, item } = commonAbility({ activationType: "reativa", manualResolutions: [
+    { id: "reaction-first", type: "manual", maxUses: 1, executionGroup: "defesa", description: "Interpor-se." },
+    { id: "reaction-second", type: "manual", maxUses: 1, executionGroup: "defesa", description: "Proteger o aliado." }
+  ] });
+  const messages = [];
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async (data) => { messages.push(data); return data; } };
+  nextDialogResult = { groupName: "group:defesa", targetId: "" };
+  const result = await executeCommonAbilityReaction({ actor, item });
+  assert.equal(result.status, "completed");
+  assert.equal(result.applied.length, 2);
+  assert.equal(actor.getFlag(game.system.id, "commonAbilityUses")["common-ability:item-1:reaction-first"].remaining, 0);
+  assert.equal(actor.getFlag(game.system.id, "commonAbilityUses")["common-ability:item-1:reaction-second"].remaining, 0);
+  assert.equal(messages.length, 3);
+  assert.equal(getCommonAbilityReactionAvailability({ actor, item }).available, false);
+});
+
+test("reação respeita permissão e não repete a mesma resolução para o mesmo evento", async () => {
+  const { actor, item } = commonAbility({ activationType: "reativa", manualResolutions: [
+    { id: "reaction-event", type: "manual", trigger: "activation", maxUses: 2, description: "Esperar a abertura." }
+  ] });
+  const messages = [];
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async (data) => { messages.push(data); return data; } };
+  const eventId = "attack-event-42";
+  assert.equal(getCommonAbilityReactionAvailability({ actor, item, eventId }).available, true);
+  actor.testUserPermission = () => false;
+  assert.equal(getCommonAbilityReactionAvailability({ actor, item, eventId }).reason, "permission");
+  nextDialogResult = { groupName: "operation:reaction-event", targetId: "" };
+  assert.equal(await executeCommonAbilityReaction({ actor, item, context: { eventId } }), null);
+  assert.equal(messages.length, 0);
+  assert.equal(actor.getFlag(game.system.id, "commonAbilityUses"), null);
+
+  actor.testUserPermission = () => true;
+  nextDialogResult = { groupName: "operation:reaction-event", targetId: "" };
+  assert.equal((await executeCommonAbilityReaction({ actor, item, context: { eventId } })).manual, true);
+  assert.equal(actor.getFlag(game.system.id, "commonAbilityReactionEvents").length, 1);
+  assert.equal(getCommonAbilityReactionAvailability({ actor, item, eventId }).reason, "alreadyUsed");
+  assert.equal(await executeCommonAbilityReaction({ actor, item, context: { eventId } }), null);
+  assert.equal(messages.length, 1);
+  assert.equal(actor.getFlag(game.system.id, "commonAbilityUses")["common-ability:item-1:reaction-event"].remaining, 1);
 });
 
 test("habilidade sem permissão não executa nem altera o Item", async () => {
@@ -385,7 +495,12 @@ test("resistência do alvo delega a rolagem ao usuário responsável pelo Actor"
   const token = { actor: targetActor };
   let socketHandler;
   globalThis.Hooks = {
-    on() {}, off() {}
+    on(event, callback) {
+      const handlers = testHookListeners.get(event) ?? [];
+      handlers.push(callback);
+      testHookListeners.set(event, handlers);
+    },
+    off() {}
   };
   globalThis.foundry.utils.randomID = () => "request-1";
   globalThis.game.users = users;
@@ -447,4 +562,29 @@ test("um grupo e uma resolução individual não repetem efeitos na mesma ativa�
   assert.equal(result.status, "completed");
   assert.equal(result.applied.length, 2);
   assert.equal(messages.length, 3);
+});
+
+test("hooks reconciliam alterações da passiva e removem as fontes ao excluir o Item", async () => {
+  game.users = [{ id: game.user.id, active: true, isGM: false }];
+  registerCommonAbilityHooks();
+
+  const { actor, item } = commonAbility({ activationType: "passiva", active: true, manualResolutions: [
+    { id: "hook-old", type: "modifier", modifierSkill: "fortitude", modifierMode: "add", modifierValue: 2 }
+  ] });
+  item.uuid = "Actor.actor-1.Item.hook-passive";
+  actor.items = { contents: [item] };
+  await reconcileCommonAbilityPassiveEffects([actor]);
+  assert.equal(actor.getFlag(game.system.id, "spellModifiers").filter((entry) => entry.sourceKind === "commonAbility").length, 1);
+
+  item.system.manualResolutions = [
+    { id: "hook-new", type: "modifier", modifierSkill: "fortitude", modifierMode: "advantage" }
+  ];
+  await testHookListeners.get("updateItem")[0](item, { "system.manualResolutions": item.system.manualResolutions });
+  const updated = actor.getFlag(game.system.id, "spellModifiers").filter((entry) => entry.sourceKind === "commonAbility");
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].sourceEffectId, "hook-new");
+
+  await testHookListeners.get("deleteItem")[0](item);
+  assert.equal(actor.getFlag(game.system.id, "spellModifiers").filter((entry) => entry.sourceKind === "commonAbility").length, 0);
+  delete game.users;
 });

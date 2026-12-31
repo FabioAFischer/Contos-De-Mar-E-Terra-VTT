@@ -37,7 +37,12 @@ test("o contexto preserva habilidades unificadas e Frenesi opcional", () => {
   assert.match(sheet, /executeCommonAbility\(\{ actor: this\.actor, item \}\)/);
   assert.match(sheet, /toggleCommonAbility\(\{ item, active: passiveToggle\.checked \}\)/);
   assert.match(template, /data-action="execute-common-ability"/);
+  assert.match(template, /data-action="react-common-ability"/);
+  assert.match(template, /data-action="execute-common-ability-passive-manual"/);
   assert.match(template, /data-action="toggle-common-ability"/);
+  assert.ok(sheet.includes("executeCommonAbilityReaction({ actor: this.actor, item })"));
+  assert.ok(sheet.includes("executeCommonAbilityPassiveManual({ actor: this.actor, item })"));
+  assert.ok(sheet.includes("getCommonAbilityReactionAvailability({ actor: this.actor, item })"));
   assert.match(sheet, /frenzy: \(\(\) => \{/);
   assert.match(sheet, /visible: hasFrenzy/);
   assert.match(sheet, /resource\?\.current/);

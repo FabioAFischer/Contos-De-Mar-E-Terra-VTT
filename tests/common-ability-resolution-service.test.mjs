@@ -49,7 +49,7 @@ globalThis.foundry = {
 };
 globalThis.ui = { notifications: { warn() {} } };
 
-const { executeCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
+const { executeCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityPassiveUnsupportedOperations, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
 const { SpellModifierService } = await import("../module/services/spell-modifier-service.mjs");
 const { rollSkill } = await import("../module/services/skill-roll-service.mjs");
 const { isForcedPullMovement } = await import("../module/services/weapon-pull-service.mjs");
@@ -404,6 +404,58 @@ test("passiva aplica uma fonte estável sem duplicar e remove apenas sua própri
   assert.equal(SpellModifierService.collectSpellReductionSources(reloaded).length, 1);
   await removeCommonAbilityReductionSources(reloaded, item);
   assert.equal(reloaded.getFlag(game.system.id, "spellModifiers").length, 1);
+});
+
+test("edição, desativação e exclusão reconciliam apenas as fontes persistentes da passiva", async () => {
+  const target = actor();
+  const item = {
+    ...ability(target, []),
+    uuid: "Actor.actor-1.Item.passive-edit",
+    system: { activationType: "passiva", active: true, manualResolutions: [
+      { id: "old-bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "add", modifierValue: 3 },
+      { id: "old-reduction", type: "damageReduction", reductionCharacteristic: "encouracado", reductionValue: 2 }
+    ] }
+  };
+  await syncCommonAbilityPassiveEffects({ actor: target, item, active: true });
+  assert.equal(target.getFlag(game.system.id, "spellModifiers").filter((entry) => entry.sourceKind === "commonAbility").length, 2);
+
+  item.system.manualResolutions = [{ id: "new-bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "disadvantage" }];
+  await syncCommonAbilityPassiveEffects({ actor: target, item, active: true });
+  const updated = target.getFlag(game.system.id, "spellModifiers").filter((entry) => entry.sourceKind === "commonAbility");
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].sourceEffectId, "new-bonus");
+  assert.equal(updated[0].operation, "disadvantage");
+
+  item.system.activationType = "ativa";
+  await syncCommonAbilityPassiveEffects({ actor: target, item, active: true });
+  assert.equal(target.getFlag(game.system.id, "spellModifiers").filter((entry) => entry.sourceKind === "commonAbility").length, 0);
+  await removeCommonAbilityReductionSources(target, item);
+  assert.equal(target.getFlag(game.system.id, "spellModifiers").length, 0);
+});
+
+test("passiva ignora resoluções que não são persistentes e avisa sem executá-las em atualizações", async () => {
+  const target = actor(5);
+  const item = {
+    ...ability(target, []),
+    uuid: "Actor.actor-1.Item.passive-unsupported",
+    system: { activationType: "passiva", active: true, manualResolutions: [
+      { id: "heal-once", type: "resource", resourceKey: "vida", direction: "recover", amount: 4 },
+      { id: "manual-note", type: "manual", description: "Escolher a consequência depois." }
+    ] }
+  };
+  const warnings = [];
+  const originalWarn = ui.notifications.warn;
+  ui.notifications.warn = (message) => warnings.push(message);
+  const first = await syncCommonAbilityPassiveEffects({ actor: target, item, active: true });
+  const second = await syncCommonAbilityPassiveEffects({ actor: target, item, active: true });
+  ui.notifications.warn = originalWarn;
+  assert.equal(first.applied.length, 0);
+  assert.equal(first.unsupported.length, 2);
+  assert.equal(second.unchanged, true);
+  assert.equal(getCommonAbilityPassiveUnsupportedOperations(item).length, 2);
+  assert.equal(target.system.resources.vida.value, 5);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /PassiveUnsupported/);
 });
 
 test("redução rejeita valor inválido e característica elemental sem alvo", async () => {
