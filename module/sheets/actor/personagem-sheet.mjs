@@ -20,7 +20,7 @@ import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
 import { getActiveSpellModifiers } from "../../services/spell-modifier-service.mjs";
 import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
 import { getActiveSummons } from "../../services/spell-summon-service.mjs";
-import { canUseCommonAbility, executeCommonAbility, executeCommonAbilityGroup, getCommonAbilityActivationDefinition, getCommonAbilityActivationType, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, isCommonAbilityPassive, isCommonAbilityTestConfigured, toggleCommonAbility } from "../../services/common-ability-service.mjs";
+import { canUseCommonAbility, executeCommonAbility, executeCommonAbilityGroup, executeCommonAbilityPassiveManual, executeCommonAbilityReaction, getCommonAbilityActivationDefinition, getCommonAbilityActivationType, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityReactionAvailability, getCommonAbilityResolutions, isCommonAbilityPassive, isCommonAbilityTestConfigured, toggleCommonAbility } from "../../services/common-ability-service.mjs";
 
 function getSheetCombatant(actor) {
   const combat = globalThis.game?.combat;
@@ -131,11 +131,15 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const passive = isCommonAbilityPassive(item);
         const canUse = canUseCommonAbility(item);
         const resolutions = getCommonAbilityResolutions(item);
-        const resolutionGroups = isCommonAbilityTestConfigured(item) ? [] : getCommonAbilityGroups(item).map(({ name }) => ({ name }));
+        const resolutionGroups = isCommonAbilityTestConfigured(item) || activationType === "reativa"
+          ? []
+          : getCommonAbilityGroups(item).filter(({ operations }) => operations.every((operation) => (operation.trigger ?? "activation") === "activation")).map(({ name }) => ({ name }));
         const resolutionSummary = resolutions.length
           ? `${game.i18n.localize("CMET.Ability.Resolutions.Summary")}: ${resolutions.map((resolution) => resolution.name || game.i18n.localize(getCommonAbilityOperationDefinition(resolution).label)).join(", ")}`
           : "";
-        const passiveResolutionNote = passive && resolutions.length ? game.i18n.localize("CMET.Ability.Resolutions.PassiveNote") : "";
+        const passiveUnsupported = passive ? getCommonAbilityPassiveUnsupportedOperations(item) : [];
+        const passiveResolutionNote = passive && passiveUnsupported.length ? game.i18n.localize("CMET.Ability.Resolutions.PassiveNote") : "";
+        const reactionAvailability = getCommonAbilityReactionAvailability({ actor: this.actor, item });
         const meta = [category ? game.i18n.localize(category.label) : "", item.system.path, `${item.system.cost} ${game.i18n.localize("CMET.Ability.Fields.Points")}`].filter(Boolean);
         return {
           id: item.id,
@@ -149,8 +153,13 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           sideLabel: "",
           activationType,
           activationLabel: game.i18n.localize(activation.label),
-          showExecute: !passive,
-          canExecute: !passive && canUse,
+          showExecute: !passive && activationType !== "reativa",
+          canExecute: !passive && activationType !== "reativa" && canUse,
+          showReaction: reactionAvailability.available,
+          canReact: reactionAvailability.available,
+          showPassiveManual: passive && passiveUnsupported.length > 0,
+          canPassiveManual: passive && passiveUnsupported.length > 0 && canUse,
+          passiveUnsupportedCount: passiveUnsupported.length,
           showPassiveToggle: passive,
           canToggle: passive && canUse,
           active: item.system.active === true,
@@ -435,6 +444,8 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
     if (action.dataset.action === "execute-common-ability" && item?.type === ITEM_TYPES.HABILIDADE) return executeCommonAbility({ actor: this.actor, item });
     if (action.dataset.action === "execute-common-ability-group" && item?.type === ITEM_TYPES.HABILIDADE) return executeCommonAbilityGroup({ actor: this.actor, item, groupName: action.dataset.groupName });
+    if (action.dataset.action === "react-common-ability" && item?.type === ITEM_TYPES.HABILIDADE) return executeCommonAbilityReaction({ actor: this.actor, item });
+    if (action.dataset.action === "execute-common-ability-passive-manual" && item?.type === ITEM_TYPES.HABILIDADE) return executeCommonAbilityPassiveManual({ actor: this.actor, item });
     if (action.dataset.action === "rollItemSkill" && item) return rollItemSkill({ actor: this.actor, item });
     if (action.dataset.action === "castSpell" && item?.type === ITEM_TYPES.MAGIA) return openSpellCastingDialog({ actor: this.actor, item });
     if (action.dataset.action === "maintain-concentration") return maintainConcentration({ actor: this.actor });

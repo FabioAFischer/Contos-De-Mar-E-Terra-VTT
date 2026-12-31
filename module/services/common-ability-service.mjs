@@ -2,7 +2,7 @@ import { ABILITY_ACTIVATION_TYPES } from "../config/ability-config.mjs";
 import { ITEM_TYPES } from "../config/constants.mjs";
 import { resolveItemRollSkill, rollConfiguredItemSkill } from "./item-roll-service.mjs";
 import { compareSkillRolls, findSkillDefinition, resolveActorSkillValue } from "./skill-roll-service.mjs";
-import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
+import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityOperationUseState, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 
 const ACTIVATION_TYPES = new Map(ABILITY_ACTIVATION_TYPES.map((entry) => [entry.key, entry]));
@@ -10,6 +10,7 @@ let commonAbilityHooksRegistered = false;
 let commonAbilityTestSocketRegistered = false;
 const pendingAbilityTestRequests = new Map();
 const handledAbilityTestRequests = new Set();
+const pendingReactionEventReservations = new Set();
 
 function localize(key) {
   return globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -42,6 +43,71 @@ export function isCommonAbilityPassive(item) {
 
 export function isCommonAbilityTestConfigured(item) {
   return item?.type === ITEM_TYPES.HABILIDADE && ![undefined, null, "", "manual"].includes(item.system?.testType);
+}
+
+function isReactionResolution(item, operation) {
+  if (operation?.trigger === "reaction") return true;
+  return getCommonAbilityActivationType(item) === "reativa"
+    && (operation?.trigger ?? "activation") === "activation";
+}
+
+function reactionEventKey(item, eventId) {
+  if (eventId === undefined || eventId === null || eventId === "") return null;
+  return `${String(eventId)}::${item?.uuid ?? item?.id ?? "ability"}`;
+}
+
+function storedReactionEventKeys(actor) {
+  const entries = actor?.getFlag?.(globalThis.game?.system?.id, "commonAbilityReactionEvents");
+  return Array.isArray(entries) ? entries.map((entry) => typeof entry === "string" ? entry : entry?.key).filter(Boolean) : [];
+}
+
+export function getCommonAbilityReactionAvailability({ actor, item, eventId = null } = {}) {
+  if (!actor || !item || item.type !== ITEM_TYPES.HABILIDADE) return { available: false, operations: [], reason: "invalid" };
+  if (!canUseCommonAbility(item)) return { available: false, operations: [], reason: "permission" };
+  if (isCommonAbilityPassive(item) && item.system?.active !== true) return { available: false, operations: [], reason: "inactive" };
+  const configured = getCommonAbilityResolutions(item).filter((operation) => isReactionResolution(item, operation));
+  const useStates = new Map(configured.map((operation) => [operation, getCommonAbilityOperationUseState({ actor, item, operation })]));
+  const unavailableGroups = new Set(configured
+    .filter((operation) => text(operation.executionGroup) && !useStates.get(operation)?.available)
+    .map((operation) => text(operation.executionGroup)));
+  const operations = configured.filter((operation) => useStates.get(operation)?.available
+    && (!text(operation.executionGroup) || !unavailableGroups.has(text(operation.executionGroup))));
+  const eventKey = reactionEventKey(item, eventId);
+  const alreadyUsed = Boolean(eventKey && (storedReactionEventKeys(actor).includes(eventKey)
+    || pendingReactionEventReservations.has(`${actor.uuid ?? actor.id}:${eventKey}`)));
+  if (alreadyUsed) return { available: false, operations: [], configured, reason: "alreadyUsed" };
+  const reactiveAbilityWithoutResolutions = getCommonAbilityActivationType(item) === "reativa"
+    && configured.length === 0 && getCommonAbilityResolutions(item).length === 0;
+  return {
+    available: operations.length > 0 || reactiveAbilityWithoutResolutions,
+    operations,
+    configured,
+    reason: operations.length || reactiveAbilityWithoutResolutions ? null : configured.length ? "uses" : "notReactive"
+  };
+}
+
+async function reserveReactionEvent({ actor, item, eventId } = {}) {
+  const eventKey = reactionEventKey(item, eventId);
+  if (!eventKey) return true;
+  const reservationKey = `${actor.uuid ?? actor.id}:${eventKey}`;
+  if (pendingReactionEventReservations.has(reservationKey) || storedReactionEventKeys(actor).includes(eventKey)) return false;
+  if (typeof actor?.setFlag !== "function") {
+    globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.NoPermission"));
+    return false;
+  }
+  pendingReactionEventReservations.add(reservationKey);
+  try {
+    const current = actor.getFlag?.(globalThis.game?.system?.id, "commonAbilityReactionEvents");
+    const entries = Array.isArray(current) ? current : [];
+    if (entries.some((entry) => (typeof entry === "string" ? entry : entry?.key) === eventKey)) return false;
+    await actor.setFlag(globalThis.game?.system?.id, "commonAbilityReactionEvents", [...entries, { key: eventKey, eventId: String(eventId), itemId: item.id ?? null }].slice(-100));
+    return true;
+  } catch {
+    globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.NoPermission"));
+    return false;
+  } finally {
+    pendingReactionEventReservations.delete(reservationKey);
+  }
 }
 
 export function canUseCommonAbility(item, user = globalThis.game?.user) {
@@ -91,11 +157,11 @@ export async function toggleCommonAbility({ item, active } = {}) {
   const next = Boolean(active);
   try {
     await item.update({ "system.active": next });
-    await syncCommonAbilityPassiveReductions({ actor: item.parent, item, active: next });
+    await syncCommonAbilityPassiveEffects({ actor: item.parent, item, active: next });
     return next;
   } catch (error) {
     await item.update({ "system.active": previous });
-    try { await syncCommonAbilityPassiveReductions({ actor: item.parent, item, active: previous }); } catch {}
+    try { await syncCommonAbilityPassiveEffects({ actor: item.parent, item, active: previous }); } catch {}
     globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Resolutions.Notifications.UpdateFailed"));
     return previous;
   }
@@ -111,13 +177,12 @@ export function registerCommonAbilityHooks() {
   });
   Hooks.on("updateItem", async (item, changes = {}) => {
     if (item?.type !== ITEM_TYPES.HABILIDADE) return;
-    const activationChanged = Object.hasOwn(changes, "system.activationType") || Object.hasOwn(changes.system ?? {}, "activationType");
-    const resolutionsChanged = Object.hasOwn(changes, "system.manualResolutions") || Object.hasOwn(changes.system ?? {}, "manualResolutions");
-    const activeChanged = Object.hasOwn(changes, "system.active") || Object.hasOwn(changes.system ?? {}, "active");
+    const activationChanged = updateTouchesPath(changes, "system.activationType");
+    const resolutionsChanged = updateTouchesPath(changes, "system.manualResolutions");
+    const activeChanged = updateTouchesPath(changes, "system.active");
     if (!activationChanged && !resolutionsChanged && !activeChanged) return;
     try {
-      if (item.system?.activationType === "passiva") await syncCommonAbilityPassiveReductions({ actor: item.parent, item, active: item.system?.active === true });
-      else if (activationChanged) await removeCommonAbilityReductionSources(item.parent, item);
+      await syncCommonAbilityPassiveEffects({ actor: item.parent, item, active: item.system?.active === true });
     } catch (error) { console.warn("CMET | Não foi possível sincronizar os efeitos da habilidade passiva.", error); }
   });
   Hooks.on("combatTurnChange", async (combat, prior, current) => {
@@ -139,6 +204,49 @@ export function registerCommonAbilityHooks() {
     if (!payload?.actor || !payload.effectiveHitTargets?.length || getActorUpdateAuthority(payload.actor)?.id !== game.user?.id) return;
     await executeCommonAbilityTrigger({ actor: payload.actor, trigger: "attackHit", context: payload });
   });
+}
+
+function updateTouchesPath(changes, path) {
+  if (!changes || typeof changes !== "object") return false;
+  if (Object.hasOwn(changes, path) || Object.keys(changes).some((key) => key.startsWith(`${path}.`))) return true;
+  const nested = path.split(".").reduce((value, part) => value?.[part], changes);
+  if (nested !== undefined) return true;
+  const parts = path.split(".");
+  let value = changes;
+  for (const part of parts) {
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, part)) return false;
+    value = value[part];
+  }
+  return true;
+}
+
+function documentItems(actor) {
+  const items = actor?.items;
+  if (Array.isArray(items?.contents)) return items.contents;
+  if (Array.isArray(items)) return items;
+  if (typeof items?.values === "function") return [...items.values()];
+  return [];
+}
+
+export async function reconcileCommonAbilityPassiveEffects(actors = null) {
+  const candidates = actors ?? [
+    ...(globalThis.game?.actors?.contents ?? []),
+    ...(globalThis.canvas?.tokens?.placeables ?? []).map((token) => token.actor).filter(Boolean)
+  ];
+  const uniqueActors = [...new Map(candidates.filter(Boolean).map((actor) => [actor.uuid ?? actor.id, actor])).values()];
+  const results = [];
+  for (const actor of uniqueActors) {
+    const authority = getActorUpdateAuthority(actor);
+    if (!authority || authority.id !== globalThis.game?.user?.id) continue;
+    for (const item of documentItems(actor).filter((entry) => entry.type === ITEM_TYPES.HABILIDADE && entry.system?.activationType === "passiva")) {
+      try {
+        results.push({ item, result: await syncCommonAbilityPassiveEffects({ actor, item, active: item.system?.active === true }) });
+      } catch (error) {
+        console.warn("CMET | Não foi possível reconciliar uma habilidade passiva após carregar o mundo.", error);
+      }
+    }
+  }
+  return results;
 }
 
 function serializableSkillResult(result) {
@@ -304,29 +412,58 @@ async function executeConfiguredAbilityTest({ actor, item, selectedTarget = null
   return { configured: true, success, testerRoll, opponentRoll, groupResult, outcomeGroup };
 }
 
-export async function executeCommonAbility({ actor, item } = {}) {
+function makeCommonAbilityExecutionItem(item, mode, reactionOperations = []) {
+  if (mode === "activation") {
+    const manualResolutions = getCommonAbilityResolutions(item).filter((operation) => (operation?.trigger ?? "activation") === "activation");
+    return { ...item, system: { ...item.system, manualResolutions } };
+  }
+  const manualResolutions = mode === "reaction"
+    ? reactionOperations
+    : mode === "passiveManual"
+      ? getCommonAbilityPassiveUnsupportedOperations(item)
+      : getCommonAbilityResolutions(item);
+  return {
+    ...item,
+    system: { ...item.system, ...(mode === "passiveManual" ? { activationType: "ativa" } : {}), manualResolutions }
+  };
+}
+
+export async function executeCommonAbility({ actor, item, mode = "activation", beforeExecute = null } = {}) {
   if (!actor || !item || item.type !== ITEM_TYPES.HABILIDADE) return null;
   if (!canUseCommonAbility(item)) {
     globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.NoPermission"));
     return null;
   }
 
-  const activation = getCommonAbilityActivationDefinition(item);
-  const validation = configuredTestValidation(item);
+  let reactionAvailability = null;
+  if (mode === "reaction") {
+    reactionAvailability = getCommonAbilityReactionAvailability({ actor, item });
+    if (!reactionAvailability.available) {
+      globalThis.ui?.notifications?.warn?.(localize(reactionAvailability.reason === "permission"
+        ? "CMET.Ability.Notifications.NoPermission"
+        : "CMET.Ability.Notifications.ReactionUnavailable"));
+      return null;
+    }
+  }
+  if (mode === "passiveManual" && (!isCommonAbilityPassive(item) || !getCommonAbilityPassiveUnsupportedOperations(item).length)) return null;
+  const executionItem = makeCommonAbilityExecutionItem(item, mode, reactionAvailability?.operations ?? []);
+
+  const activation = mode === "reaction" ? ACTIVATION_TYPES.get("reativa") : getCommonAbilityActivationDefinition(item);
+  const validation = configuredTestValidation(executionItem);
   if (!validation.valid) {
     globalThis.ui?.notifications?.warn?.(format("CMET.Ability.Tests.Notifications.MissingConfiguration", { field: localize(`CMET.Ability.Tests.Fields.${validation.field}`) }));
     return null;
   }
-  const groups = getCommonAbilityGroups(item);
+  const groups = getCommonAbilityGroups(executionItem);
   const groupedOperations = new Set(groups.flatMap(({ operations }) => operations));
-  const standalone = getCommonAbilityResolutions(item).filter((operation) =>
-    ["activation", "reaction"].includes(operation.trigger ?? "activation")
+  const standalone = getCommonAbilityResolutions(executionItem).filter((operation) =>
+    (mode === "reaction" ? isReactionResolution(executionItem, operation) : (operation.trigger ?? "activation") === "activation")
     && (!operation.executionGroup || !groupedOperations.has(operation))
   );
   const automaticTest = validation.automatic;
-  const groupIsConfigured = automaticTest && (text(item.system.testSuccessGroup) || text(item.system.testFailureGroup));
-  const resolved = resolveItemRollSkill(item);
-  const needsTarget = automaticTest && (item.system.testActorMode === "target" || validation.resolutionMode === "opposed");
+  const groupIsConfigured = automaticTest && (text(executionItem.system.testSuccessGroup) || text(executionItem.system.testFailureGroup));
+  const resolved = resolveItemRollSkill(executionItem);
+  const needsTarget = automaticTest && (executionItem.system.testActorMode === "target" || validation.resolutionMode === "opposed");
   const targetCandidates = needsTarget
     ? [...new Map([
       ...[...(game.user?.targets ?? [])],
@@ -335,8 +472,8 @@ export async function executeCommonAbility({ actor, item } = {}) {
     : [];
   const initiallySelected = [...(game.user?.targets ?? [])][0] ?? null;
   const selectedTarget = targetCandidates.find((token) => (token.document?.id ?? token.id) === (initiallySelected?.document?.id ?? initiallySelected?.id))?.actor ?? null;
-  const testActor = item.system.testActorMode === "target" ? selectedTarget : actor;
-  const skill = automaticTest ? item.system.rollSkill : resolved?.skillKey;
+  const testActor = executionItem.system.testActorMode === "target" ? selectedTarget : actor;
+  const skill = automaticTest ? executionItem.system.rollSkill : resolved?.skillKey;
   const base = skill && testActor ? resolveActorSkillValue(testActor, skill) : null;
   const testLabel = automaticTest ? (resolved?.skillLabel ?? skill) : resolved?.skillLabel;
   const executionChoices = [
@@ -347,7 +484,7 @@ export async function executeCommonAbility({ actor, item } = {}) {
   const groupOptions = executionChoices.map(({ value, label }) => `<option value="${escape(value)}">${escape(label)}</option>`).join("");
   const targetOptions = targetCandidates.map((token) => `<option value="${escape(token.document?.id ?? token.id)}" ${(token.actor === selectedTarget) ? "selected" : ""}>${escape(token.name ?? token.actor.name)}</option>`).join("");
   const targetChoice = needsTarget ? `<label>${escape(localize("CMET.Ability.Tests.Target"))}<select name="abilityTarget"><option value="">${escape(localize("CMET.Ability.Tests.SelectTarget"))}</option>${targetOptions}</select></label>` : "";
-  const content = `<div class="cmet-skill-roll-dialog cmet-ability-execution-dialog"><header><h2>${escape(item.name)}</h2></header><p><strong>${escape(localize("CMET.Ability.Fields.ActivationType"))}:</strong> ${escape(localize(activation.label))}</p><p><strong>${escape(localize("CMET.Ability.Fields.AcquisitionCost"))}:</strong> ${escape(item.system.cost ?? 0)}</p><p><strong>${escape(localize("CMET.Ability.Tests.Type"))}:</strong> ${escape(localize(`CMET.Ability.Tests.Types.${(item.system.testType ?? "manual")[0].toUpperCase()}${(item.system.testType ?? "manual").slice(1)}`))}${testLabel ? ` — ${escape(testLabel)}` : ""}</p>${targetChoice}${base !== null && Number.isFinite(Number(base)) ? `<p><span>${escape(localize("CMET.Rolling.BaseValue"))}:</span> <strong>${escape(base)}</strong></p><p><span>${escape(localize("CMET.Rolling.Modifier"))}:</span> <strong>${escape(automaticTest ? item.system.testModifier ?? 0 : 0)}</strong></p><p><span>${escape(localize("CMET.Rolling.RollType"))}:</span> <strong>${escape(localize("CMET.Rolling.Normal"))}</strong></p>` : ""}${groupIsConfigured ? `<p><strong>${escape(localize("CMET.Ability.Tests.Consequence"))}:</strong> ${escape(item.system.testSuccessGroup || "—")} / ${escape(item.system.testFailureGroup || "—")}</p>` : ""}${selectGroup ? `<label>${escape(localize("CMET.Ability.Resolutions.ExecuteGroup"))}<select name="abilityGroup">${groupOptions}</select></label>` : ""}${!automaticTest && !executionChoices.length ? `<p class="hint">${escape(localize("CMET.Ability.Chat.ManualResolution"))}</p>` : ""}</div>`;
+  const content = `<div class="cmet-skill-roll-dialog cmet-ability-execution-dialog"><header><h2>${escape(item.name)}</h2></header><p><strong>${escape(localize("CMET.Ability.Fields.ActivationType"))}:</strong> ${escape(localize(activation.label))}</p><p><strong>${escape(localize("CMET.Ability.Fields.AcquisitionCost"))}:</strong> ${escape(executionItem.system.cost ?? 0)}</p><p><strong>${escape(localize("CMET.Ability.Tests.Type"))}:</strong> ${escape(localize(`CMET.Ability.Tests.Types.${(executionItem.system.testType ?? "manual")[0].toUpperCase()}${(executionItem.system.testType ?? "manual").slice(1)}`))}${testLabel ? ` — ${escape(testLabel)}` : ""}</p>${targetChoice}${base !== null && Number.isFinite(Number(base)) ? `<p><span>${escape(localize("CMET.Rolling.BaseValue"))}:</span> <strong>${escape(base)}</strong></p><p><span>${escape(localize("CMET.Rolling.Modifier"))}:</span> <strong>${escape(automaticTest ? executionItem.system.testModifier ?? 0 : 0)}</strong></p><p><span>${escape(localize("CMET.Rolling.RollType"))}:</span> <strong>${escape(localize("CMET.Rolling.Normal"))}</strong></p>` : ""}${groupIsConfigured ? `<p><strong>${escape(localize("CMET.Ability.Tests.Consequence"))}:</strong> ${escape(executionItem.system.testSuccessGroup || "—")} / ${escape(executionItem.system.testFailureGroup || "—")}</p>` : ""}${selectGroup ? `<label>${escape(localize("CMET.Ability.Resolutions.ExecuteGroup"))}<select name="abilityGroup">${groupOptions}</select></label>` : ""}${!automaticTest && !executionChoices.length ? `<p class="hint">${escape(localize("CMET.Ability.Chat.ManualResolution"))}</p>` : ""}</div>`;
   const { DialogV2 } = foundry.applications.api;
   const selection = await DialogV2.wait({
     window: { title: `${item.name} — ${localize(activation.label)}` },
@@ -359,16 +496,41 @@ export async function executeCommonAbility({ actor, item } = {}) {
   });
   if (!selection) return null;
   // Nothing is rolled or applied until the confirmation above.
+  if (beforeExecute && !(await beforeExecute())) return null;
   if (automaticTest) {
     const target = targetCandidates.find((token) => (token.document?.id ?? token.id) === selection.targetId)?.actor ?? null;
-    return executeConfiguredAbilityTest({ actor, item, selectedTarget: target });
+    return executeConfiguredAbilityTest({ actor, item: executionItem, selectedTarget: target });
   }
-  if (selection.groupName?.startsWith("group:")) return executeCommonAbilityGroup({ actor, item, groupName: selection.groupName.slice(6) });
+  if (selection.groupName?.startsWith("group:")) return executeCommonAbilityGroup({ actor, item: executionItem, groupName: selection.groupName.slice(6) });
   if (selection.groupName?.startsWith("operation:")) {
     const operation = standalone.find(({ id }) => id === selection.groupName.slice(10));
-    return operation ? executeCommonAbilityOperation({ actor, item, operation }) : null;
+    return operation ? executeCommonAbilityOperation({ actor, item: executionItem, operation }) : null;
   }
-  return publishCommonAbilityResolution({ actor, item });
+  return publishCommonAbilityResolution({ actor, item: executionItem });
+}
+
+export async function executeCommonAbilityReaction({ actor, item, context = {} } = {}) {
+  const eventId = context?.eventId ?? null;
+  const availability = getCommonAbilityReactionAvailability({ actor, item, eventId });
+  if (!availability.available) {
+    globalThis.ui?.notifications?.warn?.(localize(availability.reason === "permission"
+      ? "CMET.Ability.Notifications.NoPermission"
+      : availability.reason === "alreadyUsed"
+        ? "CMET.Ability.Notifications.ReactionAlreadyUsed"
+        : "CMET.Ability.Notifications.ReactionUnavailable"));
+    return null;
+  }
+  return executeCommonAbility({
+    actor,
+    item,
+    mode: "reaction",
+    beforeExecute: () => reserveReactionEvent({ actor, item, eventId })
+  });
+}
+
+export async function executeCommonAbilityPassiveManual({ actor, item } = {}) {
+  if (!isCommonAbilityPassive(item) || !getCommonAbilityPassiveUnsupportedOperations(item).length) return null;
+  return executeCommonAbility({ actor, item, mode: "passiveManual" });
 }
 
 export const CommonAbilityService = Object.freeze({
@@ -376,11 +538,14 @@ export const CommonAbilityService = Object.freeze({
   getCommonAbilityActivationDefinition,
   isCommonAbilityPassive,
   isCommonAbilityTestConfigured,
+  getCommonAbilityReactionAvailability,
   canUseCommonAbility,
   getCommonAbilityRollContext,
   publishCommonAbilityResolution,
   toggleCommonAbility,
   executeCommonAbility,
+  executeCommonAbilityReaction,
+  executeCommonAbilityPassiveManual,
   executeCommonAbilityGroup
 });
 
@@ -392,4 +557,4 @@ export async function executeCommonAbilityGroup({ actor, item, groupName, confir
   return runCommonAbilityGroup({ actor, item, groupName, confirmOtherActors });
 }
 
-export { executeCommonAbilityOperation, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityResolutions, removeCommonAbilityReductionSources, syncCommonAbilityPassiveReductions };
+export { executeCommonAbilityOperation, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions };

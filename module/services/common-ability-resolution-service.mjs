@@ -41,6 +41,7 @@ const operationLocks = new Set();
 const groupLocks = new Set();
 const passiveReductionLocks = new Map();
 const usageLocks = new Map();
+const passiveCompatibilityNotices = new Map();
 
 function localize(key) {
   return globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -455,12 +456,36 @@ function passiveReductionMatches(modifier, item, operation, validation) {
     && (modifier.target ?? null) === (validation.target ?? null);
 }
 
+function isPassivePersistentOperation(operation) {
+  return ["damageReduction", "modifier"].includes(operation?.type)
+    && (operation?.trigger ?? "activation") === "activation"
+    && [undefined, "", "self"].includes(operation?.targetMode)
+    && !(Number(operation?.maxUses) > 0);
+}
+
+export function getCommonAbilityPassiveUnsupportedOperations(item) {
+  return getCommonAbilityResolutions(item).filter((operation) =>
+    (operation?.trigger ?? "activation") === "activation" && !isPassivePersistentOperation(operation)
+  );
+}
+
 export async function syncCommonAbilityPassiveReductions({ actor, item, active = item?.system?.active === true } = {}) {
-  if (!actor || !item || item?.system?.activationType !== "passiva") return { removed: [], applied: [] };
+  if (!actor || !item) return { removed: [], applied: [], unsupported: [] };
   return withPassiveReductionLock(actor, async () => {
-    const operations = active
-      ? getCommonAbilityResolutions(item).filter((entry) => ["damageReduction", "modifier"].includes(entry.type) && (entry.trigger ?? "activation") === "activation")
+    const passiveActive = item?.system?.activationType === "passiva" && active === true;
+    const allOperations = getCommonAbilityResolutions(item);
+    const operations = passiveActive
+      ? allOperations.filter(isPassivePersistentOperation)
       : [];
+    const unsupported = passiveActive ? getCommonAbilityPassiveUnsupportedOperations(item) : [];
+    const itemKey = item.uuid ?? item.id;
+    const unsupportedFingerprint = unsupported.map((entry) => `${entry.id ?? entry.type}:${entry.type}`).sort().join("|");
+    if (unsupportedFingerprint) {
+      if (passiveCompatibilityNotices.get(itemKey) !== unsupportedFingerprint) {
+        notify("PassiveUnsupported", { ability: item.name ?? "" });
+        passiveCompatibilityNotices.set(itemKey, unsupportedFingerprint);
+      }
+    } else passiveCompatibilityNotices.delete(itemKey);
     const configured = operations.map((operation) => ({
       operation,
       validation: operation.type === "damageReduction"
@@ -482,7 +507,7 @@ export async function syncCommonAbilityPassiveReductions({ actor, item, active =
           && Number(modifier.value) === validation.value
           && modifier.duration?.unit === "special")
     ));
-    if (matches) return { removed: [], applied: [], unchanged: true };
+    if (matches) return { removed: [], applied: [], unsupported, unchanged: true };
 
     const removed = await removeCommonAbilityReductionSources(actor, item);
     const applied = [];
@@ -492,8 +517,24 @@ export async function syncCommonAbilityPassiveReductions({ actor, item, active =
         : await createCommonAbilityModifier({ actor, item, operation, target: { actor, token: null }, persistent: true });
       if (result?.modifier) applied.push(result);
     }
-    return { removed, applied };
+    return { removed, applied, unsupported };
   });
+}
+
+export const syncCommonAbilityPassiveEffects = syncCommonAbilityPassiveReductions;
+
+export function getCommonAbilityOperationUseState({ actor, item, operation } = {}) {
+  const maximum = Number(operation?.maxUses);
+  if (!Number.isInteger(maximum) || maximum <= 0) return { available: true, unlimited: true, maximum: 0, remaining: null };
+  const key = operationSource(item, operation);
+  const entry = actor?.getFlag?.(globalThis.game?.system?.id, "commonAbilityUses")?.[key];
+  const remaining = entry?.max === maximum ? Number(entry.remaining) : maximum;
+  return {
+    available: Number.isInteger(remaining) && remaining > 0,
+    unlimited: false,
+    maximum,
+    remaining: Number.isInteger(remaining) ? remaining : 0
+  };
 }
 
 async function executeDamageReduction({ actor, item, operation, target, confirmOtherActors = true }) {
@@ -1025,5 +1066,8 @@ export const CommonAbilityResolutionService = Object.freeze({
   executeCommonAbilityTrigger,
   resetCommonAbilityOperationUses,
   removeCommonAbilityReductionSources,
+  getCommonAbilityOperationUseState,
+  getCommonAbilityPassiveUnsupportedOperations,
+  syncCommonAbilityPassiveEffects,
   syncCommonAbilityPassiveReductions
 });
