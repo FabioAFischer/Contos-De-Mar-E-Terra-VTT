@@ -35,6 +35,7 @@ const MOVEMENT_DIRECTION_KEYS = new Set(COMMON_ABILITY_MOVEMENT_DIRECTIONS.map((
 const MOVEMENT_KIND_KEYS = new Set(COMMON_ABILITY_MOVEMENT_KINDS.map(({ key }) => key));
 const MOVEMENT_TARGET_MODES = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(({ key }) => key));
 const ABILITY_TRIGGERS = new Set(COMMON_ABILITY_TRIGGERS.map(({ key }) => key));
+const EVENT_TARGET_OPERATION_TYPES = new Set(["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"]);
 const CONDITION_KEYS = new Set(CONDITION_DEFINITIONS.map(({ key }) => key));
 const REDUCTION_CHARACTERISTICS = new Map(Object.entries(ARMOR_REDUCTION_RULES));
 const REDUCTION_TARGETS = new Set(ARMOR_ELEMENTS.map(({ key }) => key));
@@ -43,6 +44,9 @@ const groupLocks = new Set();
 const passiveReductionLocks = new Map();
 const usageLocks = new Map();
 const passiveCompatibilityNotices = new Map();
+const pendingTriggerEventReservations = new Set();
+
+const TRIGGER_EVENTS_FLAG = "commonAbilityTriggerEvents";
 
 function localize(key) {
   return globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -150,6 +154,45 @@ function targetTokens() {
   return collectionContents(globalThis.canvas?.tokens?.controlled);
 }
 
+function triggerEventKey(trigger, eventId) {
+  if (eventId === undefined || eventId === null || eventId === "") return null;
+  return `${trigger}:${String(eventId)}`;
+}
+
+async function reserveTriggerEvent(actor, trigger, eventId) {
+  const key = triggerEventKey(trigger, eventId);
+  if (!key) return true;
+  if (!actorCanBeUpdated(actor) || typeof actor.getFlag !== "function" || typeof actor.setFlag !== "function") return false;
+  const actorKey = `${actor.uuid ?? actor.id}:${key}`;
+  if (pendingTriggerEventReservations.has(actorKey)) return false;
+  pendingTriggerEventReservations.add(actorKey);
+  try {
+    const existing = actor.getFlag(globalThis.game?.system?.id, TRIGGER_EVENTS_FLAG);
+    const keys = Array.isArray(existing) ? existing.filter((entry) => typeof entry === "string") : [];
+    if (keys.includes(key)) return false;
+    await actor.setFlag(globalThis.game?.system?.id, TRIGGER_EVENTS_FLAG, [...keys, key].slice(-200));
+    return true;
+  } catch (error) {
+    console.warn("CMET | Não foi possível reservar o evento de gatilho da habilidade.", { actorId: actor?.id, trigger, error });
+    return false;
+  } finally {
+    pendingTriggerEventReservations.delete(actorKey);
+  }
+}
+
+function resolveOperationTargets(actor, operation, context = {}) {
+  if (operation?.targetMode !== "eventTargets") return resolveCommonAbilityTargets(actor, operation);
+  if (operation?.trigger !== "attackHit") return { targets: [], targetMode: "eventTargets", reason: "unsupportedEvent" };
+  const tokens = collectionContents(context?.effectiveHitTargets);
+  if (!tokens.length) return { targets: [], targetMode: "eventTargets", reason: "missing" };
+  return resolveCommonAbilityTargets(actor, {
+    ...operation,
+    targetMode: "manual",
+    manualTokens: tokens,
+    allowMultipleEventTargets: true
+  });
+}
+
 export function resolveCommonAbilityTargets(actor, operation) {
   const targetMode = TARGET_MODES.has(operation?.targetMode) ? operation.targetMode : "self";
   if (targetMode === "self") return { targets: [{ actor, token: null }], targetMode };
@@ -197,7 +240,8 @@ export function resolveCommonAbilityTargets(actor, operation) {
   }
   if (relation === "ally" && candidates.length && !related.length) return { targets: [], targetMode, reason: "unsupportedRelation" };
   if (targetMode === "selected" || targetMode === "manual") {
-    if (targetMode === "selected" && operation.allowMultipleSelected === true) return { targets: related, targetMode };
+    if ((targetMode === "selected" && operation.allowMultipleSelected === true)
+      || (targetMode === "manual" && operation.allowMultipleEventTargets === true)) return { targets: related, targetMode };
     if (related.length !== 1) return { targets: [], targetMode, reason: related.length ? "multiple" : "missing" };
     return { targets: related, targetMode };
   }
@@ -919,12 +963,12 @@ async function executeAttack({ actor, item, operation, target = null, targets = 
   return null;
 }
 
-async function executeOperationBody({ actor, item, operation, confirmOtherActors = true }) {
+async function executeOperationBody({ actor, item, operation, confirmOtherActors = true, context = {} }) {
   if (operation.type === "movement") return executeMovement({ actor, item, operation, confirmOtherActors });
   if (operation.type === "effectRoll") return executeEffectRoll({ actor, item, operation });
   if (operation.type === "attack" && operation.attackMode === "golpeDeRetaguarda") {
     const targetMode = operation.targetMode === "self" ? "selected" : operation.targetMode;
-    let resolved = resolveCommonAbilityTargets(actor, { ...operation, targetMode, allowMultipleSelected: true });
+    let resolved = resolveOperationTargets(actor, { ...operation, targetMode, allowMultipleSelected: true }, context);
     if (resolved.reason === "manualChoice") {
       const first = await chooseCommonAbilityTarget(operation);
       if (first === null) return { operation, cancelled: true };
@@ -933,7 +977,7 @@ async function executeOperationBody({ actor, item, operation, confirmOtherActors
       const second = await chooseCommonAbilityTarget(operation, [firstId]);
       if (second === null) return { operation, cancelled: true };
       if (!second) { notify("MissingTarget"); return null; }
-      resolved = resolveCommonAbilityTargets(actor, { ...operation, manualTokens: [first, second] });
+      resolved = resolveOperationTargets(actor, { ...operation, manualTokens: [first, second] }, context);
     }
     if (!resolved.targets.length) {
       const reasons = { outOfRange: "TargetOutOfRange", unsupportedRelation: "UnsupportedAllyRelation" };
@@ -943,8 +987,8 @@ async function executeOperationBody({ actor, item, operation, confirmOtherActors
     return executeAttack({ actor, item, operation, targets: resolved.targets });
   }
   const resolved = operation.type === "attack"
-    ? resolveCommonAbilityTargets(actor, { ...operation, targetMode: operation.targetMode === "self" ? "selected" : operation.targetMode })
-    : resolveCommonAbilityTargets(actor, operation);
+    ? resolveOperationTargets(actor, { ...operation, targetMode: operation.targetMode === "self" ? "selected" : operation.targetMode }, context)
+    : resolveOperationTargets(actor, operation, context);
   let targets = resolved.targets;
   if (resolved.reason === "manualChoice") {
     const token = await chooseCommonAbilityTarget(operation);
@@ -953,7 +997,7 @@ async function executeOperationBody({ actor, item, operation, confirmOtherActors
       notify("MissingTarget");
       return null;
     }
-    const selected = resolveCommonAbilityTargets(actor, { ...operation, manualToken: token });
+    const selected = resolveOperationTargets(actor, { ...operation, manualToken: token }, context);
     if (!selected.targets.length) {
       const reasons = { outOfRange: "TargetOutOfRange", unsupportedRelation: "UnsupportedAllyRelation" };
       notify(reasons[selected.reason] ?? "MissingTarget");
@@ -985,7 +1029,7 @@ async function executeOperationBody({ actor, item, operation, confirmOtherActors
   return results.length === 1 ? results[0] : { operation, targets: results, results };
 }
 
-export async function executeCommonAbilityOperation({ actor, item, operation, confirmOtherActors = true } = {}) {
+export async function executeCommonAbilityOperation({ actor, item, operation, confirmOtherActors = true, context = {} } = {}) {
   if (!actor || !item || !operation) return null;
   const operationKey = `${item.uuid ?? item.id}:${operation.id ?? operation.type}`;
   if (operationLocks.has(operationKey)) return { locked: true };
@@ -995,9 +1039,15 @@ export async function executeCommonAbilityOperation({ actor, item, operation, co
       notify("InvalidTrigger", { operation: operationLabel(operation) });
       return null;
     }
+    if (operation.targetMode === "eventTargets"
+      && (operation.trigger !== "attackHit" || !EVENT_TARGET_OPERATION_TYPES.has(operation.type)
+        || !collectionContents(context?.effectiveHitTargets).length)) {
+      notify("InvalidTrigger", { operation: operationLabel(operation) });
+      return null;
+    }
     const reservation = await reserveOperationUse(actor, item, operation);
     if (!reservation) return null;
-    const result = await executeOperationBody({ actor, item, operation, confirmOtherActors });
+    const result = await executeOperationBody({ actor, item, operation, confirmOtherActors, context });
     if (result?.cancelled) await refundCancelledUse(reservation);
     return result;
   } catch (error) {
@@ -1055,15 +1105,22 @@ export async function executeCommonAbilityGroup({ actor, item, groupName, confir
   }
 }
 
-export async function executeCommonAbilityTrigger({ actor, trigger, context = {} } = {}) {
+export async function executeCommonAbilityTrigger({ actor, trigger, context = {}, eventId = context?.eventId } = {}) {
   if (!actor || !ABILITY_TRIGGERS.has(trigger) || trigger === "activation" || trigger === "reaction") return [];
+  if (!await reserveTriggerEvent(actor, trigger, eventId)) return [];
   await resetCommonAbilityOperationUses({ actor, trigger });
   const items = collectionContents(actor.items).filter((item) => item.type === "habilidade");
   const results = [];
   for (const item of items) {
     if (item.system?.activationType === "passiva" && item.system?.active !== true) continue;
     for (const operation of getCommonAbilityResolutions(item, { availableOnly: true }).filter((entry) => entry.trigger === trigger)) {
-      results.push(await executeCommonAbilityOperation({ actor, item, operation, context }));
+      results.push(await executeCommonAbilityOperation({
+        actor,
+        item,
+        operation,
+        context,
+        confirmOtherActors: operation.targetMode !== "eventTargets"
+      }));
     }
   }
   return results;

@@ -34,7 +34,8 @@ export const COMMON_ABILITY_TARGET_MODES = Object.freeze([
   { key: "selected", label: "CMET.Ability.Resolutions.Targets.Selected" },
   { key: "multiple", label: "CMET.Ability.Resolutions.Targets.Multiple" },
   { key: "area", label: "CMET.Ability.Resolutions.Targets.Area" },
-  { key: "manual", label: "CMET.Ability.Resolutions.Targets.Manual" }
+  { key: "manual", label: "CMET.Ability.Resolutions.Targets.Manual" },
+  { key: "eventTargets", label: "CMET.Ability.Resolutions.Targets.EventTargets" }
 ]);
 
 export const COMMON_ABILITY_ATTACK_TYPES = Object.freeze([

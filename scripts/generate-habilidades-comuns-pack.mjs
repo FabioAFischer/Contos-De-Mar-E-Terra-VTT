@@ -222,6 +222,12 @@ function validateStructuredResolution(item, resolution) {
     throw new Error(`${field} ${detail} em ${item.name} (${resolution.name}).`);
   };
   const type = resolution.type;
+  if (resolution.targetMode === "eventTargets") {
+    if (resolution.trigger !== "attackHit") fail("Gatilho de alvo do evento", "deve ser attackHit");
+    if (!["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(type)) {
+      fail("Operação compatível com alvos do evento");
+    }
+  }
   if (type === "effectRoll") {
     if (!validSimpleFormula(resolution.formula)) fail("Fórmula de rolagem");
     return;
@@ -247,7 +253,11 @@ function validateStructuredResolution(item, resolution) {
     if (!definition) fail("Característica de redução");
     if (!Number.isInteger(Number(resolution.reductionValue)) || Number(resolution.reductionValue) <= 0) fail("Valor de redução");
     if (definition.targetRequired && !armorElementKeys.has(resolution.reductionTarget)) fail("Alvo de redução");
-    if (item.typeText && activationTypeFor(item.typeText) !== "passiva") {
+    const persistentPassive = item.typeText && activationTypeFor(item.typeText) === "passiva"
+      && (resolution.trigger ?? "activation") === "activation"
+      && [undefined, "", "self"].includes(resolution.targetMode)
+      && !(Number(resolution.maxUses) > 0);
+    if (!persistentPassive) {
       const duration = Number(resolution.durationValue ?? resolution.durationTurns);
       if (!Number.isInteger(duration) || duration <= 0 || !durationUnitKeys.has(resolution.durationUnit ?? "turns")) fail("Duração da redução");
     }
@@ -257,7 +267,11 @@ function validateStructuredResolution(item, resolution) {
     if (!skillKeys.has(resolution.modifierSkill)) fail("Perícia do modificador");
     if (!modifierModeKeys.has(resolution.modifierMode ?? "add")) fail("Modo do modificador");
     if ((resolution.modifierMode ?? "add") === "add" && (!Number.isInteger(Number(resolution.modifierValue)) || Number(resolution.modifierValue) === 0)) fail("Valor do modificador");
-    if (item.typeText && activationTypeFor(item.typeText) !== "passiva") {
+    const persistentPassive = item.typeText && activationTypeFor(item.typeText) === "passiva"
+      && (resolution.trigger ?? "activation") === "activation"
+      && [undefined, "", "self"].includes(resolution.targetMode)
+      && !(Number(resolution.maxUses) > 0);
+    if (!persistentPassive) {
       const duration = Number(resolution.durationValue ?? resolution.durationTurns);
       if (!Number.isInteger(duration) || duration <= 0 || !durationUnitKeys.has(resolution.durationUnit ?? "turns")) fail("Duração do modificador");
     }
@@ -325,6 +339,10 @@ function validateSourceResolutions(item) {
     if (!triggerKeys.has(resolution.trigger ?? "activation")) {
       throw new Error(`Gatilho inválido em ${item.name} (${resolution.name}).`);
     }
+    if (resolution.targetMode === "eventTargets"
+      && (resolution.trigger !== "attackHit" || !["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type))) {
+      throw new Error(`Alvos de evento incompatíveis com o gatilho ou operação em ${item.name} (${resolution.name}).`);
+    }
     const maxUses = Number(resolution.maxUses ?? 0);
     if (!Number.isInteger(maxUses) || maxUses < 0 || !useResetKeys.has(resolution.usesReset ?? "never")) {
       throw new Error(`Limite de usos ou restauração inválidos em ${item.name} (${resolution.name}).`);
@@ -343,11 +361,14 @@ function validateSourceResolutions(item) {
       mechanicalSignatures.add(signature);
     }
     if (activationTypeFor(item.typeText) === "passiva" && resolution.type !== "manual") {
-      const supported = ["modifier", "damageReduction"].includes(resolution.type)
+      const checkmarkSynchronized = ["modifier", "damageReduction"].includes(resolution.type)
         && (resolution.trigger ?? "activation") === "activation"
         && [undefined, "", "self"].includes(resolution.targetMode)
         && !(Number(resolution.maxUses) > 0);
-      if (!supported) throw new Error(`O checkmark passivo não sincroniza ${item.name} (${resolution.name}).`);
+      const eventTriggered = resolution.trigger === "attackHit"
+        && resolution.targetMode === "eventTargets"
+        && ["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type);
+      if (!checkmarkSynchronized && !eventTriggered) throw new Error(`A resolução passiva de ${item.name} (${resolution.name}) não é sincronizada pelo checkmark nem vinculada a um evento compatível.`);
     }
   }
 

@@ -190,21 +190,29 @@ export function registerCommonAbilityHooks() {
   Hooks.on("combatTurnChange", async (combat, prior, current) => {
     const currentCombatant = current?.combatantId ? combat.combatants.get(current.combatantId) : null;
     const previousCombatant = prior?.combatantId ? combat.combatants.get(prior.combatantId) : null;
-    const handle = async (combatant, trigger) => {
+    const handle = async (combatant, trigger, eventId) => {
       const actor = combatant?.actor;
       if (!actor || getActorUpdateAuthority(actor)?.id !== game.user?.id) return;
-      await executeCommonAbilityTrigger({ actor, trigger, context: { combat, combatant } });
+      await executeCommonAbilityTrigger({ actor, trigger, eventId, context: { combat, combatant, eventId } });
     };
-    if (!prior?.combatantId && current?.combatantId) await handle(currentCombatant, "combatStart");
-    if (prior?.combatantId && (current?.combatantId !== prior.combatantId || current?.round !== prior?.round)) await handle(previousCombatant, "turnEnd");
-    if (current?.combatantId && (current?.combatantId !== prior?.combatantId || current?.round !== prior?.round)) await handle(currentCombatant, "turnStart");
+    const combatId = combat?.id ?? "combat";
+    if (!prior?.combatantId && current?.combatantId) {
+      await handle(currentCombatant, "combatStart", `${combatId}:start:${current.round ?? "?"}`);
+    }
+    if (prior?.combatantId && (current?.combatantId !== prior.combatantId || current?.round !== prior?.round)) {
+      await handle(previousCombatant, "turnEnd", `${combatId}:${prior.round ?? "?"}:${prior.turn ?? "?"}:${prior.combatantId}:turnEnd`);
+    }
+    if (current?.combatantId && (current?.combatantId !== prior?.combatantId || current?.round !== prior?.round)) {
+      await handle(currentCombatant, "turnStart", `${combatId}:${current.round ?? "?"}:${current.turn ?? "?"}:${current.combatantId}:turnStart`);
+    }
     if (Number.isInteger(current?.round) && current.round > Number(prior?.round ?? 0) && currentCombatant?.actor) {
-      await handle(currentCombatant, "roundStart");
+      await handle(currentCombatant, "roundStart", `${combatId}:${current.round}:roundStart`);
     }
   });
   Hooks.on("cmetAttackConfirmed", async (payload) => {
     if (!payload?.actor || !payload.effectiveHitTargets?.length || getActorUpdateAuthority(payload.actor)?.id !== game.user?.id) return;
-    await executeCommonAbilityTrigger({ actor: payload.actor, trigger: "attackHit", context: payload });
+    if (!payload.attackId) return;
+    await executeCommonAbilityTrigger({ actor: payload.actor, trigger: "attackHit", eventId: payload.attackId, context: payload });
   });
 }
 
