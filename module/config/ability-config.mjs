@@ -10,6 +10,7 @@ export const ABILITY_CATEGORIES = Object.freeze([
 ]);
 
 export const ABILITY_ACTIVATION_TYPES = Object.freeze([
+  { key: "", label: "CMET.Ability.Activation.Unspecified" },
   { key: "ativa", label: "CMET.Ability.Activation.Active" },
   { key: "passiva", label: "CMET.Ability.Activation.Passive" },
   { key: "reativa", label: "CMET.Ability.Activation.Reactive" }

@@ -1,0 +1,210 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Level } from "level";
+import { ABILITY_CATEGORIES } from "../module/config/ability-config.mjs";
+import { migrateLegacyAbilityMetadata } from "../module/data-models/item/habilidade-migration.mjs";
+import {
+  createCommonAbilityPackItems,
+  createCommonAbilityPackFolders,
+  generateHabilidadesComunsPack,
+  readCommonAbilitySource
+} from "../scripts/generate-habilidades-comuns-pack.mjs";
+
+const { items: sourceItems, manifest } = readCommonAbilitySource();
+const packItems = createCommonAbilityPackItems(sourceItems, manifest);
+const packFolders = createCommonAbilityPackFolders();
+const byName = new Map(packItems.map((item) => [item.name, item]));
+const folderByName = new Map(packFolders.map((folder) => [folder.name, folder]));
+
+test("fonte e compêndio têm 253 registros de origem e 251 habilidades importáveis com nomes únicos", () => {
+  assert.equal(sourceItems.length, 253);
+  assert.equal(packItems.length, 251);
+  assert.equal(new Set(sourceItems.map(({ name }) => name)).size, 253);
+  assert.equal(new Set(packItems.map(({ name }) => name)).size, 251);
+  assert.deepEqual(packItems.map(({ name }) => name), manifest.expectedSourceNames.filter((name) => !manifest.excluded.some((entry) => entry.name === name)));
+  assert.ok(packItems.every(({ type }) => type === "habilidade"));
+});
+
+test("as duas entradas sem Tipo e Efeito ficam documentadas na origem, fora do compêndio", () => {
+  assert.deepEqual(manifest.excluded, [
+    { name: "Tocado pelo cosmo", missingFields: ["typeText", "effect"], reason: "A fonte não declara Tipo nem Efeito mecânico." },
+    { name: "Iniciado dos Dojos", missingFields: ["typeText", "effect"], reason: "A fonte não declara Tipo nem Efeito mecânico." }
+  ]);
+  for (const name of ["Tocado pelo cosmo", "Iniciado dos Dojos"]) {
+    const entry = sourceItems.find((item) => item.name === name);
+    assert.ok(entry);
+    assert.equal(Object.hasOwn(entry, "typeText"), false);
+    assert.equal(Object.hasOwn(entry, "effect"), false);
+    assert.equal(byName.has(name), false);
+  }
+});
+
+test("categorias obedecem aos mapeamentos e às opções do modelo", () => {
+  const allowed = new Set(ABILITY_CATEGORIES.map(({ key }) => key));
+  const actualCounts = Object.fromEntries([...new Set(packItems.map(({ system }) => system.category))]
+    .sort()
+    .map((category) => [category, packItems.filter(({ system }) => system.category === category).length]));
+  assert.deepEqual(actualCounts, Object.fromEntries(Object.entries(manifest.expectedCategoryCounts).sort(([a], [b]) => a.localeCompare(b))));
+  assert.ok(packItems.every(({ system }) => allowed.has(system.category)));
+  const astucia = sourceItems.filter(({ categoryLabel }) => categoryLabel === "Astúcia");
+  const cosmic = astucia.filter(({ category }) => category === "cosmico");
+  const social = astucia.filter(({ category }) => category === "social");
+  assert.equal(social.length, 33);
+  assert.equal(cosmic.length, 14);
+  assert.equal(cosmic[0].name, "Fagulha da Última Estrela");
+  assert.equal(cosmic.at(-1).name, "Colapso de Estrelas");
+});
+
+test("as sete pastas refletem a árvore-fonte sem substituir a categoria mecânica", () => {
+  assert.deepEqual(packFolders.map(({ name }) => name), ["Origem", "Místico", "Armamento", "Corpo", "Tática", "Astúcia", "Religião"]);
+  assert.equal(new Set(packFolders.map(({ _id }) => _id)).size, 7);
+  assert.ok(packFolders.every(({ type, folder }) => type === "Item" && folder === null));
+  assert.deepEqual(Object.fromEntries(packFolders.map(({ name, _id }) => [name, packItems.filter(({ folder }) => folder === _id).length])), manifest.expectedTreeCounts);
+  assert.ok(sourceItems.every(({ tree, categoryLabel }) => tree === categoryLabel));
+  const cosmic = sourceItems.filter(({ category, tree }) => category === "cosmico" && tree === "Astúcia");
+  assert.equal(cosmic.length, 14);
+  assert.ok(cosmic.every(({ name }) => byName.get(name)?.folder === folderByName.get("Astúcia")._id));
+  assert.ok(cosmic.every(({ name }) => byName.get(name)?.system.category === "cosmico"));
+});
+
+test("campos literais são preservados, custos numéricos continuam compatíveis e resoluções ficam vazias", () => {
+  for (const source of sourceItems.filter(({ importable }) => importable)) {
+    const item = byName.get(source.name);
+    assert.equal(Object.hasOwn(item.system, "costText"), false);
+    assert.equal(Object.hasOwn(item.system, "typeText"), false);
+    assert.equal(item.system.requirements, source.requirements);
+    assert.equal(item.system.description, source.description);
+    assert.equal(item.system.effect, source.effect);
+    assert.equal(item.system.upgrade, source.upgrade ?? "");
+    assert.equal(item.system.path, source.path);
+    assert.equal(item.system.cost, Number(source.costText.match(/^\s*(\d+)\b/)[1]));
+    assert.deepEqual(item.system.manualResolutions, []);
+  }
+});
+
+test("árvore dos aprimoramentos e tipo misto permanecem explícitos sem classificação inventada", () => {
+  assert.deepEqual([
+    ["Arrasto Brutal — aprimoramento de Investida de Contenção", "Investida de Contenção"],
+    ["Respiração de Aço — aprimoramento de Ímpeto Sangrento", "Ímpeto Sangrento"],
+    ["Disciplina em Fúria — aprimoramento de Fúria", "Fúria"],
+    ["Guarda Alimentada — aprimoramento de Fúria", "Fúria"]
+  ].map(([name]) => [name, byName.get(name)?.system.path]), [
+    ["Arrasto Brutal — aprimoramento de Investida de Contenção", "Investida de Contenção"],
+    ["Respiração de Aço — aprimoramento de Ímpeto Sangrento", "Ímpeto Sangrento"],
+    ["Disciplina em Fúria — aprimoramento de Fúria", "Fúria"],
+    ["Guarda Alimentada — aprimoramento de Fúria", "Fúria"]
+  ]);
+  assert.deepEqual(manifest.activationTypeReview, [{
+    name: "Liturgia Compartilhada",
+    typeText: "Passiva e Ativa.",
+    reason: "O campo canônico aceita uma ativação única; o texto original declara ambos os tipos. activationType fica sem definição para não inventar uma escolha; o literal permanece somente na fonte de importação."
+  }]);
+  assert.equal(byName.get("Liturgia Compartilhada").system.activationType, "");
+  assert.equal(Object.hasOwn(byName.get("Liturgia Compartilhada").system, "typeText"), false);
+});
+
+test("migração consolida metadados antigos nos campos canônicos sem substituir valores existentes", () => {
+  assert.deepEqual(migrateLegacyAbilityMetadata({ costText: "15 pontos", typeText: "Reativa" }, { cost: 0, activationType: "ativa", requirements: "Bloqueio 30." }), {
+    cost: 15,
+    activationType: "reativa",
+    requirements: "Bloqueio 30."
+  });
+  assert.deepEqual(migrateLegacyAbilityMetadata({ costText: "15 pontos", typeText: "Passiva e Ativa." }, { cost: 8, activationType: "", effect: "Texto do efeito." }), {
+    cost: 15,
+    activationType: "",
+    effect: "Texto do efeito."
+  });
+  assert.deepEqual(migrateLegacyAbilityMetadata({ cost: 20, activationType: "passiva", costText: "15 pontos", typeText: "Reativa" }, { cost: 20, activationType: "passiva" }), {
+    cost: 20,
+    activationType: "passiva"
+  });
+});
+
+test("o manifesto registra apenas o novo compêndio e mantém o registro DA", async () => {
+  const system = JSON.parse(await readFile(new URL("../system.json", import.meta.url), "utf8"));
+  assert.deepEqual(system.packs.find(({ name }) => name === "habilidades-comuns"), {
+    name: "habilidades-comuns",
+    label: "Habilidades Comuns",
+    system: "contos-de-mar-e-terra",
+    path: "packs/habilidades-comuns",
+    type: "Item",
+    private: false
+  });
+  assert.equal(system.packs.find(({ name }) => name === "habilidades-da")?.path, "packs/habilidades-da");
+  const model = await readFile(new URL("../module/data-models/item/habilidade-data.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(model, /costText:\s*new StringField/);
+  assert.doesNotMatch(model, /typeText:\s*new StringField/);
+  assert.match(model, /migrateLegacyAbilityMetadata/);
+  const sheet = await readFile(new URL("../templates/item/habilidade-sheet.hbs", import.meta.url), "utf8");
+  assert.doesNotMatch(sheet, /CMET\.Ability\.Fields\.SourceType|CMET\.Ability\.Fields\.SourceCost/);
+});
+
+test("ficha mantém navegação e campos de configuração e descrição ligados uma única vez", async () => {
+  const template = await readFile(new URL("../templates/item/habilidade-sheet.hbs", import.meta.url), "utf8");
+  const sheet = await readFile(new URL("../module/sheets/item/tabbed-item-sheet.mjs", import.meta.url), "utf8");
+  for (const file of ["arma", "armadura", "habilidade", "habilidade-da", "magia"]) {
+    const markup = await readFile(new URL(`../templates/item/${file}-sheet.hbs`, import.meta.url), "utf8");
+    const tabButtons = [...markup.matchAll(/<button\b[^>]*data-group="primary"[^>]*data-tab="[^"]+"[^>]*>/g)];
+    assert.ok(tabButtons.length > 0, `${file} deve ter abas primárias`);
+    assert.ok(tabButtons.every(([button]) => button.includes('data-action="tab"')), `${file} deve usar despacho de abas ApplicationV2`);
+  }
+  const tabIds = ["configuracao", "descricao"];
+  for (const tabId of tabIds) {
+    assert.match(template, new RegExp(`<button type="button"[^>]*data-group="primary" data-tab="${tabId}"`));
+    assert.match(template, new RegExp(`<section class="tab [^"]*"[^>]*data-group="primary" data-tab="${tabId}"`));
+  }
+  assert.match(template, /button[^>]+data-action="tab"/);
+  assert.match(template, /role="tablist"/);
+  assert.match(template, /role="tabpanel"/);
+  assert.equal((template.match(/name="system\.requirements"/g) ?? []).length, 1);
+  assert.match(template, /name="system\.requirements" type="text" value="\{\{system\.requirements\}\}"/);
+  assert.ok(template.indexOf('name="system.requirements"') < template.indexOf('<nav class="cmet-config-tabs'));
+  assert.doesNotMatch(template, /SourceType|SourceCost/);
+  const description = template.split('data-tab="descricao"').at(-1);
+  for (const field of ["description", "effect", "upgrade"]) assert.match(description, new RegExp(`name="system\\.${field}"`));
+  assert.match(sheet, /_onClickTab\(event\)/);
+  assert.match(sheet, /event\.target\?\.closest\?\.\('button\[data-action="tab"\]/);
+  assert.match(sheet, /Promise\.resolve\(this\._fieldEditQueue\)[\s\S]*this\.changeTab\(tab, "primary"/);
+  assert.match(sheet, /#synchronizeTabAria\(activeTab\)/);
+  assert.match(sheet, /this\.item\.update\(update, \{ render: false \}\)/);
+});
+
+test("gerador grava um LevelDB independente legível com 251 Items", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "cmet-habilidades-comuns-"));
+  const output = join(directory, "pack");
+  try {
+    assert.equal(await generateHabilidadesComunsPack({ output }), 251);
+    const generated = new Level(output, { keyEncoding: "utf8", valueEncoding: "utf8" });
+    try {
+      const records = [];
+      const folders = [];
+      for await (const [key, value] of generated.iterator()) {
+        if (key.startsWith("!items!")) records.push(JSON.parse(value));
+        else if (key.startsWith("!folders!")) folders.push(JSON.parse(value));
+        else assert.fail(`Chave inesperada no compêndio: ${key}`);
+      }
+      assert.equal(records.length, 251);
+      assert.equal(folders.length, 7);
+      assert.deepEqual(folders.sort((a, b) => a.sort - b.sort).map(({ name }) => name), ["Origem", "Místico", "Armamento", "Corpo", "Tática", "Astúcia", "Religião"]);
+      const folderIds = new Set(folders.map(({ _id }) => _id));
+      assert.ok(records.every(({ folder }) => folderIds.has(folder)));
+      assert.ok(records.every(({ type, system }) => type === "habilidade" && Array.isArray(system.manualResolutions) && system.manualResolutions.length === 0));
+    } finally {
+      await generated.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("fonte alterada ou renomeada é rejeitada pelo gerador", () => {
+  const renamed = sourceItems.map((item) => ({ ...item }));
+  renamed[3].name = `${renamed[3].name} (renomeada)`;
+  assert.throws(() => createCommonAbilityPackItems(renamed, manifest), /nomes da fonte não correspondem ao manifesto/);
+  const duplicate = sourceItems.map((item) => ({ ...item }));
+  duplicate[3].name = duplicate[2].name;
+  assert.throws(() => createCommonAbilityPackItems(duplicate, manifest), /nomes duplicados/);
+});

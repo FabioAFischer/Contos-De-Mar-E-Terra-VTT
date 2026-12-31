@@ -159,7 +159,7 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
       activationTypes: ABILITY_ACTIVATION_TYPES.map((entry) => ({
         ...entry,
         label: game.i18n.localize(entry.label),
-        selected: entry.key === (system.activationType || "ativa")
+        selected: entry.key === (system.activationType ?? "ativa")
       })),
       skillGroups: ATTRIBUTE_DEFINITIONS.map((definition) => ({
         label: game.i18n.localize(definition.label),
