@@ -5,9 +5,25 @@
   "sourceHeaderBlocks": 160,
   "completeSourceBlocks": 159,
   "emptyTemplateBlocksExcluded": 1,
-  "duplicateBlocksExcluded": ["Poça corrosiva", "Jorro de tártaro", "Fleuma envenenada", "Veneno alado"],
+  "duplicateBlocksExcluded": [
+    "Poça corrosiva",
+    "Jorro de tártaro",
+    "Fleuma envenenada",
+    "Veneno alado"
+  ],
   "uniqueImportCount": 155,
-  "schools": ["Abjuração", "Adivinhação", "Encantamento", "Evocação", "Ilusão", "Invocação", "Necromancia", "Restauração", "Ritual", "Transmutação"],
+  "schools": [
+    "Abjuração",
+    "Adivinhação",
+    "Encantamento",
+    "Evocação",
+    "Ilusão",
+    "Invocação",
+    "Necromancia",
+    "Restauração",
+    "Ritual",
+    "Transmutação"
+  ],
   "driveComparison": "Os 159 blocos preenchidos do Drive contêm os mesmos quatro títulos duplicados encontrados no DOCX. Os demais campos dos registros repetidos são idênticos. Não há divergência textual adicional nos registros completos; o arquivo anexado continua sendo a fonte canônica.",
   "fieldMapping": {
     "Tipo": "system.school",
@@ -20,6 +36,24 @@
     "Duração": "system.duration (texto literal)",
     "Descrição": "system.description",
     "Efeito": "system.effect e mechanics.effects/manual quando não suportado",
-    "Aprimorar": "system.upgrade e mechanics.upgrades"
-  }
+    "Aprimorar": "system.upgrade e mechanics.upgrades; durationTurnsIncrease quando explicitamente configurado"
+  },
+  "mechanicalCoverage": {
+    "structured": 11,
+    "mixed": 4,
+    "manual": 140,
+    "operations": {
+      "barrier": 4,
+      "evasion": 1,
+      "armorReduction": 2,
+      "guardian": 1,
+      "counterspell": 2,
+      "manual": 142,
+      "silentVeil": 1,
+      "damage": 8,
+      "modifier": 2,
+      "heal": 4
+    }
+  },
+  "mechanicalReview": "Cada registro contém mecânica mapeada e uma avaliação separada de efeito-base/aprimoramento; o gerador valida e publica classes e cobertura no manifesto e na auditoria."
 }

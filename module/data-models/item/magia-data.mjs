@@ -165,7 +165,8 @@ export class MagiaData extends TypeDataModel {
           description: new StringField({ initial: "", blank: true }),
           manaCost: new NumberField({ initial: 0, min: 0, integer: true }),
           applications: new NumberField({ initial: 1, min: 1, integer: true }),
-          maxApplications: new NumberField({ initial: 1, min: 1, integer: true }),
+          maxApplications: new NumberField({ initial: 1, min: 0, integer: true }),
+          durationTurnsIncrease: new NumberField({ initial: 0, min: 0, integer: true }),
           effects: effectsField()
         }), { initial: [] })
       }),

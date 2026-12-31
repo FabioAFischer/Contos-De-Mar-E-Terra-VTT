@@ -157,8 +157,9 @@
           <div class="cmet-spell-grid">
             <label>{{localize "CMET.Fields.Name"}}<input name="system.mechanics.upgrades.{{index}}.name" type="text" value="{{name}}" /></label>
             <label>{{localize "CMET.Spell.Fields.AdditionalMana"}}<input name="system.mechanics.upgrades.{{index}}.manaCost" type="number" min="0" step="1" value="{{manaCost}}" /></label>
+            <label>{{localize "CMET.Spell.Fields.DurationIncrease"}}<input name="system.mechanics.upgrades.{{index}}.durationTurnsIncrease" type="number" min="0" step="1" value="{{durationTurnsIncrease}}" /></label>
             <label>{{localize "CMET.Spell.Fields.Repeatability"}}<select data-spell-upgrade-repeatability="{{index}}"><option value="unique" {{#unless repeatable}}selected{{/unless}}>{{localize "CMET.Spell.Fields.Unique"}}</option><option value="repeatable" {{#if repeatable}}selected{{/if}}>{{localize "CMET.Spell.Fields.Repeatable"}}</option></select></label>
-            {{#if repeatable}}<label>{{localize "CMET.Spell.Fields.MaxApplications"}}<input name="system.mechanics.upgrades.{{index}}.maxApplications" type="number" min="2" step="1" value="{{maxApplications}}" /></label>{{/if}}
+            {{#if repeatable}}<label>{{localize "CMET.Spell.Fields.MaxApplications"}}<input name="system.mechanics.upgrades.{{index}}.maxApplications" type="number" min="0" step="1" value="{{maxApplications}}" /></label>{{/if}}
           </div>
           <label>{{localize "CMET.Spell.Fields.Description"}}<textarea name="system.mechanics.upgrades.{{index}}.description">{{description}}</textarea></label>
           <div class="cmet-item-list-header"><span>{{localize "CMET.Spell.Fields.UpgradeModifiers"}}</span><button type="button" data-spell-action="add-upgrade-effect" data-index="{{index}}" data-upgrade-id="{{id}}">{{localize "CMET.Spell.Actions.AddEffect"}}</button></div>

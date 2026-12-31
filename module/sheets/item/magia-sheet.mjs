@@ -199,7 +199,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
       upgrades: await Promise.all((mechanics.upgrades ?? []).map(async (upgrade, index) => ({
         ...upgrade, index, cardKey: `upgrade:${upgrade.id || index}`,
         collapsed: this._collapsedCards.has(`upgrade:${upgrade.id || index}`),
-        repeatable: upgrade.maxApplications > 1,
+        repeatable: upgrade.maxApplications !== 1,
         nestedEffects: await Promise.all((upgrade.effects ?? []).map((effect, effectIndex) => decorateEffect(effect, effectIndex, `upgrade:${upgrade.id || index}`)))
       }))),
       schools: ATTRIBUTE_DEFINITIONS.find(({ key }) => key === "magia").skills.map((key) => ({ key, label: game.i18n.localize(`CMET.Spell.Schools.${key}`), selected: key === this.item.system.school }))
@@ -333,7 +333,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
       const upgrade = mechanics.upgrades?.[index];
       if (!upgrade) continue;
       if (select.value === "unique") upgrade.maxApplications = 1;
-      else if (upgrade.maxApplications <= 1) upgrade.maxApplications = 2;
+      else if (upgrade.maxApplications === 1) upgrade.maxApplications = 2;
     }
     update["system.mechanics.effects"] = mechanics.effects;
     update["system.mechanics.upgrades"] = mechanics.upgrades;
@@ -386,7 +386,7 @@ export class MagiaSheet extends CmetTabbedItemSheet {
       case "move-effect-up": move(mechanics.effects, effectIndex, -1); break;
       case "move-effect-down": move(mechanics.effects, effectIndex, 1); break;
       case "add-upgrade": {
-        const upgrade = { id: foundry.utils.randomID(), name: "", description: "", manaCost: 0, applications: 1, maxApplications: 1, effects: [] };
+        const upgrade = { id: foundry.utils.randomID(), name: "", description: "", manaCost: 0, applications: 1, maxApplications: 1, durationTurnsIncrease: 0, effects: [] };
         mechanics.upgrades.push(upgrade);
         createdKey = `upgrade:${upgrade.id}`;
         break;
