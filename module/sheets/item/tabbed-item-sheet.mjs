@@ -38,15 +38,28 @@ export class CmetTabbedItemSheet extends CmetItemSheet {
       this.#restoreScroll(this.tabGroups.primary ?? "configuracao");
     }
     this._renderListeners = new AbortController();
-    this.element.querySelector(".cmet-config-tabs")?.addEventListener("click", (event) => {
-      const button = event.target.closest('button[data-group="primary"][data-tab]');
-      if (!button) return;
-      // O listener do core pode estar em um ancestral: só usar o fallback se ele não atualizou tabGroups.
-      queueMicrotask(() => {
-        if (this.tabGroups.primary !== button.dataset.tab) this.changeTab(button.dataset.tab, "primary", { event, navElement: button.closest("nav") });
-      });
+    this.#synchronizeTabAria(this.tabGroups.primary ?? "configuracao");
+    this._fieldEditQueue = this._fieldEditQueue ?? Promise.resolve();
+    this.element.addEventListener("change", (event) => {
+      this._fieldEditQueue = this._fieldEditQueue.catch(() => {}).then(() => this._onFieldChange(event));
     }, { signal: this._renderListeners.signal });
-    this.element.addEventListener("change", (event) => this._onFieldChange(event), { signal: this._renderListeners.signal });
+  }
+
+  _onClickTab(event) {
+    const button = event.target?.closest?.('button[data-action="tab"][data-group="primary"][data-tab]');
+    if (!button || event.button !== 0) return;
+    event.preventDefault();
+    const tab = button.dataset.tab;
+    Promise.resolve(this._fieldEditQueue)
+      .then(() => this._resolutionEditQueue)
+      .then(() => this.changeTab(tab, "primary", {
+        event,
+        navElement: this.element.querySelector('.tabs[data-group="primary"]')
+      }))
+      .catch((error) => {
+        console.error("CMET | Falha ao salvar antes de trocar de aba", error);
+        ui.notifications.error(game.i18n.localize("CMET.Ability.Resolutions.Notifications.UpdateFailed"));
+      });
   }
 
   changeTab(tab, group, options) {
@@ -54,7 +67,19 @@ export class CmetTabbedItemSheet extends CmetItemSheet {
     super.changeTab(tab, group, options);
     if (group === "primary") {
       this._uiState.activeTab = tab;
+      this.#synchronizeTabAria(tab);
       this.#restoreScroll(tab);
+    }
+  }
+
+  #synchronizeTabAria(activeTab) {
+    const root = this.element;
+    if (!root) return;
+    for (const button of root.querySelectorAll('button[data-group="primary"][data-tab]')) {
+      const active = button.dataset.tab === activeTab;
+      button.removeAttribute("aria-pressed");
+      button.setAttribute("aria-selected", String(active));
+      button.tabIndex = active ? 0 : -1;
     }
   }
 
@@ -82,10 +107,10 @@ export class CmetTabbedItemSheet extends CmetItemSheet {
     const input = event.target.closest("[name]");
     if (!input) return;
     const path = input.name;
-    const value = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
+    const value = input.type === "checkbox" ? input.checked : input.type === "number" ? (input.value === "" ? 0 : Number(input.value)) : input.value;
     const update = path === "name" ? { name: value } : { [path]: value };
     this.#captureScroll();
-    await this.item.update(update);
+    await this.item.update(update, { render: false });
     if (input.matches("[data-parameter-toggle]")) await this.render();
   }
 }

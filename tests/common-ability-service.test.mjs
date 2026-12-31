@@ -102,6 +102,13 @@ test("habilidades antigas usam ativa como tipo seguro e geram contexto da períc
   });
 });
 
+test("tipo ausente explícito permanece não definido e não pode ser executado", async () => {
+  const { actor, item } = commonAbility({ activationType: "" });
+  assert.equal(getCommonAbilityActivationType(item), "");
+  assert.equal(isCommonAbilityPassive(item), false);
+  assert.equal(await executeCommonAbility({ actor, item }), null);
+});
+
 test("o modelo comum persiste tipo de ativação e estado sem transformar custo de aquisição em custo de uso", () => {
   assert.match(habilidadeData, /activationType: new StringField\(\{ initial: "ativa"/);
   assert.match(habilidadeData, /active: new BooleanField\(\{ initial: false \}\)/);

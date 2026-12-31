@@ -430,6 +430,10 @@ function makeCommonAbilityExecutionItem(item, mode, reactionOperations = []) {
 
 export async function executeCommonAbility({ actor, item, mode = "activation", beforeExecute = null } = {}) {
   if (!actor || !item || item.type !== ITEM_TYPES.HABILIDADE) return null;
+  if (getCommonAbilityActivationType(item) === "") {
+    globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.ActivationTypeMissing"));
+    return null;
+  }
   if (!canUseCommonAbility(item)) {
     globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.NoPermission"));
     return null;

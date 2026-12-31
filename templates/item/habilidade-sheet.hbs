@@ -7,17 +7,17 @@
         <label>{{localize "CMET.Ability.Fields.Category"}}<select name="system.category"><option value="">{{localize "CMET.Ability.Fields.NoCategory"}}</option>{{#each categories}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>{{localize "CMET.Ability.Fields.ActivationType"}}<select name="system.activationType">{{#each activationTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>{{localize "CMET.Ability.Fields.AcquisitionCost"}}<input name="system.cost" type="number" min="0" step="1" value="{{system.cost}}" /></label>
+        <label>{{localize "CMET.Ability.Fields.Requirements"}}<input name="system.requirements" type="text" value="{{system.requirements}}" /></label>
       </div>
     </header>
-    <nav class="cmet-config-tabs tabs" data-group="primary" aria-label="{{localize 'CMET.Navigation.Label'}}">
-      <button type="button" class="item {{tabs.configuracao.cssClass}}" data-group="primary" data-tab="configuracao">{{localize "CMET.Weapon.Tabs.Configuration"}}</button>
-      <button type="button" class="item {{tabs.descricao.cssClass}}" data-group="primary" data-tab="descricao">{{localize "CMET.Weapon.Tabs.Description"}}</button>
+    <nav class="cmet-config-tabs tabs" data-group="primary" role="tablist" aria-label="{{localize 'CMET.Navigation.Label'}}">
+      <button type="button" class="item {{tabs.configuracao.cssClass}}" id="cmet-ability-tab-{{item.id}}-configuracao" role="tab" aria-controls="cmet-ability-panel-{{item.id}}-configuracao" data-action="tab" data-group="primary" data-tab="configuracao">{{localize "CMET.Weapon.Tabs.Configuration"}}</button>
+      <button type="button" class="item {{tabs.descricao.cssClass}}" id="cmet-ability-tab-{{item.id}}-descricao" role="tab" aria-controls="cmet-ability-panel-{{item.id}}-descricao" data-action="tab" data-group="primary" data-tab="descricao">{{localize "CMET.Weapon.Tabs.Description"}}</button>
     </nav>
   </div>
-  <section class="tab cmet-config-tab {{tabs.configuracao.cssClass}}" data-group="primary" data-tab="configuracao">
+  <section class="tab cmet-config-tab {{tabs.configuracao.cssClass}}" id="cmet-ability-panel-{{item.id}}-configuracao" role="tabpanel" aria-labelledby="cmet-ability-tab-{{item.id}}-configuracao" data-group="primary" data-tab="configuracao">
     <section class="cmet-config-section cmet-ability-fields">
       <label>{{localize "CMET.Ability.Fields.Path"}}<input name="system.path" type="text" value="{{system.path}}" /></label>
-      <label>{{localize "CMET.Ability.Fields.Requirements"}}<textarea name="system.requirements">{{system.requirements}}</textarea></label>
       <fieldset class="cmet-ability-test-config"><legend>{{localize "CMET.Ability.Tests.Title"}}</legend>
         <label>{{localize "CMET.Ability.Tests.Type"}}<select name="system.testType" data-parameter-toggle>{{#each testTypes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>{{localize "CMET.Ability.Fields.RollSkill"}}<select name="system.rollSkill"><option value="">{{localize "CMET.Ability.Fields.NoRollSkill"}}</option>{{#each skillGroups}}<optgroup label="{{label}}">{{#each skills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</optgroup>{{/each}}</select></label>
@@ -108,7 +108,7 @@
       </div>
     </section>
   </section>
-  <section class="tab cmet-config-tab cmet-config-tab--description cmet-ability-description {{tabs.descricao.cssClass}}" data-group="primary" data-tab="descricao">
+  <section class="tab cmet-config-tab cmet-config-tab--description cmet-ability-description {{tabs.descricao.cssClass}}" id="cmet-ability-panel-{{item.id}}-descricao" role="tabpanel" aria-labelledby="cmet-ability-tab-{{item.id}}-descricao" data-group="primary" data-tab="descricao">
     <label>{{localize "CMET.Ability.Fields.Description"}}<textarea name="system.description">{{system.description}}</textarea></label>
     <label>{{localize "CMET.Ability.Fields.Effect"}}<textarea name="system.effect">{{system.effect}}</textarea></label>
     <label>{{localize "CMET.Ability.Fields.Upgrade"}}<textarea name="system.upgrade">{{system.upgrade}}</textarea></label>

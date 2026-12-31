@@ -32,6 +32,14 @@
   ],
   "packs": [
     {
+      "name": "habilidades-comuns",
+      "label": "Habilidades Comuns",
+      "system": "contos-de-mar-e-terra",
+      "path": "packs/habilidades-comuns",
+      "type": "Item",
+      "private": false
+    },
+    {
       "name": "habilidades-da",
       "label": "Habilidades — Deuses Adormecidos",
       "system": "contos-de-mar-e-terra",

@@ -23,6 +23,7 @@ import { CONDITION_DEFINITIONS } from "../../config/condition-config.mjs";
 import { ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { DAMAGE_NATURES, DAMAGE_TYPES, WEAPON_COMBAT_SKILLS } from "../../config/weapon-config.mjs";
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
+import { migrateLegacyAbilityMetadata } from "./habilidade-migration.mjs";
 
 const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 const { TypeDataModel } = foundry.abstract;
@@ -82,7 +83,7 @@ export class HabilidadeData extends TypeDataModel {
   static defineSchema() {
     return {
       category: new StringField({ initial: "", blank: true }),
-      activationType: new StringField({ initial: "ativa", choices: ABILITY_ACTIVATION_TYPES.map(({ key }) => key) }),
+      activationType: new StringField({ initial: "ativa", blank: true, choices: ABILITY_ACTIVATION_TYPES.map(({ key }) => key) }),
       active: new BooleanField({ initial: false }),
       manualResolutions: new ArrayField(createManualResolution(), { initial: [] }),
       rollSkill: new StringField({ initial: "", blank: true }),
@@ -100,5 +101,9 @@ export class HabilidadeData extends TypeDataModel {
       effect: new StringField({ initial: "", blank: true }),
       upgrade: new StringField({ initial: "", blank: true })
     };
+  }
+
+  static migrateData(source) {
+    return migrateLegacyAbilityMetadata(source, super.migrateData(source));
   }
 }
