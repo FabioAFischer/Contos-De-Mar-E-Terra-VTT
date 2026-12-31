@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Level } from "level";
@@ -70,7 +70,7 @@ test("as sete pastas refletem a árvore-fonte sem substituir a categoria mecâni
   assert.ok(cosmic.every(({ name }) => byName.get(name)?.system.category === "cosmico"));
 });
 
-test("campos literais são preservados, custos numéricos continuam compatíveis e resoluções ficam vazias", () => {
+test("campos literais são preservados, custos numéricos continuam compatíveis e resoluções acompanham a fonte", () => {
   for (const source of sourceItems.filter(({ importable }) => importable)) {
     const item = byName.get(source.name);
     assert.equal(Object.hasOwn(item.system, "costText"), false);
@@ -81,7 +81,92 @@ test("campos literais são preservados, custos numéricos continuam compatíveis
     assert.equal(item.system.upgrade, source.upgrade ?? "");
     assert.equal(item.system.path, source.path);
     assert.equal(item.system.cost, Number(source.costText.match(/^\s*(\d+)\b/)[1]));
-    assert.deepEqual(item.system.manualResolutions, []);
+    assert.deepEqual(item.system.manualResolutions, source.manualResolutions);
+    assert.equal(item.system.testType, source.testConfig?.testType ?? "manual");
+    assert.equal(item.system.rollSkill, source.testConfig?.rollSkill ?? "");
+    assert.equal(item.system.testSuccessGroup, source.testConfig?.testSuccessGroup ?? "");
+    assert.ok(item.system.manualResolutions.length > 0);
+    assert.ok(item.flags["contos-de-mar-e-terra"]?.commonAbilityResolutionReview);
+  }
+});
+
+test("251 habilidades têm resolução útil, grupos válidos, identificadores únicos e nenhuma operação executável duplicada", () => {
+  for (const source of sourceItems.filter(({ importable }) => importable)) {
+    const item = byName.get(source.name);
+    const ids = item.system.manualResolutions.map(({ id }) => id);
+    const names = item.system.manualResolutions.map(({ name }) => name);
+    assert.equal(new Set(ids).size, ids.length, `${item.name}: IDs repetidos`);
+    assert.equal(new Set(names).size, names.length, `${item.name}: nomes repetidos`);
+    assert.ok(item.system.manualResolutions.every(({ executionGroup, trigger }) => executionGroup && ["activation", "reaction", "combatStart", "turnStart", "roundStart", "turnEnd", "attackHit"].includes(trigger)));
+    assert.ok(item.system.manualResolutions.every(({ type, description }) => type !== "manual" || description.trim()), `${item.name}: resolução manual vazia`);
+    const structured = item.system.manualResolutions.filter(({ type }) => type !== "manual");
+    const signatures = structured.map(({ id, name, executionGroup, description, maxUses, usesReset, ...operation }) => JSON.stringify(operation));
+    assert.equal(new Set(signatures).size, signatures.length, `${item.name}: efeito estruturado duplicado`);
+    assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.status, source.resolutionReview.status);
+  }
+});
+
+test("reduções passivas usam o checkmark existente; demais efeitos passivos seguem manuais", () => {
+  const body = byName.get("Corpo Condicionado");
+  assert.equal(body.system.manualResolutions[0].type, "damageReduction");
+  assert.equal(body.system.manualResolutions[0].reductionCharacteristic, "absorcao");
+  assert.equal(body.system.manualResolutions[0].reductionValue, 3);
+  assert.equal(body.system.manualResolutions[0].targetMode, "self");
+  assert.ok(body.system.manualResolutions.some(({ type }) => type === "manual"));
+  for (const item of packItems.filter(({ system }) => system.activationType === "passiva")) {
+    assert.ok(item.system.manualResolutions.filter(({ type }) => type !== "manual").every(({ type, trigger, targetMode, maxUses }) => ["modifier", "damageReduction"].includes(type) && trigger === "activation" && [undefined, "", "self"].includes(targetMode) && !(Number(maxUses) > 0)), item.name);
+  }
+});
+
+test("testes explícitos usam perícias e grupos do executor; habilidades reativas ficam no gatilho manual de reação", async () => {
+  const opposed = byName.get("Interferência de Comando");
+  assert.equal(opposed.system.testType, "opposed");
+  assert.equal(opposed.system.rollSkill, "distrair");
+  assert.equal(opposed.system.testOpposedSkill, "intuir");
+  assert.ok(opposed.system.manualResolutions.some(({ executionGroup }) => executionGroup === opposed.system.testSuccessGroup));
+  const reaction = byName.get("Alerta de Perigo");
+  assert.equal(reaction.system.activationType, "reativa");
+  assert.ok(reaction.system.manualResolutions.every(({ trigger }) => trigger === "reaction"));
+  const mixed = byName.get("Liturgia Compartilhada");
+  assert.equal(mixed.system.activationType, "");
+  assert.ok(mixed.system.manualResolutions.every(({ type }) => type === "manual"));
+  const actorSheet = await readFile(new URL("../module/sheets/actor/personagem-sheet.mjs", import.meta.url), "utf8");
+  const actorTemplate = await readFile(new URL("../templates/actor/personagem-sheet.hbs", import.meta.url), "utf8");
+  assert.match(actorSheet, /showManualResolutionGroups/);
+  assert.match(actorTemplate, /data-action="execute-common-ability-group" data-group-name="\{\{name\}\}" data-item-id="\{\{\.\.\/id\}\}"/);
+  assert.match(actorTemplate, /CMET\.Ability\.Actions\.ResolveManually/);
+});
+
+test("gatilhos reativos, limites suportados e aprimoramentos em momentos distintos ficam explícitos", () => {
+  for (const [itemName, operationName] of [
+    ["Leitura Arcana", "Aprimoramento — Leitura da Conjuração"],
+    ["Remanejamento de Integridade", "Aprimoramento (se adquirido)"],
+    ["Dissipação Tardia", "Aprimoramento (se adquirido)"],
+    ["Reconfiguração Defensiva", "Aprimoramento (se adquirido)"],
+    ["Colapso Evocativo", "Aprimoramento (se adquirido)"],
+    ["Rematerialização Dirigida", "Aprimoramento — Retirada Instintiva"],
+    ["Fingir de Morto", "Aprimoramento (se adquirido)"],
+    ["Adrenalina", "Aprimoramento (se adquirido)"],
+    ["Saque Fluido", "Aprimoramento (se adquirido)"]
+  ]) {
+    const operation = byName.get(itemName).system.manualResolutions.find(({ name }) => name === operationName);
+    assert.equal(operation?.trigger, "reaction", `${itemName}/${operationName}`);
+    assert.equal(operation?.type, "manual", `${itemName}/${operationName}`);
+  }
+
+  const manifestation = byName.get("Manifestação Devocional").system.manualResolutions.find(({ name }) => name === "Efeito — resolução manual");
+  assert.equal(manifestation.maxUses, 1);
+  assert.equal(manifestation.usesReset, "turnStart");
+  const collapse = byName.get("Colapso de Estrelas").system.manualResolutions.find(({ name }) => name === "Efeito — resolução manual");
+  assert.equal(collapse.maxUses, 1);
+  assert.equal(collapse.usesReset, "combatStart");
+
+  const rematerialization = byName.get("Rematerialização Dirigida").system.manualResolutions;
+  assert.equal(rematerialization.filter(({ name }) => name.startsWith("Aprimoramento —")).length, 3);
+  assert.equal(new Set(rematerialization.map(({ executionGroup }) => executionGroup)).size, rematerialization.length);
+
+  for (const name of ["Concentração Arcana", "Conjuração Paralela", "Fingir de Morto", "Rei dos Ladrões", "Jogo de Cintura", "Tomar Fôlego", "Aceleração de Espaço-Tempo", "Chuva de Meteoros"]) {
+    assert.ok(byName.get(name).flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.reasons.some((reason) => reason.includes("por cena")), name);
   }
 });
 
@@ -172,11 +257,12 @@ test("ficha mantém navegação e campos de configuração e descrição ligados
   assert.match(sheet, /this\.item\.update\(update, \{ render: false \}\)/);
 });
 
-test("gerador grava um LevelDB independente legível com 251 Items", async () => {
+test("gerador grava um LevelDB independente legível com 251 Items e resoluções", async () => {
   const directory = await mkdtemp(join(tmpdir(), "cmet-habilidades-comuns-"));
   const output = join(directory, "pack");
   try {
     assert.equal(await generateHabilidadesComunsPack({ output }), 251);
+    assert.ok((await readdir(output)).some((file) => /^\d+\.ldb$/.test(file)), "o pack deve conter um SST compatível com o formato existente");
     const generated = new Level(output, { keyEncoding: "utf8", valueEncoding: "utf8" });
     try {
       const records = [];
@@ -191,7 +277,7 @@ test("gerador grava um LevelDB independente legível com 251 Items", async () =>
       assert.deepEqual(folders.sort((a, b) => a.sort - b.sort).map(({ name }) => name), ["Origem", "Místico", "Armamento", "Corpo", "Tática", "Astúcia", "Religião"]);
       const folderIds = new Set(folders.map(({ _id }) => _id));
       assert.ok(records.every(({ folder }) => folderIds.has(folder)));
-      assert.ok(records.every(({ type, system }) => type === "habilidade" && Array.isArray(system.manualResolutions) && system.manualResolutions.length === 0));
+      assert.ok(records.every(({ type, system }) => type === "habilidade" && Array.isArray(system.manualResolutions) && system.manualResolutions.length > 0));
     } finally {
       await generated.close();
     }
