@@ -304,6 +304,65 @@ test("gatilho de fim de turno executa somente operações com esse gatilho", asy
   assert.equal(results[0].operation.id, "end");
 });
 
+test("ataque bem-sucedido usa os alvos reais do evento e não repete o mesmo evento", async () => {
+  const source = actor();
+  const target = actor(10);
+  target.id = "target-actor";
+  target.uuid = "Actor.target-actor";
+  const targetToken = { id: "target-token", actor: target, document: { id: "target-token", disposition: -1 } };
+  const item = ability(source, [{
+    id: "hit-resource",
+    name: "Efeito após acerto",
+    type: "modifier",
+    trigger: "attackHit",
+    targetMode: "eventTargets",
+    targetRelation: "any",
+    modifierSkill: "fortitude",
+    modifierMode: "advantage",
+    modifierValue: 0,
+    durationUnit: "turns",
+    durationValue: 1
+  }, {
+    id: "locked-hit-resource",
+    name: "Aprimoramento não adquirido",
+    type: "modifier",
+    trigger: "attackHit",
+    targetMode: "eventTargets",
+    modifierSkill: "fortitude",
+    modifierMode: "add",
+    modifierValue: 5,
+    durationUnit: "turns",
+    durationValue: 1,
+    requiresAcquiredUpgrade: true,
+    upgradeId: "unbought"
+  }]);
+  item.system.activationType = "passiva";
+  item.system.active = true;
+  item.system.upgradeDefinitions = [{ id: "unbought", name: "Aprimoramento" }];
+  item.system.acquiredUpgradeIds = [];
+  source.items = { contents: [item] };
+  globalThis.ChatMessage = { getSpeaker: ({ actor: document }) => ({ actor: document.id }), create: async (data) => data };
+
+  const first = await executeCommonAbilityTrigger({
+    actor: source,
+    trigger: "attackHit",
+    eventId: "attack-once",
+    context: { effectiveHitTargets: [targetToken] }
+  });
+  const duplicate = await executeCommonAbilityTrigger({
+    actor: source,
+    trigger: "attackHit",
+    eventId: "attack-once",
+    context: { effectiveHitTargets: [targetToken] }
+  });
+
+  assert.equal(first.length, 1);
+  assert.equal(first[0].target, target);
+  assert.equal(SpellModifierService.getActiveSpellModifiers(target).length, 1);
+  assert.deepEqual(duplicate, []);
+  assert.equal(SpellModifierService.getActiveSpellModifiers(target).length, 1);
+});
+
 test("valida fórmula e exige exatamente um alvo selecionado", () => {
   assert.equal(validateCommonAbilityFormula("1d8", { RollClass: FakeRoll }), true);
   assert.equal(validateCommonAbilityFormula("1d", { RollClass: FakeRoll }), false);
