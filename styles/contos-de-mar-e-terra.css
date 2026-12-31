@@ -358,6 +358,8 @@
 .application.cmet-actor-sheet .cmet-item-list > li + li { border-top: 1px solid var(--cmet-border-soft); }
 .application.cmet-actor-sheet .cmet-items__empty { padding: 12px; }
 .application.cmet-actor-sheet .cmet-item-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 52px; padding: 5px 8px; background: var(--cmet-surface); }
+.application.cmet-actor-sheet .cmet-ability-section .cmet-item-row:not(.cmet-ability-da-row) { grid-template-columns: 40px minmax(0, 1fr); align-items: start; }
+.application.cmet-actor-sheet .cmet-ability-section .cmet-item-row:not(.cmet-ability-da-row) > .cmet-item-row-image-button { grid-row: 1 / span 2; }
 .application.cmet-actor-sheet .cmet-equipped-item-row { grid-template-columns: 40px minmax(0, 1fr) 64px 20px auto; }
 .application.cmet-actor-sheet .cmet-item-row-image,
 .application.cmet-actor-sheet .cmet-item-row-image-button { display: block; width: 40px; height: 40px; min-width: 40px; min-height: 40px; max-width: 40px; max-height: 40px; }
@@ -367,10 +369,15 @@
 .application.cmet-actor-sheet .cmet-item-row-name { display: block; max-width: 100%; padding: 0; overflow: hidden; color: var(--cmet-text); background: transparent; border: 0; font-size: .84rem; font-weight: 700; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .application.cmet-actor-sheet button.cmet-item-row-name { cursor: pointer; }
 .application.cmet-actor-sheet .cmet-item-row-meta { display: block; color: var(--cmet-text-muted); font-size: .7rem; line-height: 1.25; overflow-wrap: anywhere; }
+.application.cmet-actor-sheet .cmet-ability-section .cmet-item-row:not(.cmet-ability-da-row) .cmet-item-row-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .application.cmet-actor-sheet .cmet-item-row-summary { overflow: hidden; color: var(--cmet-accent-bright); font-size: .82rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .application.cmet-actor-sheet .cmet-item-equipped { width: 18px; height: 18px; min-width: 18px; min-height: 18px; margin: 0; accent-color: var(--cmet-accent); cursor: pointer; }
 .application.cmet-actor-sheet .cmet-item-row-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; white-space: nowrap; }
+.application.cmet-actor-sheet .cmet-ability-section .cmet-item-row:not(.cmet-ability-da-row) > .cmet-item-row-actions { grid-column: 2; min-width: 0; max-width: 100%; flex-wrap: wrap; justify-content: flex-start; white-space: normal; }
 .application.cmet-actor-sheet .cmet-item-row-actions button { flex: 0 0 24px; min-width: 24px; min-height: 28px; padding: 3px; color: var(--cmet-text-muted); background: transparent; border: 0; cursor: pointer; }
+.application.cmet-actor-sheet .cmet-ability-section .cmet-item-row-actions .cmet-ability-group-action { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 4px 7px; overflow: hidden; color: var(--cmet-text); background: var(--cmet-surface-alt); border: 1px solid var(--cmet-border-soft); border-radius: 4px; font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.application.cmet-actor-sheet .cmet-ability-section .cmet-item-row-actions > button[data-action="react-common-ability"],
+.application.cmet-actor-sheet .cmet-ability-section .cmet-item-row-actions > button[data-action="execute-common-ability-passive-manual"] { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 4px 7px; overflow-wrap: anywhere; white-space: normal; }
 .application.cmet-actor-sheet .cmet-item-row-actions button:hover,
 .application.cmet-actor-sheet button.cmet-item-row-name:hover { color: var(--cmet-accent-bright); }
 .application.cmet-actor-sheet .cmet-item-row-actions button.cmet-item-roll { color: var(--cmet-accent); }
@@ -381,6 +388,13 @@
 .application.cmet-actor-sheet .cmet-ability-passive-toggle input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 0; }
 .application.cmet-actor-sheet .cmet-ability-passive-toggle input[type="checkbox"]:checked + span { color: var(--cmet-success); }
 .application.cmet-actor-sheet .cmet-ability-passive-toggle input[type="checkbox"]:disabled + span { opacity: .45; }
+.application.cmet-actor-sheet .cmet-ability-row-details { min-width: 0; margin-top: 3px; color: var(--cmet-text-muted); font-size: .7rem; }
+.application.cmet-actor-sheet .cmet-ability-row-details > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: fit-content; max-width: 100%; color: var(--cmet-accent-bright); cursor: pointer; }
+.application.cmet-actor-sheet .cmet-ability-row-details__count { color: var(--cmet-text-muted); }
+.application.cmet-actor-sheet .cmet-ability-row-details__content { display: grid; gap: 6px; max-width: 100%; padding: 7px 8px; overflow-wrap: anywhere; background: var(--cmet-surface-alt); border-left: 2px solid var(--cmet-accent-dark); border-radius: 0 4px 4px 0; }
+.application.cmet-actor-sheet .cmet-ability-row-details__content section { min-width: 0; }
+.application.cmet-actor-sheet .cmet-ability-row-details__content strong { color: var(--cmet-text); font-size: .68rem; }
+.application.cmet-actor-sheet .cmet-ability-row-details__content p { margin: 2px 0 0; color: var(--cmet-text-muted); white-space: pre-wrap; }
 
 .combat-sidebar .combat-tracker .cmet-combat-actions { display: flex; align-items: center; gap: 3px; color: var(--color-text-secondary); font-size: var(--font-size-11); white-space: nowrap; }
 .combat-sidebar .combat-tracker .cmet-combat-actions__available { color: var(--color-text-emphatic); }
@@ -546,8 +560,11 @@
 .application.cmet-ability-sheet .cmet-ability-resolutions__hint,
 .application.cmet-ability-sheet .cmet-ability-resolutions__empty { color: var(--cmet-text-muted); font-size: .75rem; }
 .application.cmet-ability-sheet .cmet-ability-resolutions__list { display: grid; gap: 8px; }
+.application.cmet-ability-sheet { container-type: inline-size; }
 .application.cmet-ability-sheet .cmet-ability-resolution-card { display: grid; gap: 7px; padding: 8px; background: var(--cmet-surface-alt); border: 1px solid var(--cmet-border-soft); border-radius: 5px; }
-.application.cmet-ability-sheet .cmet-ability-resolution-card__header { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; align-items: center; gap: 6px; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card > *,
+.application.cmet-ability-sheet .cmet-ability-resolution-card__grid > * { min-width: 0; }
+.application.cmet-ability-sheet .cmet-ability-resolution-card__header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
 .application.cmet-ability-sheet .cmet-ability-resolution-card__header input,
 .application.cmet-ability-sheet .cmet-ability-resolution-card__header select,
 .application.cmet-ability-sheet .cmet-ability-resolution-card label input,
@@ -556,6 +573,10 @@
 .application.cmet-ability-sheet .cmet-ability-resolution-card label { display: flex; flex-direction: column; gap: 3px; color: var(--cmet-text-muted); font-size: .72rem; }
 .application.cmet-ability-sheet .cmet-ability-resolution-card textarea { min-height: 70px; resize: vertical; }
 .application.cmet-ability-sheet .cmet-ability-resolution-card__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.application.cmet-ability-sheet .cmet-ability-upgrade-choice { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; padding: 7px; background: var(--cmet-surface); border: 1px solid var(--cmet-border-soft); border-radius: 4px; }
+.application.cmet-ability-sheet .cmet-ability-upgrade-choice__owner { grid-column: 1 / -1; overflow-wrap: anywhere; color: var(--cmet-text); font-size: .75rem; font-weight: 700; }
+.application.cmet-ability-sheet .cmet-ability-upgrade-choice > button { min-width: 28px; min-height: 28px; color: var(--cmet-text-muted); background: transparent; border: 1px solid var(--cmet-border-soft); border-radius: 4px; cursor: pointer; }
+.application.cmet-ability-sheet .cmet-ability-upgrade-choice > button:hover { color: var(--cmet-danger); border-color: var(--cmet-danger); }
 .application.cmet-ability-sheet .cmet-ability-resolution-card__actions { display: flex; gap: 2px; }
 .application.cmet-ability-sheet .cmet-ability-resolution-card__actions button { min-width: 25px; min-height: 27px; color: var(--cmet-text-muted); background: transparent; border: 1px solid transparent; cursor: pointer; }
 
@@ -698,6 +719,12 @@
   .application.cmet-da-ability-sheet .cmet-da-fields,
   .application.cmet-da-ability-sheet .cmet-da-row { grid-template-columns: 1fr; }
   .application.cmet-da-ability-sheet .cmet-da-wide { grid-column: auto; }
+}
+
+@container (max-width: 560px) {
+  .application.cmet-ability-sheet .cmet-ability-upgrade-choice { grid-template-columns: minmax(0, 1fr) auto; }
+  .application.cmet-ability-sheet .cmet-ability-upgrade-choice label { grid-column: 1; }
+  .application.cmet-ability-sheet .cmet-ability-upgrade-choice > button { grid-column: 2; }
 }
 
 .application.cmet-polearm-reaction-dialog {
