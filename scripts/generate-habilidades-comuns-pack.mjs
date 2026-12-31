@@ -421,7 +421,9 @@ export function createCommonAbilityPackItems(items, manifest) {
       category: item.category,
       activationType: activationTypeFor(item.typeText),
       active: false,
-      manualResolutions: item.manualResolutions,
+      manualResolutions: item.manualResolutions.map((resolution) => resolution.requiresAcquiredUpgrade === true
+        ? { ...resolution, requiresAcquiredUpgrade: true }
+        : resolution),
       rollSkill: item.testConfig?.rollSkill ?? "",
       testType: item.testConfig?.testType ?? "manual",
       testActorMode: item.testConfig?.testActorMode ?? "user",

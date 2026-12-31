@@ -8,7 +8,7 @@ globalThis.game = {
   i18n: { localize: (key) => key }
 };
 globalThis.foundry = {
-  utils: { escapeHTML: (value) => String(value).replaceAll("<", "&lt;").replaceAll(">", "&gt;") },
+  utils: { escapeHTML: (value) => String(value).replaceAll("<", "&lt;").replaceAll(">", "&gt;"), deepClone: (value) => structuredClone(value), randomID: () => "generated-choice" },
   applications: { api: { DialogV2: class { constructor(options) { this.options = options; } render() { return this; } } } }
 };
 globalThis.ui = { notifications: { warn() {} } };
@@ -21,6 +21,7 @@ globalThis.Hooks = {
   }
 };
 let nextDialogResult = "__auto__";
+let nextUpgradeChoice = "1d8";
 let lastDialogOptions = null;
 globalThis.foundry.applications.api.DialogV2.wait = async (options) => {
   lastDialogOptions = options;
@@ -29,7 +30,8 @@ globalThis.foundry.applications.api.DialogV2.wait = async (options) => {
     nextDialogResult = "__auto__";
     return result;
   }
-  const button = { form: { elements: { abilityGroup: { value: "" }, abilityTarget: { value: "" } } } };
+  const elements = { abilityGroup: { value: "" }, abilityTarget: { value: "" }, upgradeChoice0: { value: nextUpgradeChoice } };
+  const button = { form: { elements } };
   return options.buttons.find(({ action }) => action === "confirm").callback(null, button);
 };
 
@@ -114,8 +116,13 @@ test("o modelo comum persiste tipo de ativação e estado sem transformar custo 
   assert.match(habilidadeData, /active: new BooleanField\(\{ initial: false \}\)/);
   assert.doesNotMatch(habilidadeData, /activationCost|resourceCost/);
   assert.match(habilidadeData, /testActionCost: new NumberField/);
+  assert.match(habilidadeData, /upgradeDefinitions: new ArrayField/);
+  assert.match(habilidadeData, /acquiredUpgradeIds: new ArrayField/);
+  assert.match(habilidadeData, /upgradeChoices: new ArrayField/);
   assert.match(habilidadeSheet, /system\.testActionCost/);
   assert.match(habilidadeSheet, /system\.activationType/);
+  assert.match(habilidadeSheet, /system\.upgradeDefinitions/);
+  assert.match(habilidadeSheet, /system\.upgradeChoices/);
   assert.equal((fs.readFileSync(new URL("../templates/item/habilidade-sheet.hbs", import.meta.url), "utf8").match(/name="system\.rollSkill"/g) ?? []).length, 1);
   assert.match(habilidadeData, /testResolutionMode: new StringField/);
 });
@@ -145,6 +152,30 @@ test("teste configurado exige e consome o custo explícito de ações atuais", a
   assert.equal(actions.current, 1);
   assert.equal(actions.reserved, 0);
   delete game.combat;
+});
+
+test("habilidade adquirida pergunta uma escolha ausente uma vez, salva na cópia e usa o valor na operação", async () => {
+  const messages = [];
+  globalThis.Roll = class UpgradeChoiceRoll {
+    constructor(formula) { this.formula = formula; this.total = 5; }
+    async evaluate() { return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  globalThis.ChatMessage = { getSpeaker: ({ actor }) => ({ actor: actor.id }), create: async (message) => { messages.push(message); return message; } };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async (_path, context) => JSON.stringify(context) };
+  nextUpgradeChoice = "1d8";
+  nextDialogResult = { groupName: "operation:upgrade-roll", targetId: "" };
+  const { actor, item } = commonAbility({
+    upgradeDefinitions: [{ id: "upgrade-1", name: "Efeito escolhido", description: "", costText: "", requirements: "" }],
+    acquiredUpgradeIds: ["upgrade-1"],
+    upgradeChoices: [],
+    manualResolutions: [{ id: "upgrade-roll", name: "Rolar efeito escolhido", type: "effectRoll", formula: "1d6", executionGroup: "", requiresAcquiredUpgrade: true, upgradeId: "upgrade-1", choiceKey: "formula", choiceField: "formula" }]
+  });
+  const result = await executeCommonAbility({ actor, item });
+  assert.equal(result.operation.formula, "1d8");
+  assert.equal(item.system.upgradeChoices[0].value, "1d8");
+  assert.match(messages[0].content, /1d8/);
 });
 
 test("teste reativo consome ações reservadas, não ações atuais", async () => {

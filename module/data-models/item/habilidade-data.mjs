@@ -24,7 +24,7 @@ import { CONDITION_DEFINITIONS } from "../../config/condition-config.mjs";
 import { ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { DAMAGE_NATURES, DAMAGE_TYPES, WEAPON_COMBAT_SKILLS } from "../../config/weapon-config.mjs";
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
-import { migrateLegacyAbilityMetadata } from "./habilidade-migration.mjs";
+import { migrateCommonAbilityUpgradeState, migrateLegacyAbilityMetadata } from "./habilidade-migration.mjs";
 
 const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 const { TypeDataModel } = foundry.abstract;
@@ -38,6 +38,10 @@ const createManualResolution = () => new SchemaField({
   name: text(),
   type: new StringField({ initial: "manual", choices: COMMON_ABILITY_OPERATION_TYPES.map(({ key }) => key) }),
   executionGroup: text(),
+  requiresAcquiredUpgrade: new BooleanField({ initial: false }),
+  upgradeId: text(),
+  choiceKey: text(),
+  choiceField: text(),
   trigger: new StringField({ initial: "activation", choices: COMMON_ABILITY_TRIGGERS.map(({ key }) => key) }),
   maxUses: new NumberField({ initial: 0, min: 0, integer: true }),
   usesReset: new StringField({ initial: "never", choices: COMMON_ABILITY_USE_RESETS.map(({ key }) => key) }),
@@ -81,6 +85,22 @@ const createManualResolution = () => new SchemaField({
   description: text()
 });
 
+const createUpgradeDefinition = () => new SchemaField({
+  id: id(),
+  name: text(),
+  description: text(),
+  costText: text(),
+  requirements: text()
+});
+
+const createUpgradeChoice = () => new SchemaField({
+  id: id(),
+  upgradeId: text(),
+  key: text(),
+  label: text(),
+  value: text()
+});
+
 export class HabilidadeData extends TypeDataModel {
   static defineSchema() {
     return {
@@ -88,6 +108,9 @@ export class HabilidadeData extends TypeDataModel {
       activationType: new StringField({ initial: "ativa", blank: true, choices: ABILITY_ACTIVATION_TYPES.map(({ key }) => key) }),
       active: new BooleanField({ initial: false }),
       manualResolutions: new ArrayField(createManualResolution(), { initial: [] }),
+      upgradeDefinitions: new ArrayField(createUpgradeDefinition(), { initial: [] }),
+      acquiredUpgradeIds: new ArrayField(new StringField({ initial: "", blank: true }), { initial: [] }),
+      upgradeChoices: new ArrayField(createUpgradeChoice(), { initial: [] }),
       rollSkill: new StringField({ initial: "", blank: true }),
       testType: new StringField({ initial: "manual", choices: COMMON_ABILITY_TEST_TYPES.map(({ key }) => key) }),
       testActorMode: new StringField({ initial: "user", choices: COMMON_ABILITY_TEST_ACTORS.map(({ key }) => key) }),
@@ -108,6 +131,7 @@ export class HabilidadeData extends TypeDataModel {
   }
 
   static migrateData(source) {
-    return migrateLegacyAbilityMetadata(source, super.migrateData(source));
+    const migrated = migrateLegacyAbilityMetadata(source, super.migrateData(source));
+    return migrateCommonAbilityUpgradeState(source, migrated);
   }
 }

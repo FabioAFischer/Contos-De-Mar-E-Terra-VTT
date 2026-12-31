@@ -34,6 +34,42 @@
         {{/unless}}
       </fieldset>
     </section>
+    {{#if canConfigureAcquisition}}
+      <section class="cmet-config-section cmet-ability-upgrades">
+        <div class="cmet-ability-resolutions__header"><h2>{{localize "CMET.Ability.Upgrades.Title"}}</h2><button type="button" data-upgrade-action="add">{{localize "CMET.Ability.Upgrades.Add"}}</button></div>
+        <p class="cmet-ability-resolutions__hint">{{localize "CMET.Ability.Upgrades.Help"}}</p>
+        {{#unless upgradeDefinitions.length}}<p class="hint">{{localize "CMET.Ability.Upgrades.NoneConfigured"}}</p>{{/unless}}
+        {{#each upgradeDefinitions}}
+          <article class="cmet-ability-resolution-card" data-upgrade-index="{{index}}">
+            <header class="cmet-ability-resolution-card__header">
+              <input name="system.upgradeDefinitions.{{index}}.name" type="text" value="{{name}}" placeholder="{{localize 'CMET.Ability.Upgrades.Name'}}" />
+              <button type="button" data-upgrade-action="remove" data-upgrade-index="{{index}}">{{localize "CMET.Ability.Upgrades.Remove"}}</button>
+            </header>
+            <label>{{localize "CMET.Ability.Upgrades.Description"}}<textarea name="system.upgradeDefinitions.{{index}}.description">{{description}}</textarea></label>
+            <div class="cmet-ability-resolution-card__grid">
+              <label>{{localize "CMET.Ability.Upgrades.Cost"}}<input name="system.upgradeDefinitions.{{index}}.costText" type="text" value="{{costText}}" placeholder="{{localize 'CMET.Ability.Upgrades.Unspecified'}}" /></label>
+              <label>{{localize "CMET.Ability.Upgrades.Requirements"}}<input name="system.upgradeDefinitions.{{index}}.requirements" type="text" value="{{requirements}}" placeholder="{{localize 'CMET.Ability.Upgrades.Unspecified'}}" /></label>
+            </div>
+            {{#if showMissingCost}}<p class="hint">{{localize "CMET.Ability.Upgrades.CostMissing"}}</p>{{/if}}
+            {{#if showMissingRequirements}}<p class="hint">{{localize "CMET.Ability.Upgrades.RequirementsMissing"}}</p>{{/if}}
+            <label class="cmet-config-check"><input type="checkbox" data-acquired-upgrade-id="{{id}}" {{#if acquired}}checked{{/if}} />{{localize "CMET.Ability.Upgrades.Acquired"}}</label>
+            <p class="hint">{{localize "CMET.Ability.Upgrades.PurchaseDecisionManual"}}</p>
+            <button type="button" data-upgrade-action="add-choice" data-upgrade-index="{{index}}">{{localize "CMET.Ability.Upgrades.AddChoice"}}</button>
+          </article>
+        {{/each}}
+        <h3>{{localize "CMET.Ability.Upgrades.Choices"}}</h3>
+        {{#each upgradeChoices}}
+          <div class="cmet-ability-resolution-card__grid" data-upgrade-index="{{index}}">
+            <span>{{upgradeName}}</span>
+            <label>{{localize "CMET.Ability.Upgrades.ChoiceKey"}}<input name="system.upgradeChoices.{{index}}.key" type="text" value="{{key}}" /></label>
+            <label>{{localize "CMET.Ability.Upgrades.ChoiceLabel"}}<input name="system.upgradeChoices.{{index}}.label" type="text" value="{{label}}" /></label>
+            <label>{{localize "CMET.Ability.Upgrades.ChoiceValue"}}<input name="system.upgradeChoices.{{index}}.value" type="text" value="{{value}}" /></label>
+            <button type="button" data-upgrade-action="remove-choice" data-upgrade-index="{{index}}">×</button>
+          </div>
+        {{/each}}
+        <button type="button" data-upgrade-action="add-base-choice">{{localize "CMET.Ability.Upgrades.AddBaseChoice"}}</button>
+      </section>
+    {{/if}}
     <section class="cmet-config-section cmet-ability-resolutions">
       <div class="cmet-ability-resolutions__header"><h2>{{localize "CMET.Ability.Resolutions.Title"}}</h2><button type="button" data-resolution-action="add">{{localize "CMET.Ability.Resolutions.Add"}}</button></div>
       <p class="cmet-ability-resolutions__hint">{{localize "CMET.Ability.Resolutions.Hint"}}</p>
@@ -53,6 +89,10 @@
             </header>
             <div class="cmet-ability-resolution-card__grid">
               <label>{{localize "CMET.Ability.Resolutions.ExecutionGroup"}}<input name="system.manualResolutions.{{index}}.executionGroup" type="text" value="{{executionGroup}}" placeholder="{{localize 'CMET.Ability.Resolutions.GroupPlaceholder'}}" data-parameter-toggle /></label>
+              <label>{{localize "CMET.Ability.Upgrades.AppliesTo"}}<select name="system.manualResolutions.{{index}}.upgradeId"><option value="">{{localize "CMET.Ability.Upgrades.BaseAbility"}}</option>{{#each upgradeOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+              <label class="cmet-config-check"><input name="system.manualResolutions.{{index}}.requiresAcquiredUpgrade" type="checkbox" {{#if requiresAcquiredUpgrade}}checked{{/if}} />{{localize "CMET.Ability.Upgrades.RequireAcquisition"}}</label>
+              <label>{{localize "CMET.Ability.Upgrades.ChoiceKey"}}<input name="system.manualResolutions.{{index}}.choiceKey" type="text" value="{{choiceKey}}" /></label>
+              <label>{{localize "CMET.Ability.Upgrades.ChoiceField"}}<select name="system.manualResolutions.{{index}}.choiceField">{{#each choiceFields}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
               <label>{{localize "CMET.Ability.Resolutions.Trigger"}}<select name="system.manualResolutions.{{index}}.trigger">{{#each triggerOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
               <label>{{localize "CMET.Ability.Resolutions.Charges"}}<input name="system.manualResolutions.{{index}}.maxUses" type="number" min="0" step="1" value="{{maxUses}}" /></label>
               <label>{{localize "CMET.Ability.Resolutions.UseReset"}}<select name="system.manualResolutions.{{index}}.usesReset">{{#each useResetOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
