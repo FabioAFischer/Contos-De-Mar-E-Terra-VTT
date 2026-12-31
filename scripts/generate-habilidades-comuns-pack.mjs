@@ -4,7 +4,16 @@ import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Level } from "level";
-import { ABILITY_CATEGORIES } from "../module/config/ability-config.mjs";
+import {
+  ABILITY_CATEGORIES,
+  COMMON_ABILITY_OPERATION_TYPES,
+  COMMON_ABILITY_TRIGGERS,
+  COMMON_ABILITY_TEST_TYPES,
+  COMMON_ABILITY_TEST_ACTORS,
+  COMMON_ABILITY_TEST_METHODS,
+  COMMON_ABILITY_USE_RESETS
+} from "../module/config/ability-config.mjs";
+import { ATTRIBUTE_DEFINITIONS, SYSTEM_ID } from "../module/config/constants.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = resolve(root, "packs/habilidades-comuns.db");
@@ -31,6 +40,13 @@ const categoryBySourceLabel = new Map([
   ["Tática", "tatica"],
   ["Religião", "religiao"]
 ]);
+const operationTypeKeys = new Set(COMMON_ABILITY_OPERATION_TYPES.map(({ key }) => key));
+const triggerKeys = new Set(COMMON_ABILITY_TRIGGERS.map(({ key }) => key));
+const testTypeKeys = new Set(COMMON_ABILITY_TEST_TYPES.map(({ key }) => key));
+const testActorKeys = new Set(COMMON_ABILITY_TEST_ACTORS.map(({ key }) => key));
+const testMethodKeys = new Set(COMMON_ABILITY_TEST_METHODS.map(({ key }) => key));
+const useResetKeys = new Set(COMMON_ABILITY_USE_RESETS.map(({ key }) => key));
+const skillKeys = new Set(ATTRIBUTE_DEFINITIONS.flatMap(({ skills }) => skills));
 
 function parseJsonLines(text, path) {
   return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line, index) => {
@@ -136,6 +152,7 @@ function validateSourceItems(items, manifest) {
     if ((item.path ?? "") !== expectedPath) throw new Error(`Árvore/path não preservado em ${item.name}.`);
     sourceCostValue(item.costText, item.name);
     activationTypeFor(item.typeText);
+    validateSourceResolutions(item);
   }
 
   const importable = items.filter(({ importable: isImportable }) => isImportable);
@@ -154,6 +171,77 @@ function validateSourceItems(items, manifest) {
     throw new Error(`Distribuição de árvores inválida: ${JSON.stringify(actualTreeCounts)}.`);
   }
   return importable;
+}
+
+function validateSourceResolutions(item) {
+  const resolutions = item.manualResolutions;
+  if (!Array.isArray(resolutions) || !resolutions.length) {
+    throw new Error(`${item.name} precisa de ao menos uma resolução útil.`);
+  }
+  const ids = new Set();
+  const names = new Set();
+  const mechanicalSignatures = new Set();
+  for (const resolution of resolutions) {
+    if (!resolution || typeof resolution !== "object") throw new Error(`Resolução inválida em ${item.name}.`);
+    if (typeof resolution.id !== "string" || !resolution.id.trim() || ids.has(resolution.id)) {
+      throw new Error(`ID de resolução ausente ou duplicado em ${item.name}.`);
+    }
+    ids.add(resolution.id);
+    if (typeof resolution.name !== "string" || !resolution.name.trim() || names.has(resolution.name.trim())) {
+      throw new Error(`Nome de resolução ausente ou duplicado em ${item.name}.`);
+    }
+    names.add(resolution.name.trim());
+    if (!operationTypeKeys.has(resolution.type)) throw new Error(`Tipo de resolução inválido em ${item.name}: ${resolution.type ?? "(ausente)"}.`);
+    if (typeof resolution.executionGroup !== "string" || !resolution.executionGroup.trim()) {
+      throw new Error(`Grupo de execução ausente em ${item.name} (${resolution.name}).`);
+    }
+    if (!triggerKeys.has(resolution.trigger ?? "activation")) {
+      throw new Error(`Gatilho inválido em ${item.name} (${resolution.name}).`);
+    }
+    const maxUses = Number(resolution.maxUses ?? 0);
+    if (!Number.isInteger(maxUses) || maxUses < 0 || !useResetKeys.has(resolution.usesReset ?? "never")) {
+      throw new Error(`Limite de usos ou restauração inválidos em ${item.name} (${resolution.name}).`);
+    }
+    if (resolution.type === "manual" && (typeof resolution.description !== "string" || !resolution.description.trim())) {
+      throw new Error(`Instruções manuais vazias em ${item.name} (${resolution.name}).`);
+    }
+    if (resolution.type !== "manual") {
+      const { id: _id, name: _name, executionGroup: _group, description: _description, maxUses: _maxUses, usesReset: _usesReset, ...effect } = resolution;
+      const signature = JSON.stringify(effect);
+      if (mechanicalSignatures.has(signature)) throw new Error(`Efeito estruturado duplicado em ${item.name}.`);
+      mechanicalSignatures.add(signature);
+    }
+    if (activationTypeFor(item.typeText) === "passiva" && resolution.type !== "manual") {
+      const supported = ["modifier", "damageReduction"].includes(resolution.type)
+        && (resolution.trigger ?? "activation") === "activation"
+        && [undefined, "", "self"].includes(resolution.targetMode)
+        && !(Number(resolution.maxUses) > 0);
+      if (!supported) throw new Error(`O checkmark passivo não sincroniza ${item.name} (${resolution.name}).`);
+    }
+  }
+
+  const test = item.testConfig;
+  if (test) {
+    if (!testTypeKeys.has(test.testType) || test.testType === "manual") throw new Error(`Tipo de teste inválido em ${item.name}.`);
+    if (!skillKeys.has(test.rollSkill)) throw new Error(`Perícia de teste inválida em ${item.name}: ${test.rollSkill ?? "(ausente)"}.`);
+    if (!testActorKeys.has(test.testActorMode)) throw new Error(`Ator do teste inválido em ${item.name}.`);
+    if (!testMethodKeys.has(test.testResolutionMode)) throw new Error(`Método do teste inválido em ${item.name}.`);
+    if (test.testType === "opposed" && (!skillKeys.has(test.testOpposedSkill) || test.testResolutionMode !== "opposed")) {
+      throw new Error(`Teste oposto sem perícia ou método válido em ${item.name}.`);
+    }
+    if (test.testType !== "opposed" && test.testResolutionMode === "opposed" && !skillKeys.has(test.testOpposedSkill)) {
+      throw new Error(`Resistência oposta sem perícia válida em ${item.name}.`);
+    }
+    const groups = new Set(resolutions.map(({ executionGroup }) => executionGroup));
+    for (const groupName of [test.testSuccessGroup, test.testFailureGroup].filter(Boolean)) {
+      if (!groups.has(groupName)) throw new Error(`Grupo de resultado de teste ausente em ${item.name}: ${groupName}.`);
+    }
+  }
+
+  if (resolutions.some(({ type }) => type === "manual")
+    && (!item.resolutionReview || !Array.isArray(item.resolutionReview.reasons) || !item.resolutionReview.reasons.some((reason) => String(reason).trim()))) {
+    throw new Error(`${item.name} tem resolução manual sem sinalização para revisão.`);
+  }
 }
 
 export function readCommonAbilitySource() {
@@ -176,7 +264,15 @@ export function createCommonAbilityPackItems(items, manifest) {
       category: item.category,
       activationType: activationTypeFor(item.typeText),
       active: false,
-      manualResolutions: [],
+      manualResolutions: item.manualResolutions,
+      rollSkill: item.testConfig?.rollSkill ?? "",
+      testType: item.testConfig?.testType ?? "manual",
+      testActorMode: item.testConfig?.testActorMode ?? "user",
+      testResolutionMode: item.testConfig?.testResolutionMode ?? "fixed",
+      testModifier: item.testConfig?.testModifier ?? 0,
+      testOpposedSkill: item.testConfig?.testOpposedSkill ?? "",
+      testSuccessGroup: item.testConfig?.testSuccessGroup ?? "",
+      testFailureGroup: item.testConfig?.testFailureGroup ?? "",
       path: item.path ?? "",
       cost: sourceCostValue(item.costText, item.name),
       requirements: item.requirements,
@@ -185,7 +281,9 @@ export function createCommonAbilityPackItems(items, manifest) {
       upgrade: item.upgrade ?? ""
     },
     ownership: { default: 0 },
-    flags: {}
+    flags: item.resolutionReview
+      ? { [SYSTEM_ID]: { commonAbilityResolutionReview: item.resolutionReview } }
+      : {}
   }));
 }
 
@@ -235,6 +333,7 @@ export async function generateHabilidadesComunsPack({ output = outputPath, repla
   try {
     for (const folder of packFolders) await db.put(`!folders!${folder._id}`, JSON.stringify(folder));
     for (const item of packItems) await db.put(`!items!${item._id}`, JSON.stringify(item));
+    await db.compactRange("", "\uffff");
   } catch (error) {
     await db.close();
     await rm(stagingPath, { recursive: true, force: true });

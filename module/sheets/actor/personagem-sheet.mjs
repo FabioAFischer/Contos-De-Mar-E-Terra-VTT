@@ -134,6 +134,11 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const resolutionGroups = isCommonAbilityTestConfigured(item) || activationType === "reativa"
           ? []
           : getCommonAbilityGroups(item).filter(({ operations }) => operations.every((operation) => (operation.trigger ?? "activation") === "activation")).map(({ name }) => ({ name }));
+        const manualResolutionGroups = activationType === ""
+          ? getCommonAbilityGroups(item)
+            .filter(({ operations }) => operations.every((operation) => operation.type === "manual" && (operation.trigger ?? "activation") === "activation"))
+            .map(({ name }) => ({ name }))
+          : [];
         const resolutionSummary = resolutions.length
           ? `${game.i18n.localize("CMET.Ability.Resolutions.Summary")}: ${resolutions.map((resolution) => resolution.name || game.i18n.localize(getCommonAbilityOperationDefinition(resolution).label)).join(", ")}`
           : "";
@@ -155,6 +160,9 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           activationLabel: game.i18n.localize(activation.label),
           showExecute: !passive && activationType !== "reativa" && activationType !== "",
           canExecute: !passive && activationType !== "reativa" && activationType !== "" && canUse,
+          showManualResolutionGroups: manualResolutionGroups.length > 0,
+          canResolveManual: manualResolutionGroups.length > 0 && canUse,
+          manualResolutionGroups,
           showReaction: reactionAvailability.available,
           canReact: reactionAvailability.available,
           showPassiveManual: passive && passiveUnsupported.length > 0,
