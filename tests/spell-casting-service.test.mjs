@@ -7,6 +7,7 @@ import {
   calculateSpellManaCost,
   normalizeSpellMechanics,
   resolveDefenseConsequence,
+  spellDefenseTestSuccess,
   resolveSpellCastingSkill,
   validateSpellTargets,
   validateSpellConditionKeys,
@@ -211,6 +212,13 @@ test("defesa configurada como metade reduz somente o multiplicador", () => {
   });
   assert.equal(result.prevented, false);
   assert.equal(result.multiplier, 0.5);
+});
+
+test("teste de defesa vinculado representa a disputa final, não só uma rolagem individual bem-sucedida", () => {
+  assert.equal(spellDefenseTestSuccess({ defenseResult: { success: true }, defenseSucceeded: false }), false);
+  assert.equal(spellDefenseTestSuccess({ defenseResult: { success: false }, defenseSucceeded: true }), true);
+  assert.equal(spellDefenseTestSuccess({ defenseResult: { success: true } }), true);
+  assert.equal(spellDefenseTestSuccess({ defenseResult: null }), null);
 });
 
 test("reação mágica sem ação reservada não abre defesa nem consome ação", async () => {

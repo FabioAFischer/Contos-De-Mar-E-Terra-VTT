@@ -53,6 +53,39 @@
       "damage": 8,
       "modifier": 2,
       "heal": 4
+    },
+    "tests": {
+      "spells": 58,
+      "effectTests": 58,
+      "timing": {
+        "movementAttempt": 3,
+        "onCast": 32,
+        "turnStart": 9,
+        "otherEvent": 10,
+        "attack": 3,
+        "observation": 1
+      },
+      "kinds": {
+        "skill": 55,
+        "fixedThreshold": 1,
+        "unmapped": 2
+      },
+      "immediateDefense": 32,
+      "scheduledTurnStart": 8
+    },
+    "rolls": {
+      "configured": 144,
+      "execution": {
+        "manual": 71,
+        "automatic": 61,
+        "effect": 12
+      },
+      "timing": {
+        "attack": 14,
+        "movementAttempt": 7,
+        "onCast": 88,
+        "turnStart": 35
+      }
     }
   },
   "mechanicalReview": "Cada registro contém mecânica mapeada e uma avaliação separada de efeito-base/aprimoramento; o gerador valida e publica classes e cobertura no manifesto e na auditoria."

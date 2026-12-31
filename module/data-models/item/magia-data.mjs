@@ -1,5 +1,5 @@
 import { ATTRIBUTE_DEFINITIONS } from "../../config/constants.mjs";
-import { SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_BARRIER_STACKING, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_RANGE_MODES, SPELL_DURATION_UNITS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES, SPELL_SUMMON_TRIGGERS } from "../../config/spell-config.mjs";
+import { SPELL_AREA_ATTACHMENTS, SPELL_AREA_ORIGINS, SPELL_AREA_SHAPES, SPELL_BARRIER_ABSORPTION_CHANNELS, SPELL_BARRIER_STACKING, SPELL_DEFENSE_OUTCOMES, SPELL_DEFENSE_TYPES, SPELL_OPERATION_TYPES, SPELL_TARGET_TYPES, SPELL_TARGET_RELATIONS, SPELL_RANGE_MODES, SPELL_DURATION_UNITS, SPELL_DAMAGE_NATURES, SPELL_DAMAGE_TYPES, SPELL_MODIFIER_OPERATIONS, SPELL_SUMMON_PLACEMENTS, SPELL_SUMMON_MOBILITIES, SPELL_SUMMON_TRIGGERS, SPELL_TEST_TIMINGS, SPELL_TEST_ROLLERS, SPELL_TEST_KINDS, SPELL_ROLL_KINDS } from "../../config/spell-config.mjs";
 
 const { ArrayField, BooleanField, NumberField, SchemaField, StringField } = foundry.data.fields;
 const { TypeDataModel } = foundry.abstract;
@@ -116,6 +116,45 @@ function effectsField() {
   return new ArrayField(effectSchema(), { initial: [] });
 }
 
+function rollTestSchema() {
+  return new SchemaField({
+    id: new StringField({ initial: "", blank: true }),
+    name: new StringField({ initial: "", blank: true }),
+    kind: new StringField({ initial: "skill", choices: SPELL_TEST_KINDS.map(({ key }) => key) }),
+    skillKey: new StringField({ initial: "", blank: true }),
+    skillLabel: new StringField({ initial: "", blank: true }),
+    attributeKey: new StringField({ initial: "", blank: true }),
+    roller: new StringField({ initial: "target", choices: SPELL_TEST_ROLLERS.map(({ key }) => key) }),
+    timing: new StringField({ initial: "onCast", choices: SPELL_TEST_TIMINGS.map(({ key }) => key) }),
+    repeatPerTarget: new BooleanField({ initial: true }),
+    trigger: new StringField({ initial: "", blank: true }),
+    threshold: new NumberField({ initial: 0, min: 0, max: 100, integer: true }),
+    comparison: new StringField({ initial: "atMost", choices: ["atMost", "above"] }),
+    successOutcome: new StringField({ initial: "manual", choices: values(SPELL_DEFENSE_OUTCOMES) }),
+    handledByDefense: new BooleanField({ initial: false }),
+    handledByPeriodicEffect: new BooleanField({ initial: false }),
+    manualReason: new StringField({ initial: "", blank: true })
+  });
+}
+
+function rollSchema() {
+  return new SchemaField({
+    id: new StringField({ initial: "", blank: true }),
+    name: new StringField({ initial: "", blank: true }),
+    formula: new StringField({ initial: "", blank: true }),
+    kind: new StringField({ initial: "damage", choices: SPELL_ROLL_KINDS.map(({ key }) => key) }),
+    timing: new StringField({ initial: "onCast", choices: SPELL_TEST_TIMINGS.map(({ key }) => key) }),
+    roller: new StringField({ initial: "eachTarget", choices: SPELL_TEST_ROLLERS.map(({ key }) => key) }),
+    upgradeId: new StringField({ initial: "", blank: true }),
+    sourcePart: new StringField({ initial: "base", choices: ["base", "upgrade"] }),
+    testId: new StringField({ initial: "", blank: true }),
+    whenTest: new StringField({ initial: "any", choices: ["any", "success", "failure"] }),
+    execution: new StringField({ initial: "manual", choices: ["automatic", "manual", "effect"] }),
+    trigger: new StringField({ initial: "", blank: true }),
+    manualReason: new StringField({ initial: "", blank: true })
+  });
+}
+
 export class MagiaData extends TypeDataModel {
   static defineSchema() {
     return {
@@ -148,6 +187,7 @@ export class MagiaData extends TypeDataModel {
         defense: new SchemaField({
           type: new StringField({ initial: "none", choices: values(SPELL_DEFENSE_TYPES) }),
           skillKey: new StringField({ initial: "", blank: true }),
+          testId: new StringField({ initial: "", blank: true }),
           successOutcome: new StringField({ initial: "avoid", choices: values(SPELL_DEFENSE_OUTCOMES) }),
           instructions: new StringField({ initial: "", blank: true })
         }),
@@ -158,6 +198,8 @@ export class MagiaData extends TypeDataModel {
         durationUnit: new StringField({ initial: "instant", choices: values(SPELL_DURATION_UNITS) }),
         durationValue: new NumberField({ initial: 0, min: 0, integer: true }),
         durationTurns: new NumberField({ initial: 0, min: 0, integer: true }),
+        rollTests: new ArrayField(rollTestSchema(), { initial: [] }),
+        rolls: new ArrayField(rollSchema(), { initial: [] }),
         effects: effectsField(),
         upgrades: new ArrayField(new SchemaField({
           id: new StringField({ initial: "", blank: true }),

@@ -878,7 +878,9 @@
         "EffectApplyFailed": "effect could not be applied",
         "EffectRemoveFailed": "effect could not be removed",
         "ManualResolution": "Manual resolution",
-        "ManualResolutionFallback": "Consult the spell effect text."
+        "ManualResolutionFallback": "Consult the spell effect text.",
+        "ManualRollResult": "Roll shown; apply the spell's manually resolved consequence.",
+        "ManualRollInstructions": "Pending tests and rolls"
       },
       "Notifications": {
         "invalidSpell": "Invalid spell item.",
