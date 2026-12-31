@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Level } from "level";
-import { ABILITY_CATEGORIES } from "../module/config/ability-config.mjs";
+import { ABILITY_CATEGORIES, COMMON_ABILITY_MODIFIER_EXPIRIES } from "../module/config/ability-config.mjs";
 import { migrateCommonAbilityUpgradeState, migrateLegacyAbilityMetadata } from "../module/data-models/item/habilidade-migration.mjs";
 import {
   createCommonAbilityPackItems,
@@ -139,6 +139,20 @@ test("Dakyukato estrutura só a recuperação explícita após Bloqueio vencido 
   assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.status, "mixed");
 });
 
+test("Shiseikan estrutura o bônus de Yokei por evento, origem, teto e início de turno do dono", () => {
+  const source = sourceItems.find(({ name }) => name === "Shiseikan");
+  const item = byName.get("Shiseikan");
+  const modifier = item.system.manualResolutions.find(({ modifierSourceId }) => modifierSourceId === "common-ability:shiseikan:yokei-esquivar");
+  assert.equal(item.system.effect, source.effect);
+  assert.equal(item.system.upgrade, source.upgrade);
+  assert.ok(COMMON_ABILITY_MODIFIER_EXPIRIES.some(({ key }) => key === modifier.modifierExpiry));
+  assert.deepEqual({ type: modifier.type, trigger: modifier.trigger, skill: modifier.modifierSkill, mode: modifier.modifierMode, increment: modifier.modifierIncrement, cap: modifier.modifierCap, expiry: modifier.modifierExpiry, target: modifier.targetMode }, {
+    type: "modifier", trigger: "defenseBlockWon", skill: "esquivar", mode: "add", increment: 3, cap: 9, expiry: "ownerTurnStart", target: "self"
+  });
+  assert.equal(item.system.manualResolutions.filter(({ type }) => type === "manual").length, 2);
+  assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.status, "mixed");
+});
+
 test("as operações persistentes de passivas usam apenas o checkmark compatível", () => {
   const body = byName.get("Corpo Condicionado");
   assert.equal(body.system.manualResolutions[0].type, "damageReduction");
@@ -149,7 +163,8 @@ test("as operações persistentes de passivas usam apenas o checkmark compatíve
   for (const item of packItems.filter(({ system }) => system.activationType === "passiva")) {
     assert.ok(item.system.manualResolutions.filter(({ type }) => type !== "manual").every(({ type, trigger, targetMode, maxUses }) =>
       (["modifier", "damageReduction"].includes(type) && trigger === "activation" && [undefined, "", "self"].includes(targetMode) && !(Number(maxUses) > 0))
-      || (["defenseBlockWon", "defenseDodgeWon"].includes(trigger) && type === "resource" && targetMode === "self" && Number(maxUses) > 0)), item.name);
+      || (["defenseBlockWon", "defenseDodgeWon"].includes(trigger) && type === "resource" && targetMode === "self" && Number(maxUses) > 0)
+      || (trigger === "defenseBlockWon" && type === "modifier" && targetMode === "self" && item.system.manualResolutions.some(({ modifierExpiry }) => modifierExpiry === "ownerTurnStart"))), item.name);
   }
 });
 

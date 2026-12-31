@@ -77,6 +77,10 @@ export const COMMON_ABILITY_MODIFIER_MODES = Object.freeze([
   { key: "disadvantage", label: "CMET.Ability.Resolutions.ModifierModes.Disadvantage" }
 ]);
 
+export const COMMON_ABILITY_MODIFIER_EXPIRIES = Object.freeze([
+  { key: "ownerTurnStart", label: "CMET.Ability.Resolutions.ModifierExpiries.OwnerTurnStart" }
+]);
+
 export const COMMON_ABILITY_TRIGGERS = Object.freeze([
   { key: "activation", label: "CMET.Ability.Resolutions.Triggers.Activation" },
   { key: "combatStart", label: "CMET.Ability.Resolutions.Triggers.CombatStart" },

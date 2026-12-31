@@ -17,7 +17,7 @@ import { applyNamedCondition, clearNamedCondition, getConditionDefinition } from
 import { applyDamage } from "./damage-application-service.mjs";
 import { resolveDamageReduction } from "./damage-reduction-service.mjs";
 import { rollConfiguredDamage, sendDamageToChat } from "./damage-roll-service.mjs";
-import { createSpellModifier, getActiveSpellModifiers, normalizeModifierProperty, removeSpellModifiersBySourceItem } from "./spell-modifier-service.mjs";
+import { createSpellModifier, getActiveSpellModifiers, incrementTemporarySkillModifier, normalizeModifierProperty, removeSpellModifiersBySourceItem } from "./spell-modifier-service.mjs";
 import { executeTokenMovement } from "./weapon-pull-service.mjs";
 import { startNaturalAttack, startWeaponAttack } from "./combat-attack-service.mjs";
 import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-state-service.mjs";
@@ -427,6 +427,50 @@ function validCommonAbilityModifier(operation, { persistent = false } = {}) {
   if (!Number.isInteger(value) || value === 0) return { valid: false, reason: "value" };
   if (!persistent && (!Number.isInteger(durationValue) || durationValue <= 0 || !["turns", "rounds", "minutes", "hours", "special"].includes(durationUnit))) return { valid: false, reason: "duration" };
   return { valid: true, propertyKey, property, value, mode, durationValue, durationUnit };
+}
+
+function validTriggeredModifier(operation) {
+  const sourceId = text(operation.modifierSourceId);
+  const skillKey = text(operation.modifierSkill);
+  const increment = Number(operation.modifierIncrement);
+  const cap = Number(operation.modifierCap);
+  const property = normalizeModifierProperty(`skill.${skillKey}`);
+  if (!sourceId || !property || property.characteristic !== "skill") return { valid: false, reason: "skill" };
+  if (operation.modifierMode !== "add" || !Number.isInteger(increment) || increment <= 0) return { valid: false, reason: "increment" };
+  if (!Number.isInteger(cap) || cap < increment) return { valid: false, reason: "cap" };
+  if (operation.modifierExpiry !== "ownerTurnStart" || operation.targetMode !== "self") return { valid: false, reason: "expiry" };
+  if (["activation", "reaction"].includes(operation.trigger)) return { valid: false, reason: "trigger" };
+  return { valid: true, sourceId, skillKey, property, increment, cap };
+}
+
+async function executeTriggeredModifier({ actor, item, operation, context = {} }) {
+  const validation = validTriggeredModifier(operation);
+  if (!validation.valid) {
+    notify(`InvalidModifier${validation.reason[0].toUpperCase()}${validation.reason.slice(1)}`, { operation: operationLabel(operation) });
+    return null;
+  }
+  if (operation.trigger === "defenseBlockWon"
+    && (context.defenseType !== "block" || context.comparisonResult?.winner !== "defense" || context.defenseRoll?.success !== true)) return null;
+  const turnKey = currentTurnKeyForActor(actor);
+  if (!turnKey) {
+    notify("ModifierTurnContextUnavailable", { operation: operationLabel(operation) });
+    return null;
+  }
+  const result = await incrementTemporarySkillModifier({
+    targetActor: actor,
+    sourceActor: actor,
+    sourceItem: item,
+    sourceKind: "commonAbility",
+    modifierSourceId: validation.sourceId,
+    skillKey: validation.skillKey,
+    increment: validation.increment,
+    cap: validation.cap,
+    eventId: context.eventId,
+    expiryType: operation.modifierExpiry,
+    grantedTurnKey: turnKey
+  });
+  if (!result?.modifier) notify("ModifierFailed", { operation: operationLabel(operation) });
+  return result?.modifier ? { operation, modifier: result.modifier, incremented: result.incremented ?? 0, duplicate: result.duplicate === true } : null;
 }
 
 async function createCommonAbilityModifier({ actor, item, operation, target, persistent = false, confirmOtherActors = true }) {
@@ -1020,6 +1064,7 @@ async function executeOperationBody({ actor, item, operation, confirmOtherActors
     if (operation.type === "damage") result = await executeDamage({ actor, item, operation, target, confirmOtherActors });
     else if (operation.type === "resource") result = await executeResource({ actor, item, operation, target, confirmOtherActors });
     else if (operation.type === "damageReduction") result = await executeDamageReduction({ actor, item, operation, target, confirmOtherActors });
+    else if (operation.type === "modifier" && operation.modifierExpiry) result = await executeTriggeredModifier({ actor, item, operation, context });
     else if (operation.type === "modifier") result = await createCommonAbilityModifier({ actor, item, operation, target, confirmOtherActors, persistent: item?.system?.activationType === "passiva" && (operation?.trigger ?? "activation") === "activation" });
     else if (operation.type === "attack") result = await executeAttack({ actor, item, operation, target });
     else if (operation.type === "conditionAdd" || operation.type === "conditionRemove") result = await executeCondition({ actor, item, operation, target, confirmOtherActors });
@@ -1041,7 +1086,8 @@ export async function executeCommonAbilityOperation({ actor, item, operation, co
       return null;
     }
     if (DEFENSE_RESULT_TRIGGERS.has(operation.trigger)
-      && (operation.type !== "resource" || operation.targetMode !== "self")) {
+      && !(operation.type === "resource" && operation.targetMode === "self")
+      && !(operation.type === "modifier" && validTriggeredModifier(operation).valid)) {
       notify("InvalidTrigger", { operation: operationLabel(operation) });
       return null;
     }

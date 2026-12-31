@@ -771,6 +771,41 @@ test("roundStart restaura usos para todos os Combatants, não apenas quem começ
   }
 });
 
+test("turnStart não expira bônus de outro Actor e remove o modificador quando o dono volta a agir", async () => {
+  const owner = { id: "turn-expiry-owner", isGM: false, active: true };
+  globalThis.game.user = owner;
+  globalThis.game.users = [owner];
+  const makeActor = (id) => ({
+    id,
+    uuid: `Actor.${id}`,
+    isOwner: true,
+    flags: {
+      spellModifiers: id === "turn-expiry-owner" ? [{
+        id: "shiseikan-modifier", sourceKind: "commonAbility", modifierSourceId: "common-ability:shiseikan:yokei-esquivar",
+        propertyKey: "skill.esquivar", operation: "add", value: 6, active: true,
+        eventExpiry: { type: "ownerTurnStart", ownerActorUuid: `Actor.${id}`, grantedTurnKey: "turn-expiry-combat:1:0:owner-combatant" }
+      }] : []
+    },
+    items: { contents: [] },
+    testUserPermission: () => true,
+    getFlag(_scope, key) { return this.flags[key] ?? null; },
+    async setFlag(_scope, key, value) { this.flags[key] = structuredClone(value); },
+    async deleteEmbeddedDocuments() {}
+  });
+  const ownerActor = makeActor("turn-expiry-owner");
+  const otherActor = makeActor("turn-expiry-other");
+  const combatants = new Map([
+    ["owner-combatant", { id: "owner-combatant", actor: ownerActor }],
+    ["other-combatant", { id: "other-combatant", actor: otherActor }]
+  ]);
+  const combat = { id: "turn-expiry-combat", combatants };
+  const turnChange = testHookListeners.get("combatTurnChange")?.at(-1);
+  await turnChange(combat, { combatantId: "owner-combatant", round: 1, turn: 0 }, { combatantId: "other-combatant", round: 1, turn: 1 });
+  assert.equal(ownerActor.flags.spellModifiers.length, 1);
+  await turnChange(combat, { combatantId: "other-combatant", round: 1, turn: 1 }, { combatantId: "owner-combatant", round: 1, turn: 2 });
+  assert.equal(ownerActor.flags.spellModifiers.length, 0);
+});
+
 test("alvo obrigatório ausente interrompe antes da rolagem e dos efeitos", async () => {
   const { actor, item } = commonAbility({ rollSkill: "fortitude", testType: "resistance", testActorMode: "target" });
   globalThis.game.user.targets = new Set();

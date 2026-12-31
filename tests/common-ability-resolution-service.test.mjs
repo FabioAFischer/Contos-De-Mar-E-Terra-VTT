@@ -260,6 +260,68 @@ test("bônus persistente de habilidade modifica a próxima rolagem e respeita du
   assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "fortitude").length, 0);
 });
 
+test("Shiseikan acumula somente Bloqueios vencidos, respeita passiva ativa e altera a rolagem posterior de Esquivar", async () => {
+  const target = actor();
+  target.system.attributes.combate.skills = { esquivar: 40 };
+  target.items = { contents: [] };
+  const item = ability(target, [{
+    id: "shiseikan-yokei",
+    name: "Yokei — bônus temporário de Esquivar",
+    type: "modifier",
+    executionGroup: "Yokei",
+    trigger: "defenseBlockWon",
+    targetMode: "self",
+    modifierSkill: "esquivar",
+    modifierMode: "add",
+    modifierSourceId: "common-ability:shiseikan:yokei-esquivar",
+    modifierIncrement: 3,
+    modifierCap: 9,
+    modifierExpiry: "ownerTurnStart"
+  }]);
+  item.system.activationType = "passiva";
+  item.system.active = false;
+  target.items.contents.push(item);
+  game.user = { id: "shiseikan-gm", isGM: true };
+  game.users = [{ id: game.user.id, active: true, isGM: true }];
+  game.combat = {
+    id: "shiseikan-combat", round: 1, turn: 2,
+    combatants: { contents: [{ id: "target-combatant", actor: target }] }
+  };
+
+  const trigger = (eventId, defenseType = "block", winner = "defense") => executeCommonAbilityTrigger({
+    actor: target,
+    trigger: "defenseBlockWon",
+    eventId,
+    context: { eventId, defenseType, comparisonResult: { winner }, defenseRoll: { success: true } }
+  });
+  await trigger("inactive-block");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar").length, 0);
+  target.items.contents = [];
+  await trigger("ability-not-acquired");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar").length, 0);
+  target.items.contents.push(item);
+  item.system.active = true;
+
+  await executeCommonAbilityTrigger({ actor: target, trigger: "defenseDodgeWon", eventId: "dodge", context: { defenseType: "dodge", comparisonResult: { winner: "defense" }, defenseRoll: { success: true } } });
+  await trigger("lost-block", "block", "attacker");
+  await trigger("wrong-defense", "dodge", "defense");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar").length, 0);
+
+  await trigger("block-1");
+  await trigger("block-1");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar")[0].amount, 3);
+  await trigger("block-2");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar")[0].amount, 6);
+  await trigger("block-3");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar")[0].amount, 9);
+  await trigger("block-4");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar")[0].amount, 9);
+
+  const roll = await rollSkill({ actor: target, skillKey: "esquivar" });
+  assert.equal(roll.effectiveTarget, 49);
+  game.combat = null;
+});
+
 test("efeitos de passiva são sincronizados sem duplicar e removidos da origem correta", async () => {
   const target = actor();
   const item = { ...ability(target, [{ id: "passive-bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "advantage" }]), system: { activationType: "passiva", active: true, manualResolutions: [{ id: "passive-bonus", type: "modifier", modifierSkill: "fortitude", modifierMode: "advantage" }] } };
