@@ -27,3 +27,21 @@ export function migrateLegacyAbilityMetadata(source = {}, migrated = {}) {
   delete data.costText;
   return data;
 }
+
+export function migrateCommonAbilityUpgradeState(source = {}, migrated = {}) {
+  const data = { ...migrated };
+  for (const field of ["upgradeDefinitions", "acquiredUpgradeIds", "upgradeChoices"]) {
+    if (Array.isArray(source[field])) data[field] = source[field];
+    else data[field] = [];
+  }
+  if (Array.isArray(source.manualResolutions)) {
+    data.manualResolutions = source.manualResolutions.map((resolution) => ({
+      ...resolution,
+      requiresAcquiredUpgrade: resolution.requiresAcquiredUpgrade === true,
+      upgradeId: typeof resolution.upgradeId === "string" ? resolution.upgradeId : "",
+      choiceKey: typeof resolution.choiceKey === "string" ? resolution.choiceKey : "",
+      choiceField: typeof resolution.choiceField === "string" ? resolution.choiceField : ""
+    }));
+  }
+  return data;
+}

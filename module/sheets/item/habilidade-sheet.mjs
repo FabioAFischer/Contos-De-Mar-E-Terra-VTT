@@ -26,6 +26,7 @@ import { CONDITION_DEFINITIONS, CONDITION_REGION_KEYS, CONDITION_STAGES } from "
 import { ATTRIBUTE_DEFINITIONS, SKILL_LABELS } from "../../config/constants.mjs";
 import { DAMAGE_NATURES, DAMAGE_TYPES, WEAPON_COMBAT_SKILLS } from "../../config/weapon-config.mjs";
 import { getCommonAbilityGroups, getCommonAbilityOperationDefinition } from "../../services/common-ability-resolution-service.mjs";
+import { getCommonAbilityUpgradeChoiceFields } from "../../services/common-ability-upgrade-service.mjs";
 import { CmetTabbedItemSheet } from "./tabbed-item-sheet.mjs";
 
 function localize(key) { return game.i18n.localize(key); }
@@ -40,6 +41,10 @@ function prepareResolution(resolution, index, weapons = []) {
     name: resolution.name || "",
     type: resolution.type || "manual",
     executionGroup: resolution.executionGroup || "",
+    requiresAcquiredUpgrade: resolution.requiresAcquiredUpgrade === true,
+    upgradeId: resolution.upgradeId || "",
+    choiceKey: resolution.choiceKey || "",
+    choiceField: resolution.choiceField || "",
     trigger: resolution.trigger || "activation",
     maxUses: resolution.maxUses ?? 0,
     usesReset: resolution.usesReset || "never",
@@ -149,6 +154,13 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
     const system = this.item.system;
+    const upgradeDefinitions = (system.upgradeDefinitions ?? []).map((entry, index) => ({
+      ...entry,
+      index,
+      acquired: (system.acquiredUpgradeIds ?? []).includes(entry.id),
+      showMissingCost: !String(entry.costText ?? "").trim(),
+      showMissingRequirements: !String(entry.requirements ?? "").trim()
+    }));
     return {
       ...context,
       item: this.item,
@@ -180,9 +192,14 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
       testSuccessGroups: [{ name: "", label: localize("CMET.Ability.Tests.NoConsequence"), selected: !system.testSuccessGroup }, ...getCommonAbilityGroups(this.item).map(({ name }) => ({ name, label: name, selected: name === system.testSuccessGroup }))],
       testFailureGroups: [{ name: "", label: localize("CMET.Ability.Tests.NoConsequence"), selected: !system.testFailureGroup }, ...getCommonAbilityGroups(this.item).map(({ name }) => ({ name, label: name, selected: name === system.testFailureGroup }))],
       weapons: this.item.parent?.items?.contents?.filter((entry) => entry.type === "arma") ?? [],
+      canConfigureAcquisition: this.item.parent?.documentName === "Actor",
+      upgradeDefinitions,
+      upgradeChoices: (system.upgradeChoices ?? []).map((entry, index) => ({ ...entry, index, upgradeName: upgradeDefinitions.find((definition) => definition.id === entry.upgradeId)?.name ?? localize("CMET.Ability.Upgrades.BaseAbility") })),
       resolutions: (system.manualResolutions ?? []).map((resolution, index) => ({
         ...prepareResolution(resolution, index, this.item.parent?.items?.contents?.filter((entry) => entry.type === "arma") ?? []),
-        isPassive: system.activationType === "passiva"
+        isPassive: system.activationType === "passiva",
+        upgradeOptions: [{ id: "", name: localize("CMET.Ability.Upgrades.BaseAbility"), selected: !resolution.upgradeId }, ...upgradeDefinitions.map(({ id, name }) => ({ id, name, selected: id === resolution.upgradeId }))],
+        choiceFields: [{ key: "", label: "—", selected: !resolution.choiceField }, ...getCommonAbilityUpgradeChoiceFields().map((key) => ({ key, label: key, selected: key === resolution.choiceField }))]
       }))
     };
   }
@@ -192,11 +209,19 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
     this._resolutionListeners?.abort();
     this._resolutionListeners = new AbortController();
     this.element.addEventListener("click", (event) => {
+      const upgradeButton = event.target.closest("[data-upgrade-action]");
+      if (upgradeButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        Promise.resolve(this._resolutionEditQueue).then(() => this.#handleUpgradeAction(upgradeButton.dataset.upgradeAction, Number(upgradeButton.dataset.upgradeIndex)))
+          .catch(() => ui.notifications.warn(game.i18n.localize("CMET.Ability.Upgrades.SaveFailed")));
+        return;
+      }
       const button = event.target.closest("[data-resolution-action]");
       if (!button) return;
       event.preventDefault();
       event.stopPropagation();
-      Promise.resolve(this.#handleResolutionAction(button.dataset.resolutionAction, Number(button.closest("[data-resolution-index]")?.dataset.resolutionIndex)))
+      Promise.resolve(this._fieldEditQueue).then(() => this.#handleResolutionAction(button.dataset.resolutionAction, Number(button.closest("[data-resolution-index]")?.dataset.resolutionIndex)))
         .catch(() => ui.notifications.warn(game.i18n.localize("CMET.Ability.Resolutions.Notifications.UpdateFailed")));
     }, { signal: this._resolutionListeners.signal });
   }
@@ -204,9 +229,15 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
   async _onFieldChange(event) {
     const input = event.target.closest("[name]");
     const match = input?.name.match(/^system\.manualResolutions\.(\d+)\.([^.]+)$/);
-    if (!match) return super._onFieldChange(event);
+    const upgradeDefinitionMatch = input?.name.match(/^system\.upgradeDefinitions\.(\d+)\.([^.]+)$/);
+    const upgradeChoiceMatch = input?.name.match(/^system\.upgradeChoices\.(\d+)\.([^.]+)$/);
+    if (!match && !upgradeDefinitionMatch && !upgradeChoiceMatch) {
+      const acquiredInput = input?.closest("[data-acquired-upgrade-id]");
+      if (acquiredInput) return this.#setUpgradeAcquired(acquiredInput.dataset.acquiredUpgradeId, acquiredInput.checked);
+      return super._onFieldChange(event);
+    }
 
-    const [, rawIndex, field] = match;
+    const [, rawIndex, field] = match ?? upgradeDefinitionMatch ?? upgradeChoiceMatch;
     const index = Number(rawIndex);
     const value = input.type === "checkbox"
       ? input.checked
@@ -216,15 +247,54 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
     const shouldRender = input.matches("[data-parameter-toggle]");
 
     this._resolutionEditQueue = this._resolutionEditQueue.then(async () => {
-      const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
-      if (!resolutions[index]) return;
-      resolutions[index][field] = value;
-      await this.item.update({ "system.manualResolutions": resolutions }, { render: false });
+      if (match) {
+        const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
+        if (!resolutions[index]) return;
+        resolutions[index][field] = value;
+        await this.item.update({ "system.manualResolutions": resolutions }, { render: false });
+      } else {
+        const path = upgradeDefinitionMatch ? "upgradeDefinitions" : "upgradeChoices";
+        const entries = foundry.utils.deepClone(this.item.system[path] ?? []);
+        if (!entries[index]) return;
+        entries[index][field] = value;
+        await this.item.update({ [`system.${path}`]: entries }, { render: false });
+      }
       if (shouldRender) await this.render();
     }).catch((error) => {
       console.error("CMET | Falha ao salvar resolução de habilidade", error);
       ui.notifications.error(game.i18n.localize("CMET.Ability.Resolutions.Notifications.UpdateFailed"));
     });
+    return this._resolutionEditQueue;
+  }
+
+  async #setUpgradeAcquired(upgradeId, acquired) {
+    if (this.item.parent?.documentName !== "Actor" || !upgradeId) return;
+    this._resolutionEditQueue = this._resolutionEditQueue.then(async () => {
+      const ids = [...new Set(this.item.system.acquiredUpgradeIds ?? [])];
+      const next = acquired ? [...ids, upgradeId] : ids.filter((id) => id !== upgradeId);
+      await this.item.update({ "system.acquiredUpgradeIds": next }, { render: false });
+    }).catch(() => ui.notifications.warn(game.i18n.localize("CMET.Ability.Upgrades.SaveFailed")));
+    return this._resolutionEditQueue;
+  }
+
+  async #handleUpgradeAction(action, index) {
+    if (this.item.parent?.documentName !== "Actor" || this.item.isOwner === false) return;
+    this._resolutionEditQueue = this._resolutionEditQueue.then(async () => {
+      const definitions = foundry.utils.deepClone(this.item.system.upgradeDefinitions ?? []);
+      const choices = foundry.utils.deepClone(this.item.system.upgradeChoices ?? []);
+      if (action === "add") definitions.push({ id: foundry.utils.randomID(), name: "", description: "", costText: "", requirements: "" });
+      if (action === "add-base-choice") choices.push({ id: foundry.utils.randomID(), upgradeId: "", key: "", label: "", value: "" });
+      if (action === "remove" && definitions[index]) {
+        const id = definitions[index].id;
+        definitions.splice(index, 1);
+        await this.item.update({ "system.acquiredUpgradeIds": (this.item.system.acquiredUpgradeIds ?? []).filter((entry) => entry !== id), "system.upgradeChoices": choices.filter((entry) => entry.upgradeId !== id) }, { render: false });
+      }
+      if (action === "add-choice" && definitions[index]) choices.push({ id: foundry.utils.randomID(), upgradeId: definitions[index].id, key: "", label: "", value: "" });
+      if (action === "remove-choice" && choices[index]) choices.splice(index, 1);
+      this._uiState.activeTab = this.tabGroups.primary ?? this._uiState.activeTab;
+      await this.item.update({ "system.upgradeDefinitions": definitions, "system.upgradeChoices": choices }, { render: false });
+      await this.render();
+    }).catch(() => ui.notifications.warn(game.i18n.localize("CMET.Ability.Upgrades.SaveFailed")));
     return this._resolutionEditQueue;
   }
 

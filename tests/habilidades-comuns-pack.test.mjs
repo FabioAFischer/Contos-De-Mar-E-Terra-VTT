@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Level } from "level";
 import { ABILITY_CATEGORIES } from "../module/config/ability-config.mjs";
-import { migrateLegacyAbilityMetadata } from "../module/data-models/item/habilidade-migration.mjs";
+import { migrateCommonAbilityUpgradeState, migrateLegacyAbilityMetadata } from "../module/data-models/item/habilidade-migration.mjs";
 import {
   createCommonAbilityPackItems,
   createCommonAbilityPackFolders,
@@ -112,6 +112,13 @@ test("251 habilidades têm operações válidas, motivos manuais por resolução
     assert.deepEqual(new Set(reasons.map(({ id }) => id)), new Set(manual.map(({ id }) => id)), `${item.name}: IDs dos motivos manuais`);
     assert.ok(reasons.every(({ reason }) => reason.length >= 50 && !/efeito complexo|precisa ser resolvido manualmente/i.test(reason)), `${item.name}: motivo genérico`);
   }
+});
+
+test("resoluções identificadas como aprimoramentos exigem vínculo e aquisição explícitos", () => {
+  const gated = packItems.flatMap((item) => item.system.manualResolutions.filter(({ requiresAcquiredUpgrade }) => requiresAcquiredUpgrade === true));
+  assert.equal(gated.length, 223);
+  assert.ok(gated.every(({ name }) => name === "Aprimoramento (se adquirido)"));
+  assert.ok(packItems.every((item) => !Object.hasOwn(item.system, "acquiredUpgradeIds")));
 });
 
 test("as operações persistentes de passivas usam apenas o checkmark compatível", () => {
@@ -317,6 +324,25 @@ test("migração consolida metadados antigos nos campos canônicos sem substitui
     cost: 20,
     activationType: "passiva"
   });
+});
+
+test("migração de aprimoramentos preserva dados e inicia itens antigos sem compras", () => {
+  const old = migrateCommonAbilityUpgradeState({ manualResolutions: [{ id: "legacy", name: "Base", type: "manual", description: "Preservar" }] }, {});
+  assert.deepEqual(old.upgradeDefinitions, []);
+  assert.deepEqual(old.acquiredUpgradeIds, []);
+  assert.deepEqual(old.upgradeChoices, []);
+  assert.equal(old.manualResolutions[0].requiresAcquiredUpgrade, false);
+  assert.equal(old.manualResolutions[0].description, "Preservar");
+
+  const acquired = migrateCommonAbilityUpgradeState({
+    upgradeDefinitions: [{ id: "u1", name: "Aprimoramento" }],
+    acquiredUpgradeIds: ["u1"],
+    upgradeChoices: [{ id: "c1", upgradeId: "u1", key: "modo", label: "Modo", value: "fogo" }],
+    manualResolutions: [{ id: "r1", requiresAcquiredUpgrade: true, upgradeId: "u1", description: "Texto" }]
+  }, {});
+  assert.deepEqual(acquired.acquiredUpgradeIds, ["u1"]);
+  assert.equal(acquired.upgradeChoices[0].value, "fogo");
+  assert.equal(acquired.manualResolutions[0].requiresAcquiredUpgrade, true);
 });
 
 test("o manifesto registra apenas o novo compêndio e mantém o registro DA", async () => {

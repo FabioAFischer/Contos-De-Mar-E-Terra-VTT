@@ -65,6 +65,9 @@ test("a ficha de habilidade mantém o editor de resoluções estruturadas", () =
     assert.match(abilityTemplate, new RegExp(`data-resolution-action="${action}"`));
   }
   assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.type/);
+  assert.match(abilityTemplate, /data-acquired-upgrade-id/);
+  assert.match(abilityTemplate, /system\.upgradeChoices\.\{\{index\}\}\.value/);
+  assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.upgradeId/);
   assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.formula/);
   assert.match(abilityTemplate, /system\.manualResolutions\.\{\{index\}\}\.conditionKey/);
   assert.match(abilityTemplate, /eq type "damageReduction"/);

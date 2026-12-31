@@ -49,7 +49,7 @@ globalThis.foundry = {
 };
 globalThis.ui = { notifications: { warn() {} } };
 
-const { executeCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityPassiveUnsupportedOperations, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
+const { executeCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions, validateCommonAbilityFormula } = await import("../module/services/common-ability-resolution-service.mjs");
 const { SpellModifierService } = await import("../module/services/spell-modifier-service.mjs");
 const { rollSkill } = await import("../module/services/skill-roll-service.mjs");
 const { isForcedPullMovement } = await import("../module/services/weapon-pull-service.mjs");
@@ -91,6 +91,25 @@ function actor(initialHealth = 10) {
   };
   return document;
 }
+
+test("resoluções gated ficam visíveis na configuração e só entram na execução após aquisição", () => {
+  const ability = {
+    system: {
+      upgradeDefinitions: [{ id: "u1", name: "Escolha" }],
+      acquiredUpgradeIds: [],
+      manualResolutions: [
+        { id: "base", name: "Base", type: "manual", executionGroup: "same", description: "Base" },
+        { id: "locked", name: "Aprimoramento", type: "manual", executionGroup: "same", requiresAcquiredUpgrade: true, upgradeId: "u1", description: "Escolha" }
+      ]
+    }
+  };
+  assert.equal(getCommonAbilityResolutions(ability).length, 2);
+  assert.deepEqual(getCommonAbilityGroups(ability).map(({ operations }) => operations.length), [2]);
+  assert.deepEqual(getCommonAbilityResolutions(ability, { availableOnly: true }).map(({ id }) => id), ["base"]);
+  assert.deepEqual(getCommonAbilityGroups(ability, { availableOnly: true }).map(({ operations }) => operations.length), [1]);
+  ability.system.acquiredUpgradeIds = ["u1"];
+  assert.deepEqual(getCommonAbilityResolutions(ability, { availableOnly: true }).map(({ id }) => id), ["base", "locked"]);
+});
 
 function ability(parent, resolutions) {
   return { id: "ability-1", uuid: "Item.ability-1", name: "Investida", type: "habilidade", parent, system: { manualResolutions: resolutions } };

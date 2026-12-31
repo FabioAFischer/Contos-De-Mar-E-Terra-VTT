@@ -22,6 +22,7 @@ import { executeTokenMovement } from "./weapon-pull-service.mjs";
 import { startNaturalAttack, startWeaponAttack } from "./combat-attack-service.mjs";
 import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-state-service.mjs";
 import { isTokenWithinDistance } from "./spell-region-service.mjs";
+import { getCommonAbilityExecutionResolutions } from "./common-ability-upgrade-service.mjs";
 
 const OPERATION_TYPES = new Map(COMMON_ABILITY_OPERATION_TYPES.map((entry) => [entry.key, entry]));
 const RESOURCE_KEYS = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
@@ -80,13 +81,14 @@ function notify(key, data = {}) {
   globalThis.ui?.notifications?.warn?.(format(`CMET.Ability.Resolutions.Notifications.${key}`, data));
 }
 
-export function getCommonAbilityResolutions(item) {
-  return Array.isArray(item?.system?.manualResolutions) ? item.system.manualResolutions : [];
+export function getCommonAbilityResolutions(item, { availableOnly = false } = {}) {
+  const resolutions = Array.isArray(item?.system?.manualResolutions) ? item.system.manualResolutions : [];
+  return availableOnly ? getCommonAbilityExecutionResolutions(item, resolutions) : resolutions;
 }
 
-export function getCommonAbilityGroups(item, { includeTriggered = false } = {}) {
+export function getCommonAbilityGroups(item, { includeTriggered = false, availableOnly = false } = {}) {
   const groups = new Map();
-  for (const operation of getCommonAbilityResolutions(item)) {
+  for (const operation of getCommonAbilityResolutions(item, { availableOnly })) {
     const name = text(operation.executionGroup);
     if (!name) continue;
     if (!groups.has(name)) groups.set(name, []);
@@ -464,7 +466,7 @@ function isPassivePersistentOperation(operation) {
 }
 
 export function getCommonAbilityPassiveUnsupportedOperations(item) {
-  return getCommonAbilityResolutions(item).filter((operation) =>
+  return getCommonAbilityResolutions(item, { availableOnly: true }).filter((operation) =>
     (operation?.trigger ?? "activation") === "activation" && !isPassivePersistentOperation(operation)
   );
 }
@@ -473,7 +475,7 @@ export async function syncCommonAbilityPassiveReductions({ actor, item, active =
   if (!actor || !item) return { removed: [], applied: [], unsupported: [] };
   return withPassiveReductionLock(actor, async () => {
     const passiveActive = item?.system?.activationType === "passiva" && active === true;
-    const allOperations = getCommonAbilityResolutions(item);
+    const allOperations = getCommonAbilityResolutions(item, { availableOnly: true });
     const operations = passiveActive
       ? allOperations.filter(isPassivePersistentOperation)
       : [];
@@ -789,19 +791,22 @@ async function executeMovement({ actor, item, operation, confirmOtherActors = tr
 }
 
 async function executeManual({ actor, item, operation }) {
+  const choiceSummary = operation.configuredChoice
+    ? `<p><strong>${escape(operation.configuredChoice.label)}:</strong> ${escape(operation.configuredChoice.value)}</p>`
+    : "";
   const instructions = text(operation.description) || localize("CMET.Ability.Chat.NoAutomaticEffects");
   if (operation.confirmBeforeExecution === true) {
     const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
     if (typeof DialogV2?.confirm !== "function") return { operation, cancelled: true };
     const confirmed = await DialogV2.confirm({
       window: { title: operationLabel(operation) },
-      content: `<p>${escape(instructions)}</p>`,
+      content: `<p>${escape(instructions)}</p>${choiceSummary}`,
       yes: { label: localize("CMET.Ability.Actions.Confirm") },
       no: { label: localize("CMET.Ability.Actions.Cancel") }
     });
     if (!confirmed) return { operation, cancelled: true };
   }
-  const content = `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}<p><strong>${escape(localize("CMET.Ability.Resolutions.ManualInstructions"))}:</strong> ${escape(instructions)}</p></article>`;
+  const content = `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}<p><strong>${escape(localize("CMET.Ability.Resolutions.ManualInstructions"))}:</strong> ${escape(instructions)}</p>${choiceSummary}</article>`;
   await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content });
   return { operation, manual: true };
 }
@@ -860,7 +865,7 @@ export async function resetCommonAbilityOperationUses({ actor, trigger } = {}) {
   const next = { ...current };
   let resetCount = 0;
   for (const item of collectionContents(actor.items).filter((entry) => entry.type === "habilidade")) {
-    for (const operation of getCommonAbilityResolutions(item)) {
+    for (const operation of getCommonAbilityResolutions(item, { availableOnly: true })) {
       const maximum = Number(operation.maxUses);
       if (!Number.isInteger(maximum) || maximum <= 0 || operation.usesReset !== trigger) continue;
       const key = operationSource(item, operation);
@@ -1012,7 +1017,7 @@ export async function executeCommonAbilityOperation({ actor, item, operation, co
 export async function executeCommonAbilityGroup({ actor, item, groupName, confirmOtherActors = true } = {}) {
   const name = text(groupName);
   if (!actor || !item || !name) return { status: "failed", applied: [], pending: [] };
-  const group = getCommonAbilityGroups(item).find((entry) => entry.name === name);
+  const group = getCommonAbilityGroups(item, { availableOnly: true }).find((entry) => entry.name === name);
   if (!group) return { status: "failed", applied: [], pending: [] };
   const groupKey = `${item.uuid ?? item.id}:group:${name}`;
   if (groupLocks.has(groupKey)) return { status: "locked", applied: [], pending: group.operations };
@@ -1057,7 +1062,7 @@ export async function executeCommonAbilityTrigger({ actor, trigger, context = {}
   const results = [];
   for (const item of items) {
     if (item.system?.activationType === "passiva" && item.system?.active !== true) continue;
-    for (const operation of getCommonAbilityResolutions(item).filter((entry) => entry.trigger === trigger)) {
+    for (const operation of getCommonAbilityResolutions(item, { availableOnly: true }).filter((entry) => entry.trigger === trigger)) {
       results.push(await executeCommonAbilityOperation({ actor, item, operation, context }));
     }
   }

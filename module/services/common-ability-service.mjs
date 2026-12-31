@@ -5,6 +5,7 @@ import { compareSkillRolls, findSkillDefinition, resolveActorSkillValue } from "
 import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityOperationUseState, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 import { CombatActionService } from "./combat-action-service.mjs";
+import { getMissingCommonAbilityUpgradeChoices } from "./common-ability-upgrade-service.mjs";
 
 const ACTIVATION_TYPES = new Map(ABILITY_ACTIVATION_TYPES.map((entry) => [entry.key, entry]));
 let commonAbilityHooksRegistered = false;
@@ -66,7 +67,7 @@ export function getCommonAbilityReactionAvailability({ actor, item, eventId = nu
   if (!actor || !item || item.type !== ITEM_TYPES.HABILIDADE) return { available: false, operations: [], reason: "invalid" };
   if (!canUseCommonAbility(item)) return { available: false, operations: [], reason: "permission" };
   if (isCommonAbilityPassive(item) && item.system?.active !== true) return { available: false, operations: [], reason: "inactive" };
-  const configured = getCommonAbilityResolutions(item).filter((operation) => isReactionResolution(item, operation));
+  const configured = getCommonAbilityResolutions(item, { availableOnly: true }).filter((operation) => isReactionResolution(item, operation));
   const useStates = new Map(configured.map((operation) => [operation, getCommonAbilityOperationUseState({ actor, item, operation })]));
   const unavailableGroups = new Set(configured
     .filter((operation) => text(operation.executionGroup) && !useStates.get(operation)?.available)
@@ -78,7 +79,7 @@ export function getCommonAbilityReactionAvailability({ actor, item, eventId = nu
     || pendingReactionEventReservations.has(`${actor.uuid ?? actor.id}:${eventKey}`)));
   if (alreadyUsed) return { available: false, operations: [], configured, reason: "alreadyUsed" };
   const reactiveAbilityWithoutResolutions = getCommonAbilityActivationType(item) === "reativa"
-    && configured.length === 0 && getCommonAbilityResolutions(item).length === 0;
+    && configured.length === 0 && getCommonAbilityResolutions(item, { availableOnly: true }).length === 0;
   return {
     available: operations.length > 0 || reactiveAbilityWithoutResolutions,
     operations,
@@ -262,6 +263,34 @@ function commonAbilityCombatant(actor) {
   return entries.find((entry) => entry.actor === actor || entry.actor?.id === actor?.id) ?? null;
 }
 
+async function configureMissingUpgradeChoices({ actor, item, resolutions } = {}) {
+  const sourceItem = item?._sourceAbilityItem ?? item;
+  const missing = getMissingCommonAbilityUpgradeChoices(sourceItem, resolutions);
+  if (!missing.length) return true;
+  if (!canUseCommonAbility(sourceItem)) return false;
+  const fields = missing.map((entry, index) => `<label>${escape(entry.upgradeName)} — ${escape(entry.label)}<input name="upgradeChoice${index}" type="text" value="" autocomplete="off"></label>`).join("");
+  const { DialogV2 } = foundry.applications.api;
+  const values = await DialogV2.wait({
+    window: { title: localize("CMET.Ability.Upgrades.ChooseTitle") },
+    content: `<div class="cmet-skill-roll-dialog"><p>${escape(localize("CMET.Ability.Upgrades.ChoosePrompt"))}</p>${fields}</div>`,
+    buttons: [
+      { action: "cancel", label: localize("CMET.Ability.Actions.Cancel"), type: "button", callback: () => null },
+      { action: "confirm", label: localize("CMET.Ability.Actions.Confirm"), type: "button", default: true, callback: (_event, button) => missing.map((_entry, index) => String(button.form.elements[`upgradeChoice${index}`]?.value ?? "").trim()) }
+    ]
+  });
+  if (!values || values.some((value) => !value)) return false;
+  const choices = foundry.utils.deepClone(sourceItem.system.upgradeChoices ?? []);
+  for (let index = 0; index < missing.length; index += 1) {
+    const entry = missing[index];
+    const existing = choices.find((choice) => choice.upgradeId === entry.upgradeId && choice.key === entry.key);
+    if (existing) existing.value = values[index];
+    else choices.push({ id: foundry.utils.randomID(), upgradeId: entry.upgradeId, key: entry.key, label: entry.label, value: values[index] });
+  }
+  await sourceItem.update({ "system.upgradeChoices": choices }, { render: false });
+  if (item !== sourceItem) item.system = { ...item.system, upgradeChoices: choices.map((choice) => ({ ...choice })) };
+  return true;
+}
+
 function requestAuthoritySkillRoll({ actor, item, skillKey, modifier, role = "tester", context } = {}) {
   if (actor?.isOwner === true || game.user?.isGM) return rollConfiguredItemSkill({ actor, item, skillKey, modifier, context });
   const authority = getActorUpdateAuthority(actor);
@@ -357,7 +386,7 @@ function configuredTestValidation(item) {
   if (!Number.isInteger(Number(system.testActionCost ?? 0)) || Number(system.testActionCost ?? 0) < 0) return { valid: false, field: "testActionCost" };
   if (!["current", "reserved"].includes(system.testActionCostMode ?? "current")) return { valid: false, field: "testActionCostMode" };
   if (!["user", "target"].includes(system.testActorMode ?? "user")) return { valid: false, field: "testActorMode" };
-  const groups = new Set(getCommonAbilityGroups(item).map(({ name }) => name));
+  const groups = new Set(getCommonAbilityGroups(item, { availableOnly: true }).map(({ name }) => name));
   if (text(system.testSuccessGroup) && !groups.has(text(system.testSuccessGroup))) return { valid: false, field: "testSuccessGroup" };
   if (text(system.testFailureGroup) && !groups.has(text(system.testFailureGroup))) return { valid: false, field: "testFailureGroup" };
   if (!["skill", "resistance", "opposed"].includes(testType)) return { valid: false, field: "testType" };
@@ -424,6 +453,13 @@ async function executeConfiguredAbilityTest({ actor, item, selectedTarget = null
     }
     success = compareSkillRolls(testerRoll.result, opponentRoll.result).winner === "attack";
   }
+  const outcomeGroup = text(success ? system.testSuccessGroup : system.testFailureGroup);
+  if (outcomeGroup) {
+    const groupResolutions = getCommonAbilityResolutions(item, { availableOnly: true })
+      .filter((operation) => text(operation.executionGroup) === outcomeGroup);
+    if (!(await configureMissingUpgradeChoices({ actor, item, resolutions: groupResolutions }))) return null;
+    item.system = { ...item.system, upgradeChoices: (item._sourceAbilityItem?.system?.upgradeChoices ?? item.system.upgradeChoices ?? []).map((choice) => ({ ...choice })) };
+  }
   if (actionCost > 0) {
     try {
       if (actionCostMode === "reserved") await CombatActionService.spendReservedAction(actionCostCombatant, actionCost);
@@ -433,7 +469,6 @@ async function executeConfiguredAbilityTest({ actor, item, selectedTarget = null
       return null;
     }
   }
-  const outcomeGroup = text(success ? system.testSuccessGroup : system.testFailureGroup);
   let groupResult = null;
   if (outcomeGroup) groupResult = await executeCommonAbilityGroup({ actor, item, groupName: outcomeGroup, confirmOtherActors: false });
   const outcomeLabel = localize(success ? "CMET.Ability.Tests.Success" : "CMET.Ability.Tests.Failure");
@@ -449,16 +484,17 @@ async function executeConfiguredAbilityTest({ actor, item, selectedTarget = null
 
 function makeCommonAbilityExecutionItem(item, mode, reactionOperations = []) {
   if (mode === "activation") {
-    const manualResolutions = getCommonAbilityResolutions(item).filter((operation) => (operation?.trigger ?? "activation") === "activation");
-    return { ...item, system: { ...item.system, manualResolutions } };
+    const manualResolutions = getCommonAbilityResolutions(item, { availableOnly: true }).filter((operation) => (operation?.trigger ?? "activation") === "activation");
+    return { ...item, _sourceAbilityItem: item, system: { ...item.system, manualResolutions } };
   }
   const manualResolutions = mode === "reaction"
     ? reactionOperations
     : mode === "passiveManual"
       ? getCommonAbilityPassiveUnsupportedOperations(item)
-      : getCommonAbilityResolutions(item);
+      : getCommonAbilityResolutions(item, { availableOnly: true });
   return {
     ...item,
+    _sourceAbilityItem: item,
     system: { ...item.system, ...(mode === "passiveManual" ? { activationType: "ativa" } : {}), manualResolutions }
   };
 }
@@ -495,7 +531,7 @@ export async function executeCommonAbility({ actor, item, mode = "activation", b
   }
   const groups = getCommonAbilityGroups(executionItem);
   const groupedOperations = new Set(groups.flatMap(({ operations }) => operations));
-  const standalone = getCommonAbilityResolutions(executionItem).filter((operation) =>
+  const standalone = getCommonAbilityResolutions(executionItem, { availableOnly: true }).filter((operation) =>
     (mode === "reaction" ? isReactionResolution(executionItem, operation) : (operation.trigger ?? "activation") === "activation")
     && (!operation.executionGroup || !groupedOperations.has(operation))
   );
@@ -544,9 +580,20 @@ export async function executeCommonAbility({ actor, item, mode = "activation", b
     const target = targetCandidates.find((token) => (token.document?.id ?? token.id) === selection.targetId)?.actor ?? null;
     return executeConfiguredAbilityTest({ actor, item: executionItem, selectedTarget: target });
   }
-  if (selection.groupName?.startsWith("group:")) return executeCommonAbilityGroup({ actor, item: executionItem, groupName: selection.groupName.slice(6) });
+  if (selection.groupName?.startsWith("group:")) {
+    const groupName = selection.groupName.slice(6);
+    const groupOperations = getCommonAbilityResolutions(executionItem, { availableOnly: true }).filter((operation) => text(operation.executionGroup) === groupName);
+    if (!(await configureMissingUpgradeChoices({ actor, item, resolutions: groupOperations }))) return null;
+    executionItem.system = { ...executionItem.system, upgradeChoices: (item.system.upgradeChoices ?? []).map((choice) => ({ ...choice })) };
+    return executeCommonAbilityGroup({ actor, item: executionItem, groupName });
+  }
   if (selection.groupName?.startsWith("operation:")) {
-    const operation = standalone.find(({ id }) => id === selection.groupName.slice(10));
+    let operation = standalone.find(({ id }) => id === selection.groupName.slice(10));
+    if (operation) {
+      if (!(await configureMissingUpgradeChoices({ actor, item, resolutions: [operation] }))) return null;
+      executionItem.system = { ...executionItem.system, upgradeChoices: (item.system.upgradeChoices ?? []).map((choice) => ({ ...choice })) };
+      operation = getCommonAbilityResolutions(executionItem, { availableOnly: true }).find(({ id }) => id === operation.id) ?? operation;
+    }
     return operation ? executeCommonAbilityOperation({ actor, item: executionItem, operation }) : null;
   }
   return publishCommonAbilityResolution({ actor, item: executionItem });
@@ -597,6 +644,7 @@ export async function executeCommonAbilityGroup({ actor, item, groupName, confir
     globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Notifications.NoPermission"));
     return null;
   }
+  if (!(await configureMissingUpgradeChoices({ actor, item, resolutions: getCommonAbilityResolutions(item, { availableOnly: true }).filter((operation) => text(operation.executionGroup) === text(groupName)) }))) return null;
   return runCommonAbilityGroup({ actor, item, groupName, confirmOtherActors });
 }
 

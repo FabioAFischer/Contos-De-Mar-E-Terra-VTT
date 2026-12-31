@@ -133,9 +133,9 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const resolutions = getCommonAbilityResolutions(item);
         const resolutionGroups = isCommonAbilityTestConfigured(item) || activationType === "reativa"
           ? []
-          : getCommonAbilityGroups(item).filter(({ operations }) => operations.every((operation) => (operation.trigger ?? "activation") === "activation")).map(({ name }) => ({ name }));
+          : getCommonAbilityGroups(item, { availableOnly: true }).filter(({ operations }) => operations.every((operation) => (operation.trigger ?? "activation") === "activation")).map(({ name }) => ({ name }));
         const manualResolutionGroups = activationType === ""
-          ? getCommonAbilityGroups(item)
+          ? getCommonAbilityGroups(item, { availableOnly: true })
             .filter(({ operations }) => operations.every((operation) => operation.type === "manual" && (operation.trigger ?? "activation") === "activation"))
             .map(({ name }) => ({ name }))
           : [];
