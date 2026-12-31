@@ -24,25 +24,6 @@ const validDamageTypes = new Set(SPELL_DAMAGE_TYPES.map(({ key }) => key));
 
 function idFor(kind, value) { return createHash("sha256").update(`${kind}:${value}`).digest("hex").slice(0, 16); }
 function parseSource() { return JSON.parse(readFileSync(sourcePath, "utf8")); }
-function manualReason(record) {
-  const effect = record.effect.replace(/\s+/g, " ").trim();
-  const first = effect.split(/(?<=[.!?])\s+/)[0].slice(0, 180);
-  if (/teste de (esquiva|bloqueio|fortitude|vontade)/i.test(effect)) {
-    const skill = effect.match(/teste de (esquiva|bloqueio|fortitude|vontade)/i)?.[1];
-    return `A fonte exige teste de ${skill} e define consequências condicionadas ao resultado. O executor não oferece para esta combinação uma resolução estruturada de teste, alvo e todas as consequências descritas; aplicar apenas dano/condição perderia parte da regra. Efeito-fonte: “${first}”`;
-  }
-  if (/a cada|sempre que|ao entrar|ao sair|iniciar o turno|por turno|tentativa de se mover|quando .* (?:ataca|acerta|falha)/i.test(effect)) {
-    return `A fonte depende de evento repetido ou futuro (turno, movimento ou ação de outra criatura). O executor atual não mantém esse gatilho específico com os dados necessários para executar o efeito completo; não há operação de texto de chat sendo tratada como cobertura. Efeito-fonte: “${first}”`;
-  }
-  if (/raio|linha|cone|área|todas as criaturas|todos os inimigos|criaturas dentro/i.test(effect)) {
-    return `A fonte exige selecionar/resolver uma área ou múltiplos alvos e aplicar o efeito integral por alvo. O executor atual não representa com segurança a geometria/seleção e a consequência específica desta resolução; a área literal segue preservada para adjudicação. Efeito-fonte: “${first}”`;
-  }
-  if (/permite|pode |escolha|à escolha|conforme|narrativa|qualquer/i.test(effect)) {
-    return `A fonte deixa uma escolha ou parâmetro contextual que não está persistido/configurado nesta magia; preencher isso exigiria inferir uma decisão do jogador ou do mestre. Efeito-fonte: “${first}”`;
-  }
-  return `A fonte descreve um efeito que não corresponde integralmente a uma operação executável configurada para esta magia. Uma operação parcial omitiria contexto ou consequência explícita; mantenha a aplicação manual do texto preservado. Efeito-fonte: “${first}”`;
-}
-
 function spellMechanics(record) {
   const targeting = { type: "single", relation: "any", count: 1, rangeMode: "distance", range: 0, areaShape: "radius", areaSize: 0, areaOrigin: "caster", areaAttachment: "fixed" };
   const targetText = record.targetText || "";
@@ -80,35 +61,38 @@ function spellMechanics(record) {
 
 function configuredEffects(record) {
   const manual = (name, text = record.effect) => ({ id: "manual-base", name, type: "manual", description: text });
-  const specs = {
-    "Escudo arcano": [{ id: "barrier-base", name: "Barreira de 30 PV", type: "barrier", amount: 30, barrierStacking: "preserve", removeOnZero: true }],
-    "Globo de energia": [{ id: "barrier-base", name: "Cúpula de 35 PV", type: "barrier", amount: 35, absorption: { channel: "nature", target: "magical", multiplier: 0.5 }, barrierStacking: "preserve", removeOnZero: true }],
-    "Manto de dissipação": [{ id: "evasion-base", name: "Desviar o primeiro ataque de cada criatura", type: "evasion", evasion: { maxDistance: 2 } }],
-    "Armadura arcana": [{ id: "armor-base", name: "Redução de dano escolhida", type: "armorReduction", armorReduction: { firstProperty: "", firstValue: 6, firstTarget: "" } }],
-    "Guardião do entre-mundos": [{ id: "guardian-base", name: "Absorção e ataque do Guardião", type: "guardian", guardian: { absorption: 25, attackFormula: "2d6", attackDamageType: "radiante", attackNature: "magical" } }],
-    "Contra-Feitiço": [{ id: "counterspell-base", name: "Cancelar magia em conjuração", type: "counterspell", counterspell: { baseLimit: 8, upgradeCost: 4, limitIncrease: 3, range: 6 } }],
-    "Véu da Percepção Silenciosa": [{ id: "silent-veil-base", name: "Anular um efeito mental e conceder vantagem em Vontade", type: "silentVeil", silentVeil: { charges: 1, advantageSkill: "vontade", mentalTypes: ["encantamento", "ilusao"] } }],
-    "Descarga de Raios": [{ id: "damage-base", name: "Dano elétrico em raio", type: "damage", formula: "2d6", nature: "magical", damageType: "raio" }]
-  };
-  return specs[record.name] ?? [manual("Resolução manual da fonte")];
+  return record.mechanicalMapping?.baseEffects ?? [manual("Resolução manual da fonte")];
 }
 
 function upgradeMechanics(record) {
   if (/não possui aprimoramento/i.test(record.upgrade)) return [];
-  if (record.name === "Contra-Feitiço") return [{ id: "contra-feitico-potencia", name: "Aumentar limite de cancelamento", description: record.upgrade, manaCost: 4, applications: 1, maxApplications: 1, effects: [{ id: "counterspell-upgrade", name: "Limite +3", type: "counterspell", counterspell: { baseLimit: 8, upgradeCost: 4, limitIncrease: 3, range: 6 } }] }];
-  if (record.name === "Descarga de Raios") return [{ id: "descarga-dano", name: "Aumentar dano em 1d6", description: record.upgrade, manaCost: 4, applications: 1, maxApplications: 1, effects: [{ id: "damage-upgrade", name: "+1d6 de dano elétrico", type: "damage", formula: "1d6", nature: "magical", damageType: "raio" }] }];
-  return [];
+  return record.mechanicalMapping?.upgrades ?? [];
 }
 
 function reviewFor(record, effects, upgrades) {
   const baseManual = effects.some((effect) => effect.type === "manual");
   const baseStructured = effects.some((effect) => effect.type !== "manual");
-  const hasUnmappedUpgrade = !/não possui aprimoramento/i.test(record.upgrade) && !["Contra-Feitiço", "Descarga de Raios"].includes(record.name);
+  const hasManualUpgrade = record.mechanicalMapping?.upgradeManual;
+  const hasUnmappedUpgrade = !/não possui aprimoramento/i.test(record.upgrade) && (!upgrades.length || Boolean(hasManualUpgrade));
   const reasons = [];
-  if (baseManual) reasons.push(manualReason(record));
-  if (hasUnmappedUpgrade) reasons.push(`O aprimoramento não possui mapeamento seguro para o executor atual, que não consegue alterar de forma vinculada ao efeito-base os parâmetros descritos sem duplicar a magia/efeito: “${record.upgrade.replace(/\s+/g, " ").slice(0, 180)}”`);
+  if (baseManual) reasons.push(record.mechanicalReview?.baseReason ?? "A resolução manual não possui uma avaliação mecânica registrada na fonte.");
+  if (hasUnmappedUpgrade) reasons.push(record.mechanicalReview?.upgradeReason ?? hasManualUpgrade ?? "O aprimoramento não possui uma avaliação mecânica registrada na fonte.");
   const hasManual = baseManual || hasUnmappedUpgrade;
-  return { status: hasManual ? baseStructured ? "mixed" : "manual" : "structured", reasons, baseStatus: baseManual ? "manual" : "structured", upgradeStatus: hasUnmappedUpgrade ? "manual" : /não possui aprimoramento/i.test(record.upgrade) ? "none" : "structured" };
+  return {
+    status: hasManual ? baseStructured ? "mixed" : "manual" : "structured",
+    reasons,
+    baseStatus: baseManual ? (baseStructured ? "mixed" : "manual") : "structured",
+    baseOperations: effects.filter(({ type }) => type !== "manual").map(({ type }) => type),
+    baseManual: effects.filter(({ type }) => type === "manual").map(({ description }) => description),
+    baseReasonClass: record.mechanicalReview?.baseCategory ?? (baseManual ? "unreviewed" : "structured"),
+    upgradeStatus: hasUnmappedUpgrade ? (upgrades.length ? "mixed" : "manual") : /não possui aprimoramento/i.test(record.upgrade) ? "none" : "structured",
+    upgradeOperations: upgrades.flatMap((upgrade) => [
+      ...(upgrade.effects ?? []).map(({ type }) => type),
+      ...(Number(upgrade.durationTurnsIncrease) > 0 ? [`durationTurnsIncrease:+${upgrade.durationTurnsIncrease}`] : [])
+    ]),
+    upgradeManual: hasManualUpgrade ? [hasManualUpgrade] : [],
+    upgradeReasonClass: record.mechanicalReview?.upgradeCategory ?? (hasUnmappedUpgrade ? "unreviewed" : "structured")
+  };
 }
 
 export function readSpellSource() {
@@ -118,6 +102,8 @@ export function readSpellSource() {
   if (new Set(source.map(({ name }) => name)).size !== source.length) throw new Error("Há nomes duplicados no banco-fonte deduplicado.");
   for (const record of source) {
     if (!record.name || !validSchools.has(record.school) || record.school !== SCHOOL_MAP[record.schoolText]) throw new Error(`Escola ou título inválido: ${record.name || "(vazio)"}`);
+    if (!record.mechanicalReview?.baseCategory || (record.mechanicalReview.baseReason != null && typeof record.mechanicalReview.baseReason !== "string")) throw new Error(`${record.name}: revisão mecânica da base ausente no banco-fonte.`);
+    if (!record.mechanicalReview?.upgradeCategory || (record.mechanicalReview.upgradeReason != null && typeof record.mechanicalReview.upgradeReason !== "string")) throw new Error(`${record.name}: revisão mecânica do aprimoramento ausente no banco-fonte.`);
     for (const field of ["costText", "castingText", "concentrationText", "durationText", "description", "effect", "upgrade"]) if (typeof record[field] !== "string" || !record[field].trim()) throw new Error(`${record.name}: campo-fonte ausente: ${field}`);
     if (!Number.isInteger(record.manaCost) || record.manaCost < 0) throw new Error(`${record.name}: custo de mana inválido.`);
     if (record.targetText && typeof record.targetText !== "string") throw new Error(`${record.name}: Alvo inválido.`);
@@ -131,7 +117,14 @@ export function createSpellPackItems(source) {
     const effects = configuredEffects(record);
     const upgrades = upgradeMechanics(record);
     const review = reviewFor(record, effects, upgrades);
-    const mechanics = { ...spellMechanics(record), effects, upgrades };
+    const mapping = record.mechanicalMapping ?? {};
+    const mechanics = {
+      ...spellMechanics(record), ...mapping.mechanics,
+      effects, upgrades,
+      ...(mapping.mechanics?.targeting ? { targeting: { ...spellMechanics(record).targeting, ...mapping.mechanics.targeting } } : {}),
+      ...(mapping.mechanics?.defense ? { defense: { ...spellMechanics(record).defense, ...mapping.mechanics.defense } } : {}),
+      ...(mapping.mechanics?.concentration ? { concentration: { ...spellMechanics(record).concentration, ...mapping.mechanics.concentration } } : {})
+    };
     return {
       _id: idFor("spell", record.name), name: record.name, type: "magia", img: "icons/svg/book.svg",
       folder: idFor("spell-school", record.school), sort: index,
@@ -171,20 +164,24 @@ export function renderSpellAudit(source, items) {
     "## Cobertura", "",
     `- Total importado: ${items.length}.`,
     `- Totalmente estruturadas: ${totals.structured}.`,
-    `- Mistas (base estruturada, aprimoramento manual): ${totals.mixed}.`,
+    `- Mistas (parte estruturada com subefeito ou aprimoramento manual): ${totals.mixed}.`,
     `- Totalmente manuais: ${totals.manual}.`, "",
+    "Classificação: `generator-operation-unconfigured` = 0 após revisar as magias manuais; não restou efeito explicitamente especificado e integralmente coberto por serviço que esteja manual apenas por falta de mapeamento. `service-gap-*` identifica limites concretos do executor; `source-ambiguous` identifica parâmetro ausente/indeterminado; `partially-structured-with-manual-remainder` indica que a operação aplicada convive com uma consequência manual.", "",
+    "Classes do motivo da parte-base manual ou parcial:", "",
+    ...Object.entries(review.reduce((counts, { review: entry }) => { if (entry.baseReasonClass && entry.baseReasonClass !== "structured") counts[entry.baseReasonClass] = (counts[entry.baseReasonClass] ?? 0) + 1; return counts; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([category, count]) => `- \`${category}\`: ${count}`), "",
     "Resoluções cadastradas por operação (inclui efeito de aprimoramento separado quando estruturado):", "",
     ...Object.entries(operationCounts).sort(([a], [b]) => a.localeCompare(b)).map(([type, count]) => `- \`${type}\`: ${count}`), "",
     "### Totalmente estruturadas", "",
-    ...review.filter(({ review: entry }) => entry.status === "structured").map(({ item }) => `- **${item.name}** — efeito base e aprimoramento aplicados pelo executor atual.`), "",
+    ...review.filter(({ review: entry }) => entry.status === "structured").map(({ item, review: entry }) => `- **${item.name}** — base: ${entry.baseOperations.join(", ") || "sem operação"}; aprimoramento: ${entry.upgradeOperations.join(", ") || "sem operação"}.`), "",
     "### Mistas", "",
-    ...review.filter(({ review: entry }) => entry.status === "mixed").map(({ item, review: entry }) => `- **${item.name}** — base estruturada; aprimoramento manual. ${entry.reasons.find((reason) => reason.includes("aprimoramento"))}`), "",
+    ...review.filter(({ review: entry }) => entry.status === "mixed").map(({ item, review: entry }) => `- **${item.name}** — base: ${entry.baseStatus} (${entry.baseOperations.join(", ") || "nenhuma operação"}); aprimoramento: ${entry.upgradeStatus} (${entry.upgradeOperations.join(", ") || "nenhuma operação"}); classes: base ${entry.baseReasonClass}, aprimoramento ${entry.upgradeReasonClass}. ${entry.reasons.join(" ")}`), "",
     "### Totalmente manuais", "",
-    ...review.filter(({ review: entry }) => entry.status === "manual").map(({ item, review: entry }) => `- **${item.name}** — efeito não automatizado: “${item.system.effect.replace(/\s+/g, " ").trim()}” Motivo: ${entry.reasons.join(" ")}`), "",
+    ...review.filter(({ review: entry }) => entry.status === "manual").map(({ item, review: entry }) => `- **${item.name}** — base: ${entry.baseStatus} (${entry.baseOperations.join(", ") || "nenhuma operação"}); aprimoramento: ${entry.upgradeStatus} (${entry.upgradeOperations.join(", ") || "nenhuma operação"}); classes: base ${entry.baseReasonClass}, aprimoramento ${entry.upgradeReasonClass}. Efeito-base: “${item.system.effect.replace(/\s+/g, " ").trim()}” Motivo: ${entry.reasons.join(" ")}`), "",
     "## Serviços e limites", "",
-    "As operações existentes reutilizadas são `barrier`/SpellBarrierService, `evasion`/SpellEvasionService, `armorReduction`/SpellModifierService, `guardian`/SpellAbjurationService e `counterspell`/SpellReactionService. O gerador não declara como automação operações que apenas exibem texto.",
-    "Os oito efeitos base estruturados foram escolhidos porque seus parâmetros explícitos correspondem às operações atuais. Os aprimoramentos de Escudo arcano, Globo de energia, Armadura arcana, Guardião do entre-mundos e Véu da Percepção Silenciosa continuam manuais: o executor não vincula com segurança esses parâmetros opcionais ao efeito ativo (incluindo aplicações repetíveis sem teto explícito). Contra-Feitiço usa o fluxo de amplificação já existente.",
-    "Os demais efeitos permanecem manuais porque exigem um evento/resultado futuro, teste com consequência combinada, escolha contextual ou resolução de área/alvos que o serviço atual não consegue executar integralmente com a configuração importada. Cada magia manual tem um motivo específico acima e instruções baseadas no texto literal preservado.",
+    "Operações e serviços reais reutilizados: `damage` e `heal` por SpellCastingService/DamageRollService e applyHeal; cura periódica de área por handleSpellTurnStart; `barrier`/SpellBarrierService; `evasion`/SpellEvasionService; `armorReduction` e `modifier`/SpellModifierService; `guardian`, `threshold`, `redirectRift`, `inertiaSphere` e `silentVeil`/SpellAbjurationService; `counterspell`/SpellReactionService. `durationTurnsIncrease` é um campo de aprimoramento consumido por SpellCastingService, não uma resolução separada.",
+    "As contagens distinguem operação ausente no gerador, limitação do serviço e fonte incompleta. Veja, por magia, estado de base e aprimoramento na lista. Um componente estruturado só conta quando o fluxo aplica dano/cura, cria a condição/efeito persistente ou registra o efeito no serviço indicado; texto de chat sozinho não conta.",
+    "Bola de fogo permanece manual: embora dano, raio e defesa de Esquiva com metade sejam suportados, o serviço atual posiciona a área separadamente e não executa a esfera em linha reta por 6 espaços antes da explosão. Configurar apenas raio/dano mudaria o centro e perderia o percurso.",
+    "Eletrocutar, Estilhaçamento Terrestre, Toque restaurador, Onda de cura e Incendiar foram revisadas parte a parte e vinculadas aos executores existentes. Fogo indomável executa o dano do primeiro alvo e mantém a continuação pós-abate manual. Bolha ácida permanece integralmente manual porque o catálogo não possui o tipo de dano ácido; não foi convertido para veneno ou outro tipo.",
     "Concentração e duração são preservadas no texto canônico. Valores numéricos de turno/rodada/minuto/hora só são projetados em campos mecânicos quando a unidade aparece explicitamente. A descrição, o efeito e o aprimoramento literais permanecem intactos no Item.",
     ""
   ];
@@ -206,6 +203,9 @@ export function validatePack(source, items, folders) {
       if (!allowed.has(effect.type)) throw new Error(`${item.name}: operação desconhecida ${effect.type}.`);
       if (effect.type === "damage" && effect.damageType && !validDamageTypes.has(effect.damageType)) throw new Error(`${item.name}: tipo de dano inválido.`);
     }
+    for (const upgrade of item.system.mechanics.upgrades) {
+      if (!Number.isInteger(upgrade.maxApplications) || upgrade.maxApplications < 0 || !Number.isInteger(upgrade.durationTurnsIncrease ?? 0) || Number(upgrade.durationTurnsIncrease ?? 0) < 0) throw new Error(`${item.name}: configuração de aprimoramento inválida.`);
+    }
     const review = item.flags[SYSTEM_ID].spellAutomationReview;
     if (review.reasons.some((reason) => reason.length < 50)) throw new Error(`${item.name}: motivo manual ausente/inútil.`);
     const baseManual = item.system.mechanics.effects.some(({ type }) => type === "manual");
@@ -215,6 +215,19 @@ export function validatePack(source, items, folders) {
     if (review.status !== expected) throw new Error(`${item.name}: status de cobertura incoerente.`);
   }
   return true;
+}
+
+export function summarizeSpellCoverage(items) {
+  const status = Object.fromEntries(["structured", "mixed", "manual"].map((key) => [key, 0]));
+  const operations = {};
+  for (const item of items) {
+    const review = item.flags[SYSTEM_ID].spellAutomationReview;
+    status[review.status] += 1;
+    for (const effect of [...item.system.mechanics.effects, ...item.system.mechanics.upgrades.flatMap(({ effects: entries }) => entries)]) {
+      operations[effect.type] = (operations[effect.type] ?? 0) + 1;
+    }
+  }
+  return { ...status, operations };
 }
 
 async function pathExists(path) { try { await stat(path); return true; } catch (error) { if (error.code === "ENOENT") return false; throw error; } }
@@ -227,6 +240,9 @@ export async function generateSpellPack({ output = outputPath, replaceExisting =
   catch (error) { await db.close(); await rm(staging, { recursive: true, force: true }); throw error; }
   await db.close(); if (replaceExisting) await rm(output, { recursive: true, force: true }); await rename(staging, output);
   await writeFile(resolve(root, "reports/spell-automation-audit.md"), renderSpellAudit(source, items), "utf8");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  manifest.mechanicalCoverage = summarizeSpellCoverage(items);
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   return { count: items.length, folders: folders.length };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) generateSpellPack({ replaceExisting: process.argv.includes("--replace") }).then(({ count, folders }) => console.log(`Compêndio de magias gerado: ${count} Items e ${folders} escolas.`)).catch((error) => { console.error(error.message); process.exitCode = 1; });

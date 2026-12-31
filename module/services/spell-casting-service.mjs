@@ -100,8 +100,8 @@ export function calculateSpellManaCost(item, selectedUpgrades = []) {
     const configured = upgrades.get(id);
     const applications = Math.max(0, Math.trunc(number(typeof selection === "object" ? selection.applications : 1, 1)));
     if (!configured || applications <= 0) return total;
-    const maxApplications = Math.max(1, Math.trunc(number(configured.maxApplications, 1)));
-    return total + Math.trunc(number(configured.manaCost)) * Math.min(applications, maxApplications);
+    const maxApplications = Math.max(0, Math.trunc(number(configured.maxApplications, 1)));
+    return total + Math.trunc(number(configured.manaCost)) * (maxApplications === 0 ? applications : Math.min(applications, maxApplications));
   }, 0));
 }
 
@@ -186,10 +186,9 @@ export function validateSpellConditionKeys(mechanics = {}, selectedUpgrades = []
     const id = typeof selection === "string" ? selection : selection?.id;
     const configured = byId.get(id);
     if (!configured) continue;
-    const applications = Math.min(
-      Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1))),
-      Math.max(1, Math.trunc(number(configured.upgrade.maxApplications, 1)))
-    );
+    const requested = Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1)));
+    const limit = Math.max(0, Math.trunc(number(configured.upgrade.maxApplications, 1)));
+    const applications = limit === 0 ? requested : Math.min(requested, limit);
     for (let application = 0; application < applications; application += 1) {
       for (const [effectIndex, effect] of (configured.upgrade.effects ?? []).entries()) {
         entries.push({ effect, path: `upgrades.${configured.index}.effects.${effectIndex}` });
@@ -299,7 +298,9 @@ function selectedUpgradeEffects(mechanics, selectedUpgrades) {
   return (Array.isArray(selectedUpgrades) ? selectedUpgrades : []).flatMap((selection) => {
     const configured = byId.get(typeof selection === "string" ? selection : selection?.id);
     if (!configured) return [];
-    const applications = Math.min(Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1))), Math.max(1, Math.trunc(number(configured.maxApplications, 1))));
+    const requested = Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1)));
+    const limit = Math.max(0, Math.trunc(number(configured.maxApplications, 1)));
+    const applications = limit === 0 ? requested : Math.min(requested, limit);
     return Array.from({ length: applications }, () => configured.effects ?? []).flat();
   });
 }
@@ -499,6 +500,17 @@ function validateModifierSelections(effects) {
 
 function periodicDuration(item, mechanics, selectedUpgrades) {
   const base = mechanics.durationTurns || (isIncendiar(item) ? 3 : 0);
+  const upgrades = new Map(mechanics.upgrades.map((upgrade) => [upgrade.id, upgrade]));
+  const configuredIncrease = (Array.isArray(selectedUpgrades) ? selectedUpgrades : []).reduce((total, selection) => {
+    const id = typeof selection === "string" ? selection : selection?.id;
+    const upgrade = upgrades.get(id);
+    if (!upgrade) return total;
+    const requested = Math.max(0, Math.trunc(number(typeof selection === "object" ? selection.applications : 1, 1)));
+    const limit = Math.max(0, Math.trunc(number(upgrade.maxApplications, 1)));
+    const applications = limit === 0 ? requested : Math.min(requested, limit);
+    return total + Math.max(0, Math.trunc(number(upgrade.durationTurnsIncrease))) * applications;
+  }, 0);
+  if (configuredIncrease > 0) return base + configuredIncrease;
   if (!isIncendiar(item)) return base;
   const extraMana = calculateSpellManaCost(item, selectedUpgrades) - number(item.system?.manaCost);
   return base + Math.floor(Math.max(0, extraMana) / 4);
@@ -817,7 +829,7 @@ async function registerConcentration(actor, item, targets, mechanics, instanceId
 async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) {
   if (!globalThis.ChatMessage) return null;
   const targetResults = (effects ?? []).flatMap((outcome) => (outcome.effects ?? [])
-    .filter((effect) => effect.type !== "damage" && (!onlyFailures || effect.failed || effect.confirmed === false))
+    .filter((effect) => effect.type !== "damage" && (!onlyFailures || effect.failed || effect.confirmed === false || effect.type === "manual"))
     .map((effect) => ({ target: outcome.target, effect })));
   if (!targetResults.length) return null;
   const rows = targetResults.map(({ target, effect }) => {
@@ -840,6 +852,10 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
     if (effect.type === "armorReduction") return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.ArmorReductionApplied")}</p>`;
     if (effect.type === "evasion") return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EvasionApplied")}</p>`;
     if (effect.type === "summon") return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.SummonCreated", { quantity: effect.quantity, model: effect.modelName })}</p>`;
+    if (effect.type === "manual") {
+      const details = foundry.utils.escapeHTML(effect.description || game.i18n.localize("CMET.Spell.Chat.ManualResolutionFallback"));
+      return `<p>${targetName} — <strong>${game.i18n.localize("CMET.Spell.Chat.ManualResolution")}</strong> ${details}</p>`;
+    }
     if (effect.type === "conditionAdd" && effect.applied === false) return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EffectAlreadyActive")}</p>`;
     return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EffectApplied")}</p>`;
   }).join("");
@@ -855,8 +871,8 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     return { success: false, effects: [], targets: [], concentration: null };
   }
   const selectedEffects = applySelectedModifierChoices(persistentSpellEffects(item, mechanics, selectedUpgrades), selectedModifiers, selectedArmorReductions);
-  validateModifierSelections(selectedEffects);
   const effects = aggregatePersistentEffects(selectedEffects, mechanics);
+  validateModifierSelections(effects);
   const summonEffects = SpellSummonService.resolveSummonEffects(effects);
   const instanceId = foundry.utils.randomID();
   let areaRegion = null;
@@ -1107,7 +1123,7 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
   const candidateTokens = mechanics.targeting.type === "self" || mechanics.targeting.type === "point" || isArea || hasSummon
     ? []
     : [...(globalThis.canvas?.tokens?.placeables ?? [])].filter((token) => spellTargetMatchesRelation({ actor, target: token, relation: mechanics.targeting.relation }));
-  const upgrades = mechanics.upgrades.map((upgrade) => `<label><input type="number" min="0" max="${Math.max(1, upgrade.maxApplications)}" value="0" data-spell-upgrade="${upgrade.id}" />${foundry.utils.escapeHTML(upgrade.name || upgrade.id)} (+${upgrade.manaCost} Mana)</label>`).join("");
+  const upgrades = mechanics.upgrades.map((upgrade) => `<label><input type="number" min="0" ${Number(upgrade.maxApplications) > 0 ? `max="${Math.max(1, upgrade.maxApplications)}"` : ""} value="0" data-spell-upgrade="${upgrade.id}" />${foundry.utils.escapeHTML(upgrade.name || upgrade.id)} (+${upgrade.manaCost} Mana)</label>`).join("");
   const modifierEffects = [...mechanics.effects, ...mechanics.upgrades.flatMap((upgrade) => upgrade.effects ?? [])].filter((effect) => effect.type === "modifier");
   const armorReductionEffects = [...mechanics.effects, ...mechanics.upgrades.flatMap((upgrade) => upgrade.effects ?? [])].filter((effect) => effect.type === "armorReduction");
   const modifierChoices = modifierEffects.map((effect, index) => {

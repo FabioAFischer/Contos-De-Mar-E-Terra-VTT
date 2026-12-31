@@ -51,31 +51,166 @@
     },
     "ConditionParameters": {
       "stage": "Stage",
-      "region": "Affected region",
+      "region": {
+        "maosBracos": "Hands and arms",
+        "pes": "Feet",
+        "pernas": "Legs",
+        "olhos": "Eyes",
+        "orelhas": "Ears",
+        "outro": "Other region"
+      },
       "origin": "Fear origin",
       "grappler": "Grappler",
       "confirm": "Apply",
       "cancel": "Cancel",
       "uses": "Uses",
-      "congelado": { "parcial": "Partial", "total": "Total", "hint": "Choose the frozen stage and region." },
-      "sangramento": { "I": "Bleeding I", "II": "Bleeding II", "III": "Bleeding III", "hint": "Choose the bleeding stage." },
-      "cansaco": { "leve": "Mild", "moderado": "Moderate", "elevado": "High", "extremo": "Extreme", "exaustaoTotal": "Total Exhaustion", "mortal": "Mortal", "hint": "Choose the fatigue level." },
-      "region": { "maosBracos": "Hands and arms", "pes": "Feet", "pernas": "Legs", "olhos": "Eyes", "orelhas": "Ears", "outro": "Other region" },
-      "assustado": { "hint": "Enter the fear origin or leave it for manual resolution." }
+      "congelado": {
+        "parcial": "Partial",
+        "total": "Total",
+        "hint": "Choose the frozen stage and region."
+      },
+      "sangramento": {
+        "I": "Bleeding I",
+        "II": "Bleeding II",
+        "III": "Bleeding III",
+        "hint": "Choose the bleeding stage."
+      },
+      "cansaco": {
+        "leve": "Mild",
+        "moderado": "Moderate",
+        "elevado": "High",
+        "extremo": "Extreme",
+        "exaustaoTotal": "Total Exhaustion",
+        "mortal": "Mortal",
+        "hint": "Choose the fatigue level."
+      },
+      "assustado": {
+        "hint": "Enter the fear origin or leave it for manual resolution."
+      }
     },
-    "ActorTypes": { "personagem": "Character", "npc": "NPC" },
-    "CreatureSize": { "Miudo": "Tiny", "Pequeno": "Small", "Medio": "Medium", "Grande": "Large", "Enorme": "Huge", "Colossal": "Colossal" },
+    "ActorTypes": {
+      "personagem": "Character",
+      "npc": "NPC"
+    },
+    "CreatureSize": {
+      "Miudo": "Tiny",
+      "Pequeno": "Small",
+      "Medio": "Medium",
+      "Grande": "Large",
+      "Enorme": "Huge",
+      "Colossal": "Colossal"
+    },
     "NPC": {
-      "Fields": { "CreatureType": "Creature type", "Subcategory": "Subcategory", "Species": "Species/Ancestry", "SpecialMovement": "Special movement" },
-      "Tabs": { "Status": "Status", "Attributes": "Attributes", "Equipment": "Equipment", "Abilities": "Abilities", "Spells": "Spells", "Description": "Description" },
-      "AttributeGroups": { "Label": "Attribute group", "Corpo": "Body", "Essencia": "Essence" },
-      "Attributes": { "Fortitude": "Fortitude", "ForcaBruta": "Brute Force", "Agilidade": "Agility", "MovimentacaoEspecial": "Special Movement", "AtaquesSimples": "Simple Attacks", "AtaquesDistancia": "Ranged Attacks", "AtaqueMagico": "Magic Attack", "Sentidos": "Senses", "Esconder": "Hide", "Defesa": "Defense", "Intimidacao": "Intimidation", "Astucia": "Cunning", "Persuasao": "Persuasion", "Vontade": "Will", "Instinto": "Instinct", "Conhecimento": "Knowledge", "Investigacao": "Investigation", "Artesanato": "Craft", "Orientacao": "Orientation", "Coragem": "Courage" },
-      "CreatureTypes": { "Humanoides": "Humanoids", "Feras": "Beasts", "Dragoes": "Dragons", "MortosVivos": "Undead", "Elementais": "Elementals", "Construtos": "Constructs", "Profanos": "Profane", "Luminares": "Luminaries", "Aberracoes": "Aberrations", "Plantas": "Plants" },
-      "Subcategories": { "caravana": "Caravan", "matagal": "Thicket", "maritimas": "Maritime", "montanhesas": "Mountain", "profundezas": "Depths", "caldeira": "Caldera", "coline": "Hill", "caverna": "Cave", "lagoa": "Lagoon", "floresta": "Forest", "espiritosAgua": "Water Spirits", "espiritosFogo": "Fire Spirits", "espiritosTerra": "Earth Spirits", "espiritosVento": "Wind Spirits", "agua": "Water", "fogo": "Fire", "terra": "Earth", "vento": "Wind", "runicos": "Runic", "mecanicos": "Mechanical", "guardioes": "Guardians", "guerra": "War", "ruina": "Ruin", "desejo": "Desire", "fenda": "Rift", "macula": "Blight", "astrais": "Astral", "juramento": "Oath", "juizo": "Judgment" },
-      "NaturalAttacks": { "Title": "Natural attacks", "New": "New natural attack", "Damage": "Damage formula", "None": "No natural attacks configured." },
-      "Status": { "MainResources": "Main resources", "OperationalResources": "Operational resources", "DefensiveCapabilities": "Defensive capabilities", "NoSpecialMovement": "None", "Conditions": "Conditions", "Resistances": "Resistances", "None": "Nothing configured." },
-      "Description": { "Appearance": "Appearance", "Behavior": "Behavior", "History": "History", "Notes": "GM notes" },
-      "Resources": { "Health": "Health", "Mana": "Mana", "Sanity": "Sanity" }
+      "Fields": {
+        "CreatureType": "Creature type",
+        "Subcategory": "Subcategory",
+        "Species": "Species/Ancestry",
+        "SpecialMovement": "Special movement"
+      },
+      "Tabs": {
+        "Status": "Status",
+        "Attributes": "Attributes",
+        "Equipment": "Equipment",
+        "Abilities": "Abilities",
+        "Spells": "Spells",
+        "Description": "Description"
+      },
+      "AttributeGroups": {
+        "Label": "Attribute group",
+        "Corpo": "Body",
+        "Essencia": "Essence"
+      },
+      "Attributes": {
+        "Fortitude": "Fortitude",
+        "ForcaBruta": "Brute Force",
+        "Agilidade": "Agility",
+        "MovimentacaoEspecial": "Special Movement",
+        "AtaquesSimples": "Simple Attacks",
+        "AtaquesDistancia": "Ranged Attacks",
+        "AtaqueMagico": "Magic Attack",
+        "Sentidos": "Senses",
+        "Esconder": "Hide",
+        "Defesa": "Defense",
+        "Intimidacao": "Intimidation",
+        "Astucia": "Cunning",
+        "Persuasao": "Persuasion",
+        "Vontade": "Will",
+        "Instinto": "Instinct",
+        "Conhecimento": "Knowledge",
+        "Investigacao": "Investigation",
+        "Artesanato": "Craft",
+        "Orientacao": "Orientation",
+        "Coragem": "Courage"
+      },
+      "CreatureTypes": {
+        "Humanoides": "Humanoids",
+        "Feras": "Beasts",
+        "Dragoes": "Dragons",
+        "MortosVivos": "Undead",
+        "Elementais": "Elementals",
+        "Construtos": "Constructs",
+        "Profanos": "Profane",
+        "Luminares": "Luminaries",
+        "Aberracoes": "Aberrations",
+        "Plantas": "Plants"
+      },
+      "Subcategories": {
+        "caravana": "Caravan",
+        "matagal": "Thicket",
+        "maritimas": "Maritime",
+        "montanhesas": "Mountain",
+        "profundezas": "Depths",
+        "caldeira": "Caldera",
+        "coline": "Hill",
+        "caverna": "Cave",
+        "lagoa": "Lagoon",
+        "floresta": "Forest",
+        "espiritosAgua": "Water Spirits",
+        "espiritosFogo": "Fire Spirits",
+        "espiritosTerra": "Earth Spirits",
+        "espiritosVento": "Wind Spirits",
+        "agua": "Water",
+        "fogo": "Fire",
+        "terra": "Earth",
+        "vento": "Wind",
+        "runicos": "Runic",
+        "mecanicos": "Mechanical",
+        "guardioes": "Guardians",
+        "guerra": "War",
+        "ruina": "Ruin",
+        "desejo": "Desire",
+        "fenda": "Rift",
+        "macula": "Blight",
+        "astrais": "Astral",
+        "juramento": "Oath",
+        "juizo": "Judgment"
+      },
+      "NaturalAttacks": {
+        "Title": "Natural attacks",
+        "New": "New natural attack",
+        "Damage": "Damage formula",
+        "None": "No natural attacks configured."
+      },
+      "Status": {
+        "MainResources": "Main resources",
+        "OperationalResources": "Operational resources",
+        "DefensiveCapabilities": "Defensive capabilities",
+        "NoSpecialMovement": "None",
+        "Conditions": "Conditions",
+        "Resistances": "Resistances",
+        "None": "Nothing configured."
+      },
+      "Description": {
+        "Appearance": "Appearance",
+        "Behavior": "Behavior",
+        "History": "History",
+        "Notes": "GM notes"
+      },
+      "Resources": {
+        "Health": "Health",
+        "Mana": "Mana",
+        "Sanity": "Sanity"
+      }
     },
     "Attributes": {
       "Fisico": "Physical",
@@ -273,7 +408,10 @@
       "Necrotico": "Necrotic",
       "Veneno": "Poison"
     },
-    "DamageNatures": { "Physical": "Physical", "Magical": "Magical" },
+    "DamageNatures": {
+      "Physical": "Physical",
+      "Magical": "Magical"
+    },
     "Damage": {
       "CausedDamageTo": "caused damage to",
       "CausedDamageWithSpell": "caused damage with",
@@ -351,8 +489,15 @@
       "CortarProjeteis": "Cut Projectiles"
     },
     "Weapon": {
-      "States": { "Loaded": "Loaded", "Unloaded": "Unloaded", "Thrown": "Thrown" },
-      "Tabs": { "Configuration": "Configuration", "Description": "Description" },
+      "States": {
+        "Loaded": "Loaded",
+        "Unloaded": "Unloaded",
+        "Thrown": "Thrown"
+      },
+      "Tabs": {
+        "Configuration": "Configuration",
+        "Description": "Description"
+      },
       "Fields": {
         "Quality": "Quality",
         "CombatSkill": "Combat Skill",
@@ -374,12 +519,31 @@
         "AvailableDamageTypes": "Available types (Versatile)",
         "ThrowRange": "Throw range"
       },
-      "Actions": { "Reload": "Reload", "Recover": "Recover", "Throw": "Throw", "Pull": "Pull", "RearStrike": "Rear Strike", "CombinedAttack": "Attack with both weapons" },
-      "Grip": { "Title": "Grip", "OneHand": "One hand", "TwoHands": "Two hands", "OneHandEmpunhadura": "One hand (Empunhadura do Mais Forte)", "QualityReduced": "effective quality reduced by one level" },
-      "Sections": { "Damage": "Damage", "Characteristics": "Characteristics" }
+      "Actions": {
+        "Reload": "Reload",
+        "Recover": "Recover",
+        "Throw": "Throw",
+        "Pull": "Pull",
+        "RearStrike": "Rear Strike",
+        "CombinedAttack": "Attack with both weapons"
+      },
+      "Grip": {
+        "Title": "Grip",
+        "OneHand": "One hand",
+        "TwoHands": "Two hands",
+        "OneHandEmpunhadura": "One hand (Empunhadura do Mais Forte)",
+        "QualityReduced": "effective quality reduced by one level"
+      },
+      "Sections": {
+        "Damage": "Damage",
+        "Characteristics": "Characteristics"
+      }
     },
     "Armor": {
-      "Categories": { "Armadura": "Armor", "Traje": "Clothing" },
+      "Categories": {
+        "Armadura": "Armor",
+        "Traje": "Clothing"
+      },
       "Characteristics": {
         "Encouracado": "Reinforced",
         "Absorcao": "Absorption",
@@ -392,11 +556,14 @@
         "Category": "Category",
         "Reduction": "Damage reduction",
         "MagicReduction": "Magical damage reduction",
-        "Element": "Element", "NoCharacteristic": "No characteristic",
+        "Element": "Element",
+        "NoCharacteristic": "No characteristic",
         "NoElement": "Select an element",
         "Description": "Description"
       },
-      "Sections": { "Characteristics": "Characteristics" }
+      "Sections": {
+        "Characteristics": "Characteristics"
+      }
     },
     "Spell": {
       "Create": "+ New Spell",
@@ -443,36 +610,302 @@
         "Description": "Description",
         "Effect": "Effect",
         "Upgrade": "Upgrade",
-        "Mechanics": "Mechanics", "TargetType": "Targeting type", "RangeSpaces": "Range in spaces", "AreaShape": "Area shape", "AreaSize": "Area size", "AreaOrigin": "Area origin", "AreaAttachment": "Area attachment", "Defense": "Defense", "DefenseSkill": "Defense skill", "DefenseOutcome": "Defense consequence", "DefenseInstructions": "Resolution instructions", "RequiresConcentration": "Requires concentration", "ConcentrationTurns": "Concentration turns", "ConcentrationRemaining": "Concentration remaining", "DurationTurns": "Duration in turns", "ActiveSpells": "Active spells", "ActiveEffects": "Active magical effects", "BarrierPoints": "Barrier HP", "BarrierChannel": "Barrier channel", "BarrierTarget": "Channel target", "BarrierMultiplier": "Multiplier", "NoBarrierAbsorption": "No specific reduction", "BarrierDurationHint": "Points persist and use the spell duration.", "Minutes": "minutes", "Turns": "turns", "Effects": "Mechanical effects", "Operation": "Operation", "Formula": "Formula", "DamageNature": "Damage nature", "DamageType": "Damage type", "Condition": "Condition", "SelectCondition": "Select a condition", "UnknownCondition": "Unrecognized condition", "ManualInstructions": "Manual instructions", "Upgrades": "Upgrades", "AdditionalMana": "Additional Mana", "MaxApplications": "Application limit", "UntitledUpgrade": "Untitled upgrade", "UntitledEffect": "Untitled effect", "TargetRelation": "Target relation", "TargetCount": "Number of targets", "DurationQuantity": "Quantity", "ManualDurationHint": "This unit requires manual resolution; only turns are automated.", "UpgradeModifiers": "Mechanical modifications", "PropertyKey": "Affected property", "ModifierOperation": "Mathematical operation", "ModifierValue": "Modifier value", "Repeatability": "Upgrade type", "Unique": "Unique", "Repeatable": "Repeatable"
+        "Mechanics": "Mechanics",
+        "TargetType": "Targeting type",
+        "RangeSpaces": "Range in spaces",
+        "AreaShape": "Area shape",
+        "AreaSize": "Area size",
+        "AreaOrigin": "Area origin",
+        "AreaAttachment": "Area attachment",
+        "Defense": "Defense",
+        "DefenseSkill": "Defense skill",
+        "DefenseOutcome": "Defense consequence",
+        "DefenseInstructions": "Resolution instructions",
+        "RequiresConcentration": "Requires concentration",
+        "ConcentrationTurns": "Concentration turns",
+        "ConcentrationRemaining": "Concentration remaining",
+        "DurationTurns": "Duration in turns",
+        "ActiveSpells": "Active spells",
+        "ActiveEffects": "Active magical effects",
+        "BarrierPoints": "Barrier HP",
+        "BarrierChannel": "Barrier channel",
+        "BarrierTarget": "Channel target",
+        "BarrierMultiplier": "Multiplier",
+        "NoBarrierAbsorption": "No specific reduction",
+        "BarrierDurationHint": "Points persist and use the spell duration.",
+        "Minutes": "minutes",
+        "Turns": "turns",
+        "Effects": "Mechanical effects",
+        "Operation": "Operation",
+        "Formula": "Formula",
+        "DamageNature": "Damage nature",
+        "DamageType": "Damage type",
+        "Condition": "Condition",
+        "SelectCondition": "Select a condition",
+        "UnknownCondition": "Unrecognized condition",
+        "ManualInstructions": "Manual instructions",
+        "Upgrades": "Upgrades",
+        "AdditionalMana": "Additional Mana",
+        "MaxApplications": "Maximum applications (0 = unlimited)",
+        "UntitledUpgrade": "Untitled upgrade",
+        "UntitledEffect": "Untitled effect",
+        "TargetRelation": "Target relation",
+        "TargetCount": "Number of targets",
+        "DurationQuantity": "Quantity",
+        "ManualDurationHint": "This unit requires manual resolution; only turns are automated.",
+        "UpgradeModifiers": "Mechanical modifications",
+        "PropertyKey": "Affected property",
+        "ModifierOperation": "Mathematical operation",
+        "ModifierValue": "Modifier value",
+        "Repeatability": "Upgrade type",
+        "Unique": "Unique",
+        "Repeatable": "Repeatable",
+        "DurationIncrease": "Additional turns per application"
       },
-      "Tabs": { "Effects": "Effects", "Upgrades": "Upgrades" },
-      "Actions": { "Cast": "Cast", "Confirm": "Confirm casting", "AddEffect": "+ Add effect", "AddUpgrade": "+ Add upgrade", "Maintain": "Maintain concentration", "EndConcentration": "End concentration", "MoveUp": "Move up", "MoveDown": "Move down" },
-      "Sections": { "Targeting": "Targeting", "Defense": "Defense and resistance", "Duration": "Duration and concentration", "Legacy": "Previous data (reference)" },
-      "Relations": { "Any": "Any creature", "Self": "Caster", "Ally": "Ally", "Enemy": "Enemy", "Object": "Object", "Manual": "Other relation" },
-      "RangeModes": { "Self": "Personal", "Touch": "Touch", "Distance": "Distance", "Special": "Special" },
-      "DurationUnits": { "Instant": "Instant", "Turns": "Turns", "Rounds": "Rounds", "Minutes": "Minutes", "Hours": "Hours", "Special": "Special" },
-      "TargetTypes": { "Self": "Caster", "Single": "Single target", "Multiple": "Multiple targets", "Area": "Area", "Point": "Point on scene", "Manual": "Manual resolution" },
-      "AreaShapes": { "Radius": "Radius", "Cone": "Cone", "Line": "Line", "Template": "Template" },
-      "BarrierStacking": { "Label": "Protection stacking", "Preserve": "Preserve existing protection", "Stack": "Stack", "RemoveOnZero": "Remove at zero" },
-      "AreaOrigins": { "Caster": "Caster", "Point": "Point chosen on the scene" },
-      "AreaAttachments": { "Fixed": "Fixed center", "Caster": "Follows the caster" },
-      "BarrierChannels": { "Nature": "Damage nature", "Type": "Damage type" },
-      "Defenses": { "None": "None", "DodgeOrBlock": "Dodge or Block", "OtherSkill": "Other skill", "Manual": "Manual resolution" },
-      "DefenseOutcomes": { "Avoid": "Avoid completely", "HalfDamage": "Half damage", "Partial": "Partial effect", "AvoidSecondary": "Avoid secondary effect", "Manual": "Manual consequence" },
-      "Operations": { "Damage": "Deal damage", "Heal": "Recover Health", "AddCondition": "Apply condition", "RemoveCondition": "Remove condition", "Manual": "Manual / special", "Resource": "Recover resource", "Modifier": "Apply modifier", "ArmorReduction": "Armor damage reduction", "Evasion": "First-attack evasion", "Counterspell": "Counterspell", "Barrier": "Create barrier", "Summon": "Summon creature", "Guardian": "Guardian between worlds", "Threshold": "Fire and Ice Threshold", "RedirectRift": "Redirection Rift", "InertiaSphere": "Broken Inertia Sphere", "SilentVeil": "Silent Perception Veil" },
-      "Abjuration": { "ModelUuid": "Guardian Actor UUID", "Absorption": "Absorbed damage", "AttackFormula": "Guardian damage", "Radius": "Radius", "CrossingFormula": "Crossing damage", "RedirectRange": "Redirection range", "Diameter": "Diameter", "MovementLimit": "Movement per turn", "Charges": "Mental effects canceled", "AdvantageSkill": "Advantage skill" },
-      "Reactions": { "Title": "Reaction window — Counterspell", "Base": "Base Counterspell", "Amplified": "Amplified Counterspell", "Decline": "Decline" },
-      "ModifierOperations": { "Add": "Add" },
-      "Targets": { "Selected": "Selected targets", "None": "No targets selected", "Target": "Target" },
-      "TargetAreaInfo": { "Area": "Spell area", "Automatic": "Tokens inside the region will be targeted automatically.", "Details": "Radius: {size} spaces. Origin: {origin}." },
-      "Summons": { "ActiveSummons": "Active summons", "ModelUuid": "Model Actor UUID", "ModelName": "Model name", "ActorNotSelected": "Creature not defined yet", "ActorNotFound": "Actor not found", "ReplaceModel": "Replace base model", "Quantity": "Quantity", "QuantityIncrease": "Quantity increase", "DurationTurns": "Summon duration (turns)", "Placement": "Placement", "PlacementTitle": "Summon placement", "PlacementHint": "Choose a valid canvas position; range, grid, size, and blocking rules are checked.", "MobilityLabel": "Mobility", "ParticipateInCombat": "Participates in combat", "EndOnCombat": "Ends when combat ends", "EndOnDestroyed": "Ends when destroyed", "Dismissible": "Can be dismissed", "AuraFormula": "Adjacent effect formula", "Placements": { "CasterAdjacent": "Adjacent to caster", "Point": "Chosen point" }, "Mobility": { "Fixed": "Fixed", "Mobile": "Mobile" }, "Triggers": { "TurnStart": "Turn start" } },
-      "AreaNotifications": { "invalidAreaOrigin": "The spell area origin is invalid.", "invalidAreaAttachment": "The spell area attachment is invalid for this origin.", "unsupportedAreaShape": "Only circular areas are supported at this stage.", "invalidAreaSize": "The area size must be greater than zero.", "areaCasterTokenRequired": "An area spell requires the caster to have a token on the scene.", "areaPositionRequired": "Choose a point on the scene to place the area.", "areaPlacementUnavailable": "The spell region could not be placed." },
-      "SummonNotifications": { "summonModelRequired": "Configure a valid model Actor for this summon.", "summonModelInvalid": "The configured document is not a compatible Actor.", "summonCasterTokenRequired": "The summon requires the caster to have a token on the scene.", "summonSceneRequired": "The summon scene could not be found.", "summonPositionRequired": "Choose a position for the summon.", "summonPositionInvalid": "The position cannot fit the summon or is outside the scene.", "summonPositionOccupied": "The summon cannot be created over the caster.", "summonRangeExceeded": "The chosen position is beyond the spell's range.", "summonLineOfSightRequired": "The chosen position is not in line of sight.", "summonPositionBlocked": "The chosen position is blocked.", "summonTokenCreationFailed": "The summon tokens could not be created.", "invalidSummonDuration": "The summon duration must be a positive integer." },
+      "Tabs": {
+        "Effects": "Effects",
+        "Upgrades": "Upgrades"
+      },
+      "Actions": {
+        "Cast": "Cast",
+        "Confirm": "Confirm casting",
+        "AddEffect": "+ Add effect",
+        "AddUpgrade": "+ Add upgrade",
+        "Maintain": "Maintain concentration",
+        "EndConcentration": "End concentration",
+        "MoveUp": "Move up",
+        "MoveDown": "Move down"
+      },
+      "Sections": {
+        "Targeting": "Targeting",
+        "Defense": "Defense and resistance",
+        "Duration": "Duration and concentration",
+        "Legacy": "Previous data (reference)"
+      },
+      "Relations": {
+        "Any": "Any creature",
+        "Self": "Caster",
+        "Ally": "Ally",
+        "Enemy": "Enemy",
+        "Object": "Object",
+        "Manual": "Other relation"
+      },
+      "RangeModes": {
+        "Self": "Personal",
+        "Touch": "Touch",
+        "Distance": "Distance",
+        "Special": "Special"
+      },
+      "DurationUnits": {
+        "Instant": "Instant",
+        "Turns": "Turns",
+        "Rounds": "Rounds",
+        "Minutes": "Minutes",
+        "Hours": "Hours",
+        "Special": "Special"
+      },
+      "TargetTypes": {
+        "Self": "Caster",
+        "Single": "Single target",
+        "Multiple": "Multiple targets",
+        "Area": "Area",
+        "Point": "Point on scene",
+        "Manual": "Manual resolution"
+      },
+      "AreaShapes": {
+        "Radius": "Radius",
+        "Cone": "Cone",
+        "Line": "Line",
+        "Template": "Template"
+      },
+      "BarrierStacking": {
+        "Label": "Protection stacking",
+        "Preserve": "Preserve existing protection",
+        "Stack": "Stack",
+        "RemoveOnZero": "Remove at zero"
+      },
+      "AreaOrigins": {
+        "Caster": "Caster",
+        "Point": "Point chosen on the scene"
+      },
+      "AreaAttachments": {
+        "Fixed": "Fixed center",
+        "Caster": "Follows the caster"
+      },
+      "BarrierChannels": {
+        "Nature": "Damage nature",
+        "Type": "Damage type"
+      },
+      "Defenses": {
+        "None": "None",
+        "DodgeOrBlock": "Dodge or Block",
+        "OtherSkill": "Other skill",
+        "Manual": "Manual resolution"
+      },
+      "DefenseOutcomes": {
+        "Avoid": "Avoid completely",
+        "HalfDamage": "Half damage",
+        "Partial": "Partial effect",
+        "AvoidSecondary": "Avoid secondary effect",
+        "Manual": "Manual consequence"
+      },
+      "Operations": {
+        "Damage": "Deal damage",
+        "Heal": "Recover Health",
+        "AddCondition": "Apply condition",
+        "RemoveCondition": "Remove condition",
+        "Manual": "Manual / special",
+        "Resource": "Recover resource",
+        "Modifier": "Apply modifier",
+        "ArmorReduction": "Armor damage reduction",
+        "Evasion": "First-attack evasion",
+        "Counterspell": "Counterspell",
+        "Barrier": "Create barrier",
+        "Summon": "Summon creature",
+        "Guardian": "Guardian between worlds",
+        "Threshold": "Fire and Ice Threshold",
+        "RedirectRift": "Redirection Rift",
+        "InertiaSphere": "Broken Inertia Sphere",
+        "SilentVeil": "Silent Perception Veil"
+      },
+      "Abjuration": {
+        "ModelUuid": "Guardian Actor UUID",
+        "Absorption": "Absorbed damage",
+        "AttackFormula": "Guardian damage",
+        "Radius": "Radius",
+        "CrossingFormula": "Crossing damage",
+        "RedirectRange": "Redirection range",
+        "Diameter": "Diameter",
+        "MovementLimit": "Movement per turn",
+        "Charges": "Mental effects canceled",
+        "AdvantageSkill": "Advantage skill"
+      },
+      "Reactions": {
+        "Title": "Reaction window — Counterspell",
+        "Base": "Base Counterspell",
+        "Amplified": "Amplified Counterspell",
+        "Decline": "Decline"
+      },
+      "ModifierOperations": {
+        "Add": "Add"
+      },
+      "Targets": {
+        "Selected": "Selected targets",
+        "None": "No targets selected",
+        "Target": "Target"
+      },
+      "TargetAreaInfo": {
+        "Area": "Spell area",
+        "Automatic": "Tokens inside the region will be targeted automatically.",
+        "Details": "Radius: {size} spaces. Origin: {origin}."
+      },
+      "Summons": {
+        "ActiveSummons": "Active summons",
+        "ModelUuid": "Model Actor UUID",
+        "ModelName": "Model name",
+        "ActorNotSelected": "Creature not defined yet",
+        "ActorNotFound": "Actor not found",
+        "ReplaceModel": "Replace base model",
+        "Quantity": "Quantity",
+        "QuantityIncrease": "Quantity increase",
+        "DurationTurns": "Summon duration (turns)",
+        "Placement": "Placement",
+        "PlacementTitle": "Summon placement",
+        "PlacementHint": "Choose a valid canvas position; range, grid, size, and blocking rules are checked.",
+        "MobilityLabel": "Mobility",
+        "ParticipateInCombat": "Participates in combat",
+        "EndOnCombat": "Ends when combat ends",
+        "EndOnDestroyed": "Ends when destroyed",
+        "Dismissible": "Can be dismissed",
+        "AuraFormula": "Adjacent effect formula",
+        "Placements": {
+          "CasterAdjacent": "Adjacent to caster",
+          "Point": "Chosen point"
+        },
+        "Mobility": {
+          "Fixed": "Fixed",
+          "Mobile": "Mobile"
+        },
+        "Triggers": {
+          "TurnStart": "Turn start"
+        }
+      },
+      "AreaNotifications": {
+        "invalidAreaOrigin": "The spell area origin is invalid.",
+        "invalidAreaAttachment": "The spell area attachment is invalid for this origin.",
+        "unsupportedAreaShape": "Only circular areas are supported at this stage.",
+        "invalidAreaSize": "The area size must be greater than zero.",
+        "areaCasterTokenRequired": "An area spell requires the caster to have a token on the scene.",
+        "areaPositionRequired": "Choose a point on the scene to place the area.",
+        "areaPlacementUnavailable": "The spell region could not be placed."
+      },
+      "SummonNotifications": {
+        "summonModelRequired": "Configure a valid model Actor for this summon.",
+        "summonModelInvalid": "The configured document is not a compatible Actor.",
+        "summonCasterTokenRequired": "The summon requires the caster to have a token on the scene.",
+        "summonSceneRequired": "The summon scene could not be found.",
+        "summonPositionRequired": "Choose a position for the summon.",
+        "summonPositionInvalid": "The position cannot fit the summon or is outside the scene.",
+        "summonPositionOccupied": "The summon cannot be created over the caster.",
+        "summonRangeExceeded": "The chosen position is beyond the spell's range.",
+        "summonLineOfSightRequired": "The chosen position is not in line of sight.",
+        "summonPositionBlocked": "The chosen position is blocked.",
+        "summonTokenCreationFailed": "The summon tokens could not be created.",
+        "invalidSummonDuration": "The summon duration must be a positive integer."
+      },
       "SimplifiedMagicAttack": "Magic attack",
       "BarrierAlreadyActive": "the existing barrier was preserved at {current}/{amount} HP; the new barrier was not stacked",
-      "Chat": { "AttemptWarning": "Mana and an action are consumed when the attempt is confirmed.", "Counterspell": "Counterspell", "CastingStarted": "Spell being cast", "ManualDefense": "Defense requires manual resolution:", "DefenseUnavailable": "Defense unavailable", "DefenseSuccess": "Success", "DefenseFailure": "Failure", "NoDefense": "Did not defend", "HealApplied": "recovered {amount} Health ({hpBefore} → {hpAfter})", "SummonAuraHeal": "{orb} healed {target}: rolled {formula} = {roll}; effective recovery: {amount} Health.", "PeriodicHeal": "{spell} healed {target}: rolled {formula} = {roll}; effective recovery: {amount} Health.", "BarrierCreated": "barrier created with {amount} HP", "AreaBarrierCreated": "dome created: {current}/{amount} HP; position {position}; radius {radius} spaces; duration {duration}; cost {mana} Mana", "ModifierApplied": "modifier applied: +{amount}", "ArmorReductionApplied": "Arcane Armor reductions applied", "EvasionApplied": "Mantle of Dissipation applied", "SummonCreated": "summoned {quantity} entity(ies) ({model})", "EffectApplied": "effect applied", "EffectAlreadyActive": "effect was already active", "EffectApplyFailed": "effect could not be applied", "EffectRemoveFailed": "effect could not be removed" },
-      "Notifications": { "invalidSpell": "Invalid spell item.", "invalidSchool": "The spell has no valid school for this caster.", "invalidCondition": "The condition \"{condition}\" is not registered. Correct the spell effect before casting.", "insufficientMana": "Not enough Mana.", "insufficientActions": "Not enough actions.", "notInCombat": "The caster is not in combat.", "notActiveTurn": "It is not the caster's turn.", "invalidTargets": "Select the targets required by the spell.", "rangeExceeded": "One or more targets are beyond the spell's range.", "alreadyConcentrating": "You are already concentrating on another spell. End the current concentration before casting this spell.", "duplicateAttempt": "This casting attempt is already in progress.", "invalidFormula": "The spell effect formula is invalid.", "missingDamageFormula": "A spell damage effect has no valid formula.", "barrierApplyFailed": "The barrier could not be created.", "modifierApplyFailed": "The modifier could not be applied.", "evasionApplyFailed": "Mantle of Dissipation could not be applied.", "duplicateModifierTarget": "Choose different characteristics for this spell's modifiers.", "effectApplyFailed": "The condition could not be confirmed on the target.", "effectRemoveFailed": "The condition could not be removed from the target.", "noConcentration": "There is no active concentration.", "combatRequired": "Active combat is required to maintain concentration.", "alreadyMaintained": "Concentration has already been maintained this turn." },
-      "EmptyEffects": "No mechanical effects configured.", "EmptyUpgrades": "No upgrades configured."
+      "Chat": {
+        "AttemptWarning": "Mana and an action are consumed when the attempt is confirmed.",
+        "Counterspell": "Counterspell",
+        "CastingStarted": "Spell being cast",
+        "ManualDefense": "Defense requires manual resolution:",
+        "DefenseUnavailable": "Defense unavailable",
+        "DefenseSuccess": "Success",
+        "DefenseFailure": "Failure",
+        "NoDefense": "Did not defend",
+        "HealApplied": "recovered {amount} Health ({hpBefore} → {hpAfter})",
+        "SummonAuraHeal": "{orb} healed {target}: rolled {formula} = {roll}; effective recovery: {amount} Health.",
+        "PeriodicHeal": "{spell} healed {target}: rolled {formula} = {roll}; effective recovery: {amount} Health.",
+        "BarrierCreated": "barrier created with {amount} HP",
+        "AreaBarrierCreated": "dome created: {current}/{amount} HP; position {position}; radius {radius} spaces; duration {duration}; cost {mana} Mana",
+        "ModifierApplied": "modifier applied: +{amount}",
+        "ArmorReductionApplied": "Arcane Armor reductions applied",
+        "EvasionApplied": "Mantle of Dissipation applied",
+        "SummonCreated": "summoned {quantity} entity(ies) ({model})",
+        "EffectApplied": "effect applied",
+        "EffectAlreadyActive": "effect was already active",
+        "EffectApplyFailed": "effect could not be applied",
+        "EffectRemoveFailed": "effect could not be removed",
+        "ManualResolution": "Manual resolution",
+        "ManualResolutionFallback": "Consult the spell effect text."
+      },
+      "Notifications": {
+        "invalidSpell": "Invalid spell item.",
+        "invalidSchool": "The spell has no valid school for this caster.",
+        "invalidCondition": "The condition \"{condition}\" is not registered. Correct the spell effect before casting.",
+        "insufficientMana": "Not enough Mana.",
+        "insufficientActions": "Not enough actions.",
+        "notInCombat": "The caster is not in combat.",
+        "notActiveTurn": "It is not the caster's turn.",
+        "invalidTargets": "Select the targets required by the spell.",
+        "rangeExceeded": "One or more targets are beyond the spell's range.",
+        "alreadyConcentrating": "You are already concentrating on another spell. End the current concentration before casting this spell.",
+        "duplicateAttempt": "This casting attempt is already in progress.",
+        "invalidFormula": "The spell effect formula is invalid.",
+        "missingDamageFormula": "A spell damage effect has no valid formula.",
+        "barrierApplyFailed": "The barrier could not be created.",
+        "modifierApplyFailed": "The modifier could not be applied.",
+        "evasionApplyFailed": "Mantle of Dissipation could not be applied.",
+        "duplicateModifierTarget": "Choose different characteristics for this spell's modifiers.",
+        "effectApplyFailed": "The condition could not be confirmed on the target.",
+        "effectRemoveFailed": "The condition could not be removed from the target.",
+        "noConcentration": "There is no active concentration.",
+        "combatRequired": "Active combat is required to maintain concentration.",
+        "alreadyMaintained": "Concentration has already been maintained this turn."
+      },
+      "EmptyEffects": "No mechanical effects configured.",
+      "EmptyUpgrades": "No upgrades configured."
     },
     "Ability": {
       "Create": "+ New Ability",
@@ -480,14 +913,151 @@
       "CreateCommon": "Common ability",
       "CreateDa": "DA ability",
       "Empty": "No abilities added.",
-      "Categories": { "Origem": "Origin", "Corpo": "Body", "Armamento": "Armament", "Mistico": "Mystic", "Social": "Social", "Religiao": "Religion", "Tatica": "Tactics", "Cosmico": "Cosmic" },
-      "Fields": { "Category": "Category", "NoCategory": "No category", "ActivationType": "Activation type", "RollSkill": "Skill for roll", "NoRollSkill": "None", "Path": "Path", "AcquisitionCost": "Acquisition cost", "Cost": "Cost", "Points": "points", "Requirements": "Requirements", "None": "None", "Description": "Description", "Effect": "Effect", "Upgrade": "Upgrade", "PassiveActive": "Passive active", "Active": "Active" },
-      "Activation": { "Unspecified": "Not specified", "Active": "Active", "Passive": "Passive", "Reactive": "Reactive" },
-      "Actions": { "Execute": "Execute ability", "React": "React", "ResolvePassiveEffects": "Resolve effects manually", "RollSkill": "Roll skill", "ResolveManually": "Record manual resolution", "Cancel": "Cancel", "Confirm": "Confirm execution" },
-      "Upgrades": { "Title": "Upgrades on this copy", "Add": "+ Configure upgrade", "Remove": "Remove configuration", "Help": "Add each upgrade from the ability text. These records belong to this character's copy; costs and requirements that are not configured remain a manual decision.", "NoneConfigured": "No upgrades are structured. The source text remains available on the Description tab.", "Name": "Upgrade name", "Description": "Upgrade text", "Cost": "Acquisition cost", "Requirements": "Requirements", "Unspecified": "Not specified", "CostMissing": "Cost is not configured; acquisition needs a manual decision.", "RequirementsMissing": "Requirements are not configured; acquisition needs a manual decision.", "Acquired": "Acquired on this sheet", "PurchaseDecisionManual": "The sheet records the purchase decision, but does not deduct points or validate requirements automatically.", "RequireAcquisition": "Require this upgrade to be acquired", "Choices": "Persisted choices", "AddChoice": "+ Add choice", "AddBaseChoice": "+ Add base ability choice", "ChoiceKey": "Key used by resolution", "ChoiceLabel": "Prompt / label", "ChoiceField": "Resolution field", "ChoiceValue": "Saved choice", "AppliesTo": "Part of ability", "BaseAbility": "Base ability", "ChooseTitle": "Configure upgrade choice", "ChoosePrompt": "A required choice has not been saved. Enter it for this activation; it will be stored on this Item copy.", "SaveFailed": "Could not save the upgrade acquisition or choice." },
-      "Chat": { "ManualResolution": "Manual resolution", "NoAutomaticEffects": "No mechanical effect was applied automatically." },
-      "Notifications": { "NoPermission": "You do not have permission to use this ability.", "ActivationTypeMissing": "Set an activation type before using this ability.", "ReactionUnavailable": "This reaction is unavailable or has no uses remaining.", "ReactionAlreadyUsed": "This reaction was already used for this event." },
-      "Tests": { "Title": "Activation test", "Type": "Test type", "Tester": "Who tests", "Method": "Resistance resolution", "DifficultyModifier": "Test modifier", "ActionCost": "Action point cost", "ActionCostMode": "Spend from", "ActionCostModes": { "Current": "Current actions", "Reserved": "Reserved actions" }, "DifficultyHint": "The modifier is added to the skill's effective target (positive helps, negative hinders); existing conditions and advantages still apply.", "OpposedSkill": "Opponent skill", "SelectSkill": "Select a skill", "SuccessGroup": "Success group", "FailureGroup": "Failure group", "NoConsequence": "No configured effect", "User": "Ability user", "Target": "Selected target", "SelectTarget": "Select the target", "Consequence": "Consequence", "Success": "Success", "Failure": "Failure", "Result": "Test result", "RollCompleted": "The configured test was rolled automatically.", "ConsequenceApplied": "Configured consequence: {group} (applied).", "ConsequenceFailed": "The {group} consequence was not applied because execution failed.", "OpposedRoll": "Opponent {name}: {skill}, {degree} ({roll}).", "Types": { "Manual": "Manual resolution", "Skill": "Skill test", "Resistance": "Resistance test", "Opposed": "Legacy opposed test" }, "Methods": { "Fixed": "Fixed difficulty", "Opposed": "Opposed test" }, "Fields": { "rollSkill": "test skill", "testModifier": "test modifier", "testActionCost": "action point cost", "testActionCostMode": "action point source", "testActorMode": "who tests", "testOpposedSkill": "opponent skill", "testSuccessGroup": "success group", "testFailureGroup": "failure group", "testResolutionMode": "resistance resolution", "testType": "test type" }, "Notifications": { "MissingConfiguration": "Complete the required test configuration field: {field}.", "TargetRequired": "Select exactly one target for the test.", "MultipleTargets": "More than one target is selected; select only one for the test.", "RollUnavailable": "The configured roll could not be completed.", "TargetRollUnavailable": "The target Actor's responsible user did not complete the roll; no ability effects were applied.", "OpponentRollUnavailable": "The opponent's roll could not be completed; no ability effects were applied.", "ActionCostRequiresCombat": "This resolution costs actions, but the Actor is not in combat.", "ActionCostUnavailable": "There are not enough action points to attempt this ability.", "UseActivation": "This item has an automatic test. Activate the ability to run its configured test." } },
+      "Categories": {
+        "Origem": "Origin",
+        "Corpo": "Body",
+        "Armamento": "Armament",
+        "Mistico": "Mystic",
+        "Social": "Social",
+        "Religiao": "Religion",
+        "Tatica": "Tactics",
+        "Cosmico": "Cosmic"
+      },
+      "Fields": {
+        "Category": "Category",
+        "NoCategory": "No category",
+        "ActivationType": "Activation type",
+        "RollSkill": "Skill for roll",
+        "NoRollSkill": "None",
+        "Path": "Path",
+        "AcquisitionCost": "Acquisition cost",
+        "Cost": "Cost",
+        "Points": "points",
+        "Requirements": "Requirements",
+        "None": "None",
+        "Description": "Description",
+        "Effect": "Effect",
+        "Upgrade": "Upgrade",
+        "PassiveActive": "Passive active",
+        "Active": "Active"
+      },
+      "Activation": {
+        "Unspecified": "Not specified",
+        "Active": "Active",
+        "Passive": "Passive",
+        "Reactive": "Reactive"
+      },
+      "Actions": {
+        "Execute": "Execute ability",
+        "React": "React",
+        "ResolvePassiveEffects": "Resolve effects manually",
+        "RollSkill": "Roll skill",
+        "ResolveManually": "Record manual resolution",
+        "Cancel": "Cancel",
+        "Confirm": "Confirm execution"
+      },
+      "Upgrades": {
+        "Title": "Upgrades on this copy",
+        "Add": "+ Configure upgrade",
+        "Remove": "Remove configuration",
+        "Help": "Add each upgrade from the ability text. These records belong to this character's copy; costs and requirements that are not configured remain a manual decision.",
+        "NoneConfigured": "No upgrades are structured. The source text remains available on the Description tab.",
+        "Name": "Upgrade name",
+        "Description": "Upgrade text",
+        "Cost": "Acquisition cost",
+        "Requirements": "Requirements",
+        "Unspecified": "Not specified",
+        "CostMissing": "Cost is not configured; acquisition needs a manual decision.",
+        "RequirementsMissing": "Requirements are not configured; acquisition needs a manual decision.",
+        "Acquired": "Acquired on this sheet",
+        "PurchaseDecisionManual": "The sheet records the purchase decision, but does not deduct points or validate requirements automatically.",
+        "RequireAcquisition": "Require this upgrade to be acquired",
+        "Choices": "Persisted choices",
+        "AddChoice": "+ Add choice",
+        "AddBaseChoice": "+ Add base ability choice",
+        "ChoiceKey": "Key used by resolution",
+        "ChoiceLabel": "Prompt / label",
+        "ChoiceField": "Resolution field",
+        "ChoiceValue": "Saved choice",
+        "AppliesTo": "Part of ability",
+        "BaseAbility": "Base ability",
+        "ChooseTitle": "Configure upgrade choice",
+        "ChoosePrompt": "A required choice has not been saved. Enter it for this activation; it will be stored on this Item copy.",
+        "SaveFailed": "Could not save the upgrade acquisition or choice."
+      },
+      "Chat": {
+        "ManualResolution": "Manual resolution",
+        "NoAutomaticEffects": "No mechanical effect was applied automatically."
+      },
+      "Notifications": {
+        "NoPermission": "You do not have permission to use this ability.",
+        "ActivationTypeMissing": "Set an activation type before using this ability.",
+        "ReactionUnavailable": "This reaction is unavailable or has no uses remaining.",
+        "ReactionAlreadyUsed": "This reaction was already used for this event."
+      },
+      "Tests": {
+        "Title": "Activation test",
+        "Type": "Test type",
+        "Tester": "Who tests",
+        "Method": "Resistance resolution",
+        "DifficultyModifier": "Test modifier",
+        "ActionCost": "Action point cost",
+        "ActionCostMode": "Spend from",
+        "ActionCostModes": {
+          "Current": "Current actions",
+          "Reserved": "Reserved actions"
+        },
+        "DifficultyHint": "The modifier is added to the skill's effective target (positive helps, negative hinders); existing conditions and advantages still apply.",
+        "OpposedSkill": "Opponent skill",
+        "SelectSkill": "Select a skill",
+        "SuccessGroup": "Success group",
+        "FailureGroup": "Failure group",
+        "NoConsequence": "No configured effect",
+        "User": "Ability user",
+        "Target": "Selected target",
+        "SelectTarget": "Select the target",
+        "Consequence": "Consequence",
+        "Success": "Success",
+        "Failure": "Failure",
+        "Result": "Test result",
+        "RollCompleted": "The configured test was rolled automatically.",
+        "ConsequenceApplied": "Configured consequence: {group} (applied).",
+        "ConsequenceFailed": "The {group} consequence was not applied because execution failed.",
+        "OpposedRoll": "Opponent {name}: {skill}, {degree} ({roll}).",
+        "Types": {
+          "Manual": "Manual resolution",
+          "Skill": "Skill test",
+          "Resistance": "Resistance test",
+          "Opposed": "Legacy opposed test"
+        },
+        "Methods": {
+          "Fixed": "Fixed difficulty",
+          "Opposed": "Opposed test"
+        },
+        "Fields": {
+          "rollSkill": "test skill",
+          "testModifier": "test modifier",
+          "testActionCost": "action point cost",
+          "testActionCostMode": "action point source",
+          "testActorMode": "who tests",
+          "testOpposedSkill": "opponent skill",
+          "testSuccessGroup": "success group",
+          "testFailureGroup": "failure group",
+          "testResolutionMode": "resistance resolution",
+          "testType": "test type"
+        },
+        "Notifications": {
+          "MissingConfiguration": "Complete the required test configuration field: {field}.",
+          "TargetRequired": "Select exactly one target for the test.",
+          "MultipleTargets": "More than one target is selected; select only one for the test.",
+          "RollUnavailable": "The configured roll could not be completed.",
+          "TargetRollUnavailable": "The target Actor's responsible user did not complete the roll; no ability effects were applied.",
+          "OpponentRollUnavailable": "The opponent's roll could not be completed; no ability effects were applied.",
+          "ActionCostRequiresCombat": "This resolution costs actions, but the Actor is not in combat.",
+          "ActionCostUnavailable": "There are not enough action points to attempt this ability.",
+          "UseActivation": "This item has an automatic test. Activate the ability to run its configured test."
+        }
+      },
       "Resolutions": {
         "Title": "Manual resolutions",
         "Add": "+ Add resolution",
@@ -521,62 +1091,491 @@
         "MoveUp": "Move up",
         "MoveDown": "Move down",
         "Remove": "Remove resolution",
-        "ExecutionGroup": "Execution group", "GroupPlaceholder": "e.g. impact", "ExecuteGroup": "Execute group", "GroupCompleted": "Group {group} completed: {count} operation(s).", "GroupStopped": "Group {group} stopped at {failed} (partial result depends on the operation). Applied: {applied}. Following operations not started: {pending}.", "GroupCancelled": "Group {group} cancelled at {failed}. Applied: {applied}. Following operations not started: {pending}.", "Trigger": "Trigger", "Charges": "Maximum uses (0 = unlimited)", "UseReset": "Restore uses", "DurationQuantity": "Duration amount", "ModifierSkill": "Affected skill", "ModifierMode": "Modifier type", "ModifierValue": "Bonus or penalty", "ModifierSourceId": "Modifier source ID", "ModifierIncrement": "Event increment", "ModifierCap": "Cap per source", "ModifierExpiry": "Owner turn start", "ModifierExpiryNone": "No event expiry", "ModifierExpiries": { "OwnerTurnStart": "Owner turn start" }, "ModifierHint": "Advantage and disadvantage follow the system's existing cancellation rule; numeric values change the skill's effective target.", "AttackType": "Attack type", "AttackWeapon": "Weapon", "SelectWeapon": "Select an embedded weapon", "AttackMode": "Attack mode", "AttackSkill": "Natural attack skill", "AttackDamageFormula": "Damage formula", "AttackHint": "The existing combat service validates range, target and weapon state, and spends actions as usual.", "TargetRelation": "Target relation", "TargetRange": "Maximum range (spaces; 0 = unlimited)", "AreaOrigin": "Area origin", "AreaRadius": "Radius (spaces)", "AreaRadiusOnly": "Automatic area selection supports circular radius only; other geometries require manual resolution.",
-        "Types": { "EffectRoll": "Effect roll", "Damage": "Damage", "Resource": "Resource", "DamageReduction": "Damage reduction", "Modifier": "Bonus / penalty", "Attack": "Attack", "Movement": "Movement", "ConditionAdd": "Apply condition", "ConditionRemove": "Remove condition", "Manual": "Manual instruction" },
-        "Targets": { "Self": "Character self", "Selected": "Selected token", "Multiple": "Multiple selected tokens", "Area": "Circular area", "Manual": "Choose token on activation", "EventTargets": "Targets hit by the event" },
-        "ModifierModes": { "Numeric": "Numeric bonus or penalty", "Advantage": "Advantage", "Disadvantage": "Disadvantage" },
-        "Triggers": { "Activation": "On activation / manual", "CombatStart": "Combat start", "TurnStart": "Turn start", "RoundStart": "Round start", "TurnEnd": "Turn end", "AttackHit": "After a hit", "DefenseBlockWon": "After winning a Block contest", "DefenseDodgeWon": "After winning a Dodge contest", "Reaction": "Reaction (manual trigger)" },
-        "UseResets": { "Never": "Do not restore automatically", "TurnStart": "Restore at turn start", "RoundStart": "Restore at round start", "CombatStart": "Restore at combat start" },
-        "Relations": { "Any": "Any", "Self": "User", "Ally": "Ally by token disposition", "Enemy": "Enemy by token disposition" },
-        "AreaOrigins": { "User": "User token", "Selected": "Selected token" },
-        "AttackTypes": { "Weapon": "Embedded weapon", "Natural": "Configured natural attack" },
-        "AttackModes": { "normal": "Normal", "pull": "Pull", "golpeDeRetaguarda": "Rear strike" },
-        "Movement": { "DistanceSpaces": "Fixed distance (spaces)", "DistanceFormula": "Distance formula (overrides fixed value)", "Direction": "Direction", "Kind": "Movement type", "RequiresManualCheck": "Requires manual test or resistance", "CheckInstructions": "Required test or resistance", "CollisionInstructions": "Collision and additional effects", "ChooseTarget": "Choose the token to move.", "ChooseDirection": "Choose the movement direction.", "ResolveCheck": "Resolve the listed test or resistance before continuing.", "CheckSucceeded": "Test confirmed; continue", "Cancel": "Cancel", "ManualFollowUp": "Resolve manually", "Completed": "{target} moved {spaces} space(s), confirmed by the scene.", "NotCompleted": "Movement for {target} was not confirmed: {reason}.", "StoppedBy": "Movement stopped due to {reason}; resolve any rule supported damage or condition manually.", "Directions": { "n": "North", "ne": "Northeast", "e": "East", "se": "Southeast", "s": "South", "sw": "Southwest", "w": "West", "nw": "Northwest" }, "Blocked": { "Wall": "wall or blocked path", "Creature": "token occupying the space", "SceneBoundary": "scene boundary", "OccupiedSpace": "occupied space", "NoDirection": "no valid direction", "InvalidGridPosition": "invalid grid destination", "NoPermission": "no authority to move the token", "ApiError": "movement API error", "MovementStopped": "movement was stopped", "NoConfirmation": "the final position was not confirmed", "Unknown": "unknown reason" } },
-        "MovementDirections": { "Toward": "Toward user", "Away": "Away from user", "Manual": "Choose on activation" },
-        "MovementKinds": { "Voluntary": "Voluntary", "Forced": "Forced" },
-        "Resources": { "Health": "Health", "Mana": "Mana", "Sanity": "Sanity" },
-        "Directions": { "Recover": "Recover", "Spend": "Spend" },
-        "Confirm": { "Title": "Confirm resolution", "Message": "Apply {operation} to {target}?", "Apply": "Apply", "Cancel": "Cancel" },
+        "ExecutionGroup": "Execution group",
+        "GroupPlaceholder": "e.g. impact",
+        "ExecuteGroup": "Execute group",
+        "GroupCompleted": "Group {group} completed: {count} operation(s).",
+        "GroupStopped": "Group {group} stopped at {failed} (partial result depends on the operation). Applied: {applied}. Following operations not started: {pending}.",
+        "GroupCancelled": "Group {group} cancelled at {failed}. Applied: {applied}. Following operations not started: {pending}.",
+        "Trigger": "Trigger",
+        "Charges": "Maximum uses (0 = unlimited)",
+        "UseReset": "Restore uses",
+        "DurationQuantity": "Duration amount",
+        "ModifierSkill": "Affected skill",
+        "ModifierMode": "Modifier type",
+        "ModifierValue": "Bonus or penalty",
+        "ModifierSourceId": "Modifier source ID",
+        "ModifierIncrement": "Event increment",
+        "ModifierCap": "Cap per source",
+        "ModifierExpiry": "Owner turn start",
+        "ModifierExpiryNone": "No event expiry",
+        "ModifierExpiries": {
+          "OwnerTurnStart": "Owner turn start"
+        },
+        "ModifierHint": "Advantage and disadvantage follow the system's existing cancellation rule; numeric values change the skill's effective target.",
+        "AttackType": "Attack type",
+        "AttackWeapon": "Weapon",
+        "SelectWeapon": "Select an embedded weapon",
+        "AttackMode": "Attack mode",
+        "AttackSkill": "Natural attack skill",
+        "AttackDamageFormula": "Damage formula",
+        "AttackHint": "The existing combat service validates range, target and weapon state, and spends actions as usual.",
+        "TargetRelation": "Target relation",
+        "TargetRange": "Maximum range (spaces; 0 = unlimited)",
+        "AreaOrigin": "Area origin",
+        "AreaRadius": "Radius (spaces)",
+        "AreaRadiusOnly": "Automatic area selection supports circular radius only; other geometries require manual resolution.",
+        "Types": {
+          "EffectRoll": "Effect roll",
+          "Damage": "Damage",
+          "Resource": "Resource",
+          "DamageReduction": "Damage reduction",
+          "Modifier": "Bonus / penalty",
+          "Attack": "Attack",
+          "Movement": "Movement",
+          "ConditionAdd": "Apply condition",
+          "ConditionRemove": "Remove condition",
+          "Manual": "Manual instruction"
+        },
+        "Targets": {
+          "Self": "Character self",
+          "Selected": "Selected token",
+          "Multiple": "Multiple selected tokens",
+          "Area": "Circular area",
+          "Manual": "Choose token on activation",
+          "EventTargets": "Targets hit by the event"
+        },
+        "ModifierModes": {
+          "Numeric": "Numeric bonus or penalty",
+          "Advantage": "Advantage",
+          "Disadvantage": "Disadvantage"
+        },
+        "Triggers": {
+          "Activation": "On activation / manual",
+          "CombatStart": "Combat start",
+          "TurnStart": "Turn start",
+          "RoundStart": "Round start",
+          "TurnEnd": "Turn end",
+          "AttackHit": "After a hit",
+          "DefenseBlockWon": "After winning a Block contest",
+          "DefenseDodgeWon": "After winning a Dodge contest",
+          "Reaction": "Reaction (manual trigger)"
+        },
+        "UseResets": {
+          "Never": "Do not restore automatically",
+          "TurnStart": "Restore at turn start",
+          "RoundStart": "Restore at round start",
+          "CombatStart": "Restore at combat start"
+        },
+        "Relations": {
+          "Any": "Any",
+          "Self": "User",
+          "Ally": "Ally by token disposition",
+          "Enemy": "Enemy by token disposition"
+        },
+        "AreaOrigins": {
+          "User": "User token",
+          "Selected": "Selected token"
+        },
+        "AttackTypes": {
+          "Weapon": "Embedded weapon",
+          "Natural": "Configured natural attack"
+        },
+        "AttackModes": {
+          "normal": "Normal",
+          "pull": "Pull",
+          "golpeDeRetaguarda": "Rear strike"
+        },
+        "Movement": {
+          "DistanceSpaces": "Fixed distance (spaces)",
+          "DistanceFormula": "Distance formula (overrides fixed value)",
+          "Direction": "Direction",
+          "Kind": "Movement type",
+          "RequiresManualCheck": "Requires manual test or resistance",
+          "CheckInstructions": "Required test or resistance",
+          "CollisionInstructions": "Collision and additional effects",
+          "ChooseTarget": "Choose the token to move.",
+          "ChooseDirection": "Choose the movement direction.",
+          "ResolveCheck": "Resolve the listed test or resistance before continuing.",
+          "CheckSucceeded": "Test confirmed; continue",
+          "Cancel": "Cancel",
+          "ManualFollowUp": "Resolve manually",
+          "Completed": "{target} moved {spaces} space(s), confirmed by the scene.",
+          "NotCompleted": "Movement for {target} was not confirmed: {reason}.",
+          "StoppedBy": "Movement stopped due to {reason}; resolve any rule supported damage or condition manually.",
+          "Directions": {
+            "n": "North",
+            "ne": "Northeast",
+            "e": "East",
+            "se": "Southeast",
+            "s": "South",
+            "sw": "Southwest",
+            "w": "West",
+            "nw": "Northwest"
+          },
+          "Blocked": {
+            "Wall": "wall or blocked path",
+            "Creature": "token occupying the space",
+            "SceneBoundary": "scene boundary",
+            "OccupiedSpace": "occupied space",
+            "NoDirection": "no valid direction",
+            "InvalidGridPosition": "invalid grid destination",
+            "NoPermission": "no authority to move the token",
+            "ApiError": "movement API error",
+            "MovementStopped": "movement was stopped",
+            "NoConfirmation": "the final position was not confirmed",
+            "Unknown": "unknown reason"
+          }
+        },
+        "MovementDirections": {
+          "Toward": "Toward user",
+          "Away": "Away from user",
+          "Manual": "Choose on activation"
+        },
+        "MovementKinds": {
+          "Voluntary": "Voluntary",
+          "Forced": "Forced"
+        },
+        "Resources": {
+          "Health": "Health",
+          "Mana": "Mana",
+          "Sanity": "Sanity"
+        },
+        "Directions": {
+          "Recover": "Recover",
+          "Spend": "Spend"
+        },
+        "Confirm": {
+          "Title": "Confirm resolution",
+          "Message": "Apply {operation} to {target}?",
+          "Apply": "Apply",
+          "Cancel": "Cancel"
+        },
         "ConditionApplied": "Condition applied.",
         "ConditionRemoved": "This source application was removed.",
         "ConditionUnchanged": "The condition was not changed by this source.",
         "DurationSummary": "{duration} {unit}",
-        "Notifications": { "InvalidFormula": "The formula {formula} is invalid.", "InvalidDamage": "The damage configuration for {operation} is invalid.", "InvalidResource": "The resource configuration for {operation} is invalid.", "InvalidAmount": "The value for {operation} must be positive.", "MissingResource": "Resource {resource} is not available on the target.", "InvalidCondition": "The condition configured for {operation} is invalid.", "MissingConditionParameters": "Configure all required parameters for {condition}.", "MissingTarget": "Select exactly one token for this resolution.", "MultipleTargets": "More than one token is selected; select only one.", "NoTargetPermission": "You do not have authority to update {target}.", "OperationFailed": "Could not execute {operation}.", "UpdateFailed": "Could not save the resolution.", "InvalidReductionValue": "The reduction value for {operation} must be a positive integer.", "InvalidReductionTarget": "Select the target required by the reduction characteristic.", "InvalidReductionDuration": "Enter a whole duration greater than zero in the configured unit for this temporary reduction.", "ReductionFailed": "Could not apply the damage reduction for {operation}.", "InvalidModifierSkill": "Select a valid skill for {operation}.", "InvalidModifierMode": "The modifier type for {operation} is invalid.", "InvalidModifierValue": "Enter a non-zero integer bonus/penalty for {operation}.", "InvalidModifierDuration": "Configure a positive duration and valid unit for {operation}.", "ModifierTurnContextUnavailable": "The owner turn needed to expire {operation} could not be determined; resolve this effect manually.", "ModifierFailed": "Could not apply the modifier for {operation}.", "PassiveUnsupported": "Passive {ability} contains resolutions that cannot remain active automatically. They were kept and can be run manually.", "NoChargePermission": "You do not have authority to update {target}'s uses.", "NoUsesRemaining": "No uses remain for {operation}.", "AlreadyExecuted": "This resolution was already attempted during this activation.", "InvalidTrigger": "The trigger for {operation} is invalid.", "AttackWeaponMissing": "Select a valid embedded weapon for {operation}.", "InvalidNaturalAttack": "Configure a valid skill and damage formula for natural attack {operation}.", "AttackMissingToken": "Select a target token for attack {operation}.", "AttackFailed": "Attack {operation} could not be completed.", "MissingAreaOrigin": "Select the configured area origin.", "InvalidArea": "Configure a positive area radius.", "MissingUserToken": "There is no user token in the scene to measure range.", "TargetOutOfRange": "One or more targets are beyond the configured range.", "UnsupportedAllyRelation": "Ally relation could not be determined from token disposition; resolve target selection manually.", "MovementMissingToken": "The target has no active token in the scene.", "MovementMissingUserToken": "There is no token for the user in the scene to calculate relative direction.", "MovementInvalidDistance": "Enter a positive fixed distance or a formula that returns a positive integer number of spaces.", "MovementChooseDirection": "Choose a valid movement direction.", "MovementChatFailed": "Movement was confirmed, but the chat card could not be posted." }
+        "Notifications": {
+          "InvalidFormula": "The formula {formula} is invalid.",
+          "InvalidDamage": "The damage configuration for {operation} is invalid.",
+          "InvalidResource": "The resource configuration for {operation} is invalid.",
+          "InvalidAmount": "The value for {operation} must be positive.",
+          "MissingResource": "Resource {resource} is not available on the target.",
+          "InvalidCondition": "The condition configured for {operation} is invalid.",
+          "MissingConditionParameters": "Configure all required parameters for {condition}.",
+          "MissingTarget": "Select exactly one token for this resolution.",
+          "MultipleTargets": "More than one token is selected; select only one.",
+          "NoTargetPermission": "You do not have authority to update {target}.",
+          "OperationFailed": "Could not execute {operation}.",
+          "UpdateFailed": "Could not save the resolution.",
+          "InvalidReductionValue": "The reduction value for {operation} must be a positive integer.",
+          "InvalidReductionTarget": "Select the target required by the reduction characteristic.",
+          "InvalidReductionDuration": "Enter a whole duration greater than zero in the configured unit for this temporary reduction.",
+          "ReductionFailed": "Could not apply the damage reduction for {operation}.",
+          "InvalidModifierSkill": "Select a valid skill for {operation}.",
+          "InvalidModifierMode": "The modifier type for {operation} is invalid.",
+          "InvalidModifierValue": "Enter a non-zero integer bonus/penalty for {operation}.",
+          "InvalidModifierDuration": "Configure a positive duration and valid unit for {operation}.",
+          "ModifierTurnContextUnavailable": "The owner turn needed to expire {operation} could not be determined; resolve this effect manually.",
+          "ModifierFailed": "Could not apply the modifier for {operation}.",
+          "PassiveUnsupported": "Passive {ability} contains resolutions that cannot remain active automatically. They were kept and can be run manually.",
+          "NoChargePermission": "You do not have authority to update {target}'s uses.",
+          "NoUsesRemaining": "No uses remain for {operation}.",
+          "AlreadyExecuted": "This resolution was already attempted during this activation.",
+          "InvalidTrigger": "The trigger for {operation} is invalid.",
+          "AttackWeaponMissing": "Select a valid embedded weapon for {operation}.",
+          "InvalidNaturalAttack": "Configure a valid skill and damage formula for natural attack {operation}.",
+          "AttackMissingToken": "Select a target token for attack {operation}.",
+          "AttackFailed": "Attack {operation} could not be completed.",
+          "MissingAreaOrigin": "Select the configured area origin.",
+          "InvalidArea": "Configure a positive area radius.",
+          "MissingUserToken": "There is no user token in the scene to measure range.",
+          "TargetOutOfRange": "One or more targets are beyond the configured range.",
+          "UnsupportedAllyRelation": "Ally relation could not be determined from token disposition; resolve target selection manually.",
+          "MovementMissingToken": "The target has no active token in the scene.",
+          "MovementMissingUserToken": "There is no token for the user in the scene to calculate relative direction.",
+          "MovementInvalidDistance": "Enter a positive fixed distance or a formula that returns a positive integer number of spaces.",
+          "MovementChooseDirection": "Choose a valid movement direction.",
+          "MovementChatFailed": "Movement was confirmed, but the chat card could not be posted."
+        }
       }
     },
     "AbilityDa": {
       "Title": "Deuses Adormecidos — DA",
       "Empty": "No DA abilities added.",
       "EmptyEffects": "No subeffects configured.",
-      "Sections": { "General": "Identification" },
-      "Fields": { "ActivationType": "Main type", "Origin": "Origin", "NoOrigin": "No origin", "Category": "Thematic category", "AssociatedCharacter": "Associated character", "CharacterPlaceholder": "Optional", "Effects": "Subeffects", "Enabled": "Enabled", "Trigger": "Trigger", "TriggerPhase": "Trigger phase", "OncePolicy": "Frequency", "Summary": "Summary", "Description": "Narrative description", "Functioning": "Functioning", "GmNotes": "GM notes", "ManualResolution": "Manual resolution", "Notes": "Notes", "SkillKey": "Skill key" },
-      "Tabs": { "General": "General", "Effects": "Effects", "Summary": "Summary", "Mechanics": "Mechanics", "Narrative": "Narrative", "Advanced": "Advanced" },
-      "Activation": { "Passive": "Passive", "Active": "Active", "Reactive": "Reactive" },
-      "Triggers": { "Manual": "Manual", "AttackDeclared": "Attack declared", "AttackHit": "Attack hit", "AttackMiss": "Attack missed", "DamageReceived": "Damage received", "ResourceChanged": "Resource changed", "TurnStart": "Turn start", "TurnEnd": "Turn end", "CombatEnd": "Combat end" },
-      "Costs": { "Title": "Costs", "Actions": "Actions", "ReservedActions": "Reserved actions", "Health": "Health", "Mana": "Mana", "Sanity": "Sanity", "CustomResource": "Custom resource", "OnActivation": "On activation", "OnSuccess": "After success", "OnEvent": "After event" },
-      "Tests": { "Title": "Tests", "Manual": "No test / manual", "Skill": "Skill test", "Opposed": "Opposed test", "Resistance": "Resistance test" },
-      "Conditions": { "Title": "Conditions" },
+      "Sections": {
+        "General": "Identification"
+      },
+      "Fields": {
+        "ActivationType": "Main type",
+        "Origin": "Origin",
+        "NoOrigin": "No origin",
+        "Category": "Thematic category",
+        "AssociatedCharacter": "Associated character",
+        "CharacterPlaceholder": "Optional",
+        "Effects": "Subeffects",
+        "Enabled": "Enabled",
+        "Trigger": "Trigger",
+        "TriggerPhase": "Trigger phase",
+        "OncePolicy": "Frequency",
+        "Summary": "Summary",
+        "Description": "Narrative description",
+        "Functioning": "Functioning",
+        "GmNotes": "GM notes",
+        "ManualResolution": "Manual resolution",
+        "Notes": "Notes",
+        "SkillKey": "Skill key"
+      },
+      "Tabs": {
+        "General": "General",
+        "Effects": "Effects",
+        "Summary": "Summary",
+        "Mechanics": "Mechanics",
+        "Narrative": "Narrative",
+        "Advanced": "Advanced"
+      },
+      "Activation": {
+        "Passive": "Passive",
+        "Active": "Active",
+        "Reactive": "Reactive"
+      },
+      "Triggers": {
+        "Manual": "Manual",
+        "AttackDeclared": "Attack declared",
+        "AttackHit": "Attack hit",
+        "AttackMiss": "Attack missed",
+        "DamageReceived": "Damage received",
+        "ResourceChanged": "Resource changed",
+        "TurnStart": "Turn start",
+        "TurnEnd": "Turn end",
+        "CombatEnd": "Combat end"
+      },
+      "Costs": {
+        "Title": "Costs",
+        "Actions": "Actions",
+        "ReservedActions": "Reserved actions",
+        "Health": "Health",
+        "Mana": "Mana",
+        "Sanity": "Sanity",
+        "CustomResource": "Custom resource",
+        "OnActivation": "On activation",
+        "OnSuccess": "After success",
+        "OnEvent": "After event"
+      },
+      "Tests": {
+        "Title": "Tests",
+        "Manual": "No test / manual",
+        "Skill": "Skill test",
+        "Opposed": "Opposed test",
+        "Resistance": "Resistance test"
+      },
+      "Conditions": {
+        "Title": "Conditions"
+      },
       "EmptyConditions": "No conditions configured.",
-      "Operations": { "Title": "Operations", "Resource": "Change resource", "WeaponGrip": "Weapon grip modifier", "SkillModifier": "Skill modifier", "ArmorBonus": "Armor bonus", "SizeIncrease": "Size increase", "Damage": "Damage", "Heal": "Heal", "ConditionAdd": "Add condition", "ConditionRemove": "Remove condition", "Manual": "Manual operation", "Instructions": "Instructions", "Formula": "Formula", "Amount": "Amount", "Characteristic": "Characteristic", "Stages": "Stages", "Condition": "Condition", "Skill": "Skill" },
-      "Marco": { "ChildOfHel": "Child of Hel", "ManifestationOfHel": "Manifestation of Hel", "ProfaneConversion": "Profane Conversion", "LastSpark": "Last Spark", "LifeSacrifice": "Life sacrificed", "CorpseSkin": "Corpse Skin", "RevitalizeLife": "Revitalize — Health", "RevitalizeMana": "Revitalize — Mana", "DeathChoicePrompt": "Confirm a valid creature death and choose one benefit.", "MagicImpactDamage": "Magical impact damage" },
-      "Draumma": { "Ace": "Ace up the Sleeve", "MagicRedistribution": "Magic Redistribution", "ManaSiphon": "Mana Siphon", "MasterTrick": "Master Trick" },
-      "Noris": { "Frenzy": "Frenzy", "AbrasiveFists": "Abrasive Fists", "HalfMoonKicks": "Half-Moon Kicks", "PugilistFeather": "Pugilist's Feather", "HeavyWeight": "Heavyweight", "Guard": "Fighter's Guard", "FistsAttackAction": "Attack with two fists", "HalfMoonAttackAction": "Execute Half-Moon Kicks" },
-      "Branches": { "Title": "Branches", "Name": "Option name", "Manual": "Manual selection", "Exclusive": "Exclusive choice", "Multiple": "Multiple choice", "Sequence": "Sequence" },
-      "Duration": { "Title": "Duration", "Instant": "Instant", "Turns": "Turns", "Rounds": "Rounds", "Combat": "End of combat", "Permanent": "Permanent", "Condition": "Until condition", "Amount": "Amount", "Reference": "End condition" },
-      "Limits": { "Title": "Usage limits", "None": "No limit", "Turn": "Per turn", "Combat": "Per combat", "Day": "Per day", "Maximum": "Maximum" },
-      "Once": { "Always": "Always", "Attack": "Once per attack", "Target": "Once per target", "Event": "Once per event" },
-      "Targets": { "Self": "Self", "Ally": "Ally", "Enemy": "Enemy", "Any": "Any", "Manual": "Manual selection", "Relation": "Relation", "Count": "Count", "Range": "Range", "RequiresSelection": "Requires selection" },
-      "Actions": { "Create": "+ New DA ability", "AddEffect": "+ Add subeffect", "AddCost": "+ Add cost", "AddTest": "+ Add test", "AddCondition": "+ Add condition", "AddOperation": "+ Add operation", "AddBranch": "+ Add branch", "MoveUp": "Move up", "MoveDown": "Move down", "Duplicate": "Duplicate", "NoSummary": "No summary", "UntitledEffect": "Unnamed subeffect", "Activate": "Activate", "Deactivate": "Deactivate", "Confirm": "Confirm", "DeleteEffect": "Delete subeffect", "ConfirmDelete": "Delete this subeffect?", "View": "View", "Edit": "Edit" },
-      "Editor": { "Activation": "Activation", "Requirements": "Requirements", "CostsTests": "Costs and tests", "Targets": "Targets", "Operations": "Operations", "Persistence": "Persistence", "Branches": "Branches" },
-      "Summary": { "Effects": "Effects", "Cost": "Cost", "Duration": "Duration", "Automation": "Automation", "Automatic": "automatic", "Manual": "manual", "NoCost": "None", "NoTests": "No tests", "NoOperations": "No operations", "NoDescription": "No narrative description.", "None": "None" },
-      "Status": { "Active": "Active", "Inactive": "Inactive" },
-      "ConditionFields": { "TargetLevel": "Target level", "TargetSize": "Target size", "ActorLevel": "User level", "ActorSize": "User size", "Logic": "Logical grouping", "Or": "OR" },
-      "Operators": { "Equals": "Equals", "NotEquals": "Does not equal", "GreaterThan": "Greater than", "GreaterThanOrEqual": "Greater than or equal", "LessThan": "Less than", "LessThanOrEqual": "Less than or equal" },
-      "OperationSummary": { "Armor": "Carapace", "Size": "Size", "Heal": "Recover Health", "Resource": "Resource", "ConditionAdd": "Apply", "ConditionRemove": "Remove", "SkillModifier": "Modify skill", "Damage": "Damage", "WeaponGrip": "Weapon grip", "Manual": "Manual resolution" },
-      "Advanced": { "ReadOnly": "Technical data is read-only. Edit it through the Mechanics tab." },
-      "Resources": { "Title": "DA resources", "Add": "+ Add resource", "New": "New resource", "Name": "Name", "Current": "Current", "Maximum": "Maximum" },
-      "Chat": { "Activated": "Effect activated.", "Deactivated": "Effect deactivated.", "ManualEffects": "Some operations require manual resolution.", "TargetReview": "Review eligible targets before continuing:", "NoTargets": "No eligible adversary was found.", "CopiedSkill": "Copied skill", "BonusRoll": "Bonus roll", "BonusTotal": "Total bonus", "EndOfCombat": "Until the end of combat" },
-      "Notifications": { "EffectUnavailable": "That DA effect is unavailable.", "PassiveManual": "Passive effects remain as reference and have no activation button.", "InsufficientCost": "Insufficient cost or resource.", "InsufficientActions": "There are not enough actions for {ability}. Required: {amount}. Available: {available}.", "InsufficientReservedActions": "There are not enough reserved actions for {ability}. Required: {amount}. Available: {available}.", "NotActiveTurn": "It is not the character's turn to activate {ability}.", "MissingCombatant": "The character has no valid combatant in this combat.", "InsufficientResource": "Insufficient resource for {ability}. Required: {amount}. Available: {available}.", "MissingResource": "The resource required by {ability} was not found.", "InvalidCost": "The cost of {ability} is configured incorrectly.", "NoPermission": "You do not have permission to edit this ability." }
+      "Operations": {
+        "Title": "Operations",
+        "Resource": "Change resource",
+        "WeaponGrip": "Weapon grip modifier",
+        "SkillModifier": "Skill modifier",
+        "ArmorBonus": "Armor bonus",
+        "SizeIncrease": "Size increase",
+        "Damage": "Damage",
+        "Heal": "Heal",
+        "ConditionAdd": "Add condition",
+        "ConditionRemove": "Remove condition",
+        "Manual": "Manual operation",
+        "Instructions": "Instructions",
+        "Formula": "Formula",
+        "Amount": "Amount",
+        "Characteristic": "Characteristic",
+        "Stages": "Stages",
+        "Condition": "Condition",
+        "Skill": "Skill"
+      },
+      "Marco": {
+        "ChildOfHel": "Child of Hel",
+        "ManifestationOfHel": "Manifestation of Hel",
+        "ProfaneConversion": "Profane Conversion",
+        "LastSpark": "Last Spark",
+        "LifeSacrifice": "Life sacrificed",
+        "CorpseSkin": "Corpse Skin",
+        "RevitalizeLife": "Revitalize — Health",
+        "RevitalizeMana": "Revitalize — Mana",
+        "DeathChoicePrompt": "Confirm a valid creature death and choose one benefit.",
+        "MagicImpactDamage": "Magical impact damage"
+      },
+      "Draumma": {
+        "Ace": "Ace up the Sleeve",
+        "MagicRedistribution": "Magic Redistribution",
+        "ManaSiphon": "Mana Siphon",
+        "MasterTrick": "Master Trick"
+      },
+      "Noris": {
+        "Frenzy": "Frenzy",
+        "AbrasiveFists": "Abrasive Fists",
+        "HalfMoonKicks": "Half-Moon Kicks",
+        "PugilistFeather": "Pugilist's Feather",
+        "HeavyWeight": "Heavyweight",
+        "Guard": "Fighter's Guard",
+        "FistsAttackAction": "Attack with two fists",
+        "HalfMoonAttackAction": "Execute Half-Moon Kicks"
+      },
+      "Branches": {
+        "Title": "Branches",
+        "Name": "Option name",
+        "Manual": "Manual selection",
+        "Exclusive": "Exclusive choice",
+        "Multiple": "Multiple choice",
+        "Sequence": "Sequence"
+      },
+      "Duration": {
+        "Title": "Duration",
+        "Instant": "Instant",
+        "Turns": "Turns",
+        "Rounds": "Rounds",
+        "Combat": "End of combat",
+        "Permanent": "Permanent",
+        "Condition": "Until condition",
+        "Amount": "Amount",
+        "Reference": "End condition"
+      },
+      "Limits": {
+        "Title": "Usage limits",
+        "None": "No limit",
+        "Turn": "Per turn",
+        "Combat": "Per combat",
+        "Day": "Per day",
+        "Maximum": "Maximum"
+      },
+      "Once": {
+        "Always": "Always",
+        "Attack": "Once per attack",
+        "Target": "Once per target",
+        "Event": "Once per event"
+      },
+      "Targets": {
+        "Self": "Self",
+        "Ally": "Ally",
+        "Enemy": "Enemy",
+        "Any": "Any",
+        "Manual": "Manual selection",
+        "Relation": "Relation",
+        "Count": "Count",
+        "Range": "Range",
+        "RequiresSelection": "Requires selection"
+      },
+      "Actions": {
+        "Create": "+ New DA ability",
+        "AddEffect": "+ Add subeffect",
+        "AddCost": "+ Add cost",
+        "AddTest": "+ Add test",
+        "AddCondition": "+ Add condition",
+        "AddOperation": "+ Add operation",
+        "AddBranch": "+ Add branch",
+        "MoveUp": "Move up",
+        "MoveDown": "Move down",
+        "Duplicate": "Duplicate",
+        "NoSummary": "No summary",
+        "UntitledEffect": "Unnamed subeffect",
+        "Activate": "Activate",
+        "Deactivate": "Deactivate",
+        "Confirm": "Confirm",
+        "DeleteEffect": "Delete subeffect",
+        "ConfirmDelete": "Delete this subeffect?",
+        "View": "View",
+        "Edit": "Edit"
+      },
+      "Editor": {
+        "Activation": "Activation",
+        "Requirements": "Requirements",
+        "CostsTests": "Costs and tests",
+        "Targets": "Targets",
+        "Operations": "Operations",
+        "Persistence": "Persistence",
+        "Branches": "Branches"
+      },
+      "Summary": {
+        "Effects": "Effects",
+        "Cost": "Cost",
+        "Duration": "Duration",
+        "Automation": "Automation",
+        "Automatic": "automatic",
+        "Manual": "manual",
+        "NoCost": "None",
+        "NoTests": "No tests",
+        "NoOperations": "No operations",
+        "NoDescription": "No narrative description.",
+        "None": "None"
+      },
+      "Status": {
+        "Active": "Active",
+        "Inactive": "Inactive"
+      },
+      "ConditionFields": {
+        "TargetLevel": "Target level",
+        "TargetSize": "Target size",
+        "ActorLevel": "User level",
+        "ActorSize": "User size",
+        "Logic": "Logical grouping",
+        "Or": "OR"
+      },
+      "Operators": {
+        "Equals": "Equals",
+        "NotEquals": "Does not equal",
+        "GreaterThan": "Greater than",
+        "GreaterThanOrEqual": "Greater than or equal",
+        "LessThan": "Less than",
+        "LessThanOrEqual": "Less than or equal"
+      },
+      "OperationSummary": {
+        "Armor": "Carapace",
+        "Size": "Size",
+        "Heal": "Recover Health",
+        "Resource": "Resource",
+        "ConditionAdd": "Apply",
+        "ConditionRemove": "Remove",
+        "SkillModifier": "Modify skill",
+        "Damage": "Damage",
+        "WeaponGrip": "Weapon grip",
+        "Manual": "Manual resolution"
+      },
+      "Advanced": {
+        "ReadOnly": "Technical data is read-only. Edit it through the Mechanics tab."
+      },
+      "Resources": {
+        "Title": "DA resources",
+        "Add": "+ Add resource",
+        "New": "New resource",
+        "Name": "Name",
+        "Current": "Current",
+        "Maximum": "Maximum"
+      },
+      "Chat": {
+        "Activated": "Effect activated.",
+        "Deactivated": "Effect deactivated.",
+        "ManualEffects": "Some operations require manual resolution.",
+        "TargetReview": "Review eligible targets before continuing:",
+        "NoTargets": "No eligible adversary was found.",
+        "CopiedSkill": "Copied skill",
+        "BonusRoll": "Bonus roll",
+        "BonusTotal": "Total bonus",
+        "EndOfCombat": "Until the end of combat"
+      },
+      "Notifications": {
+        "EffectUnavailable": "That DA effect is unavailable.",
+        "PassiveManual": "Passive effects remain as reference and have no activation button.",
+        "InsufficientCost": "Insufficient cost or resource.",
+        "InsufficientActions": "There are not enough actions for {ability}. Required: {amount}. Available: {available}.",
+        "InsufficientReservedActions": "There are not enough reserved actions for {ability}. Required: {amount}. Available: {available}.",
+        "NotActiveTurn": "It is not the character's turn to activate {ability}.",
+        "MissingCombatant": "The character has no valid combatant in this combat.",
+        "InsufficientResource": "Insufficient resource for {ability}. Required: {amount}. Available: {available}.",
+        "MissingResource": "The resource required by {ability} was not found.",
+        "InvalidCost": "The cost of {ability} is configured incorrectly.",
+        "NoPermission": "You do not have permission to edit this ability."
+      }
     },
     "Navigation": {
       "Label": "Sheet sections",
@@ -586,9 +1585,18 @@
       "Spells": "Spells",
       "Biography": "Biography"
     },
-    "Notifications": { "SkillPoolExceeded": "Not enough points for this distribution.", "DuplicateHandWeapon": "The same weapon cannot occupy both hands.", "EmpunhaduraUnavailable": "Empunhadura do Mais Forte is not available for this character.", "WeaponRequiresFreeHand": "This weapon requires a free hand to wield.", "WeaponRequiresMainHand": "A two-handed weapon must occupy the main hand.", "UpdateFailed": "The character could not be updated." },
+    "Notifications": {
+      "SkillPoolExceeded": "Not enough points for this distribution.",
+      "DuplicateHandWeapon": "The same weapon cannot occupy both hands.",
+      "EmpunhaduraUnavailable": "Empunhadura do Mais Forte is not available for this character.",
+      "WeaponRequiresFreeHand": "This weapon requires a free hand to wield.",
+      "WeaponRequiresMainHand": "A two-handed weapon must occupy the main hand.",
+      "UpdateFailed": "The character could not be updated."
+    },
     "Rolling": {
-      "SkillTest": "Skill Test", "SpellCasting": "Spellcasting", "DefenseRoll": "Defense Test",
+      "SkillTest": "Skill Test",
+      "SpellCasting": "Spellcasting",
+      "DefenseRoll": "Defense Test",
       "BaseValue": "Base value",
       "Modifier": "Modifier",
       "EffectiveValue": "Effective value",
@@ -611,7 +1619,9 @@
       "InvalidSkill": "This skill could not be rolled.",
       "InvalidItemSkill": "This item does not have a valid roll skill."
     },
-    "Validation": { "OverPool": "Distribution exceeds the available pool. Reduce a skill before continuing." },
+    "Validation": {
+      "OverPool": "Distribution exceeds the available pool. Reduce a skill before continuing."
+    },
     "Sheets": {
       "Abilities": "Abilities",
       "Habilidade": "Ability sheet",

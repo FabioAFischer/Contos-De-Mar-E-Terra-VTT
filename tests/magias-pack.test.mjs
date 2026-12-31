@@ -9,6 +9,7 @@ import {
   createSpellPackItems,
   generateSpellPack,
   readSpellSource,
+  summarizeSpellCoverage,
   validatePack
 } from "../scripts/generate-magias-pack.mjs";
 
@@ -54,10 +55,16 @@ test("a importação preserva textos, campos independentes e pertence à pasta e
 
 test("operações cobertas correspondem a serviços existentes e o restante tem motivo manual", () => {
   const counts = Object.fromEntries(["structured", "mixed", "manual"].map((key) => [key, items.filter((item) => item.flags["contos-de-mar-e-terra"].spellAutomationReview.status === key).length]));
-  assert.deepEqual(counts, { structured: 3, mixed: 5, manual: 147 });
+  assert.deepEqual(counts, { structured: 11, mixed: 4, manual: 140 });
+  assert.deepEqual(summarizeSpellCoverage(items), {
+    structured: 11, mixed: 4, manual: 140,
+    operations: { barrier: 4, evasion: 1, armorReduction: 2, guardian: 1, counterspell: 2, silentVeil: 1, damage: 8, heal: 4, modifier: 2, manual: 142 }
+  });
   for (const item of items) {
     const review = item.flags["contos-de-mar-e-terra"].spellAutomationReview;
     if (review.status !== "structured") assert.ok(review.reasons.length > 0 && review.reasons.every((reason) => reason.length >= 50));
+    assert.ok(review.baseReasonClass);
+    assert.ok(review.upgradeReasonClass);
     assert.ok(item.system.mechanics.effects.length > 0);
   }
   assert.equal(byName("Manto de dissipação").system.mechanics.effects[0].type, "evasion");
@@ -68,6 +75,24 @@ test("operações cobertas correspondem a serviços existentes e o restante tem 
   assert.equal(lightning.system.mechanics.defense.type, "esquivar");
   assert.equal(lightning.system.mechanics.defense.successOutcome, "halfDamage");
   assert.equal(lightning.system.mechanics.upgrades[0].effects[0].formula, "1d6");
+  assert.equal(byName("Eletrocutar").system.mechanics.effects[0].formula, "1d12");
+  assert.equal(byName("Eletrocutar").system.mechanics.defense.type, "none");
+  assert.equal(byName("Estilhaçamento Terrestre").system.mechanics.defense.successOutcome, "halfDamage");
+  assert.equal(byName("Toque restaurador").system.mechanics.effects[0].type, "heal");
+  assert.equal(byName("Onda de cura").system.mechanics.effects[0].periodic, true);
+  assert.equal(byName("Onda de cura").system.mechanics.durationTurns, 3);
+  assert.equal(byName("Incendiar").system.mechanics.effects[0].testSkillKey, "fortitude");
+  assert.equal(byName("Incendiar").system.mechanics.upgrades.length, 1);
+  assert.deepEqual(byName("Incendiar").system.mechanics.upgrades[0].effects, []);
+  assert.equal(byName("Incendiar").system.mechanics.upgrades[0].durationTurnsIncrease, 1);
+  assert.equal(byName("Fogo indomável").flags["contos-de-mar-e-terra"].spellAutomationReview.status, "mixed");
+  assert.equal(byName("Bola de fogo").flags["contos-de-mar-e-terra"].spellAutomationReview.status, "manual");
+  assert.match(byName("Bola de fogo").flags["contos-de-mar-e-terra"].spellAutomationReview.reasons[0], /percurso/);
+  assert.equal(byName("Bolha ácida").system.mechanics.effects[0].type, "manual", "ácido não é convertido para outro tipo de dano");
+  assert.equal(byName("Palavra reconfortante").system.mechanics.effects[0].type, "modifier");
+  assert.equal(byName("Palavra reconfortante").system.mechanics.upgrades[0].effects[0].modifierValue, 1);
+  assert.equal(byName("Escudo arcano").system.mechanics.upgrades[0].maxApplications, 0);
+  assert.equal(byName("Globo de energia").system.mechanics.upgrades[0].maxApplications, 0);
   assert.equal(byName("Limiar de Fogo e Gelo").system.mechanics.effects[0].type, "manual");
 });
 
