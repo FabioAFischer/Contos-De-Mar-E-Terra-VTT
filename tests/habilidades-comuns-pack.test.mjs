@@ -99,7 +99,7 @@ test("251 habilidades têm operações válidas, motivos manuais por resolução
     const names = item.system.manualResolutions.map(({ name }) => name);
     assert.equal(new Set(ids).size, ids.length, `${item.name}: IDs repetidos`);
     assert.equal(new Set(names).size, names.length, `${item.name}: nomes repetidos`);
-    assert.ok(item.system.manualResolutions.every(({ executionGroup, trigger }) => executionGroup && ["activation", "reaction", "combatStart", "turnStart", "roundStart", "turnEnd", "attackHit"].includes(trigger)));
+    assert.ok(item.system.manualResolutions.every(({ executionGroup, trigger }) => executionGroup && ["activation", "reaction", "combatStart", "turnStart", "roundStart", "turnEnd", "attackHit", "defenseBlockWon", "defenseDodgeWon"].includes(trigger)));
     assert.ok(item.system.manualResolutions.every(({ type, description }) => type !== "manual" || description.trim()), `${item.name}: resolução manual vazia`);
     assert.ok(item.system.manualResolutions.every(({ confirmBeforeExecution }) => confirmBeforeExecution === undefined || typeof confirmBeforeExecution === "boolean"), item.name);
     const structured = item.system.manualResolutions.filter(({ type }) => type !== "manual");
@@ -121,6 +121,24 @@ test("resoluções identificadas como aprimoramentos exigem vínculo e aquisiç�
   assert.ok(packItems.every((item) => !Object.hasOwn(item.system, "acquiredUpgradeIds")));
 });
 
+test("Dakyukato estrutura só a recuperação explícita após Bloqueio vencido e vincula o +1 ao aprimoramento adquirido", () => {
+  const source = sourceItems.find(({ name }) => name === "Dakyukato");
+  const item = byName.get("Dakyukato");
+  assert.equal(item.system.effect, source.effect);
+  assert.equal(item.system.upgrade, source.upgrade);
+  assert.deepEqual(item.system.upgradeDefinitions, source.upgradeDefinitions);
+  const recovery = item.system.manualResolutions.filter(({ type }) => type === "resource");
+  assert.equal(recovery.length, 2);
+  assert.ok(recovery.every(({ trigger, resourceKey, direction, targetMode, maxUses, usesReset }) =>
+    trigger === "defenseBlockWon" && resourceKey === "vida" && direction === "recover" && targetMode === "self" && maxUses === 1 && usesReset === "roundStart"));
+  const base = recovery.find(({ requiresAcquiredUpgrade }) => !requiresAcquiredUpgrade);
+  const upgrade = recovery.find(({ requiresAcquiredUpgrade }) => requiresAcquiredUpgrade);
+  assert.equal(base.amount, 2);
+  assert.equal(upgrade.amount, 1);
+  assert.equal(upgrade.upgradeId, source.upgradeDefinitions[0].id);
+  assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.status, "mixed");
+});
+
 test("as operações persistentes de passivas usam apenas o checkmark compatível", () => {
   const body = byName.get("Corpo Condicionado");
   assert.equal(body.system.manualResolutions[0].type, "damageReduction");
@@ -129,7 +147,9 @@ test("as operações persistentes de passivas usam apenas o checkmark compatíve
   assert.equal(body.system.manualResolutions[0].targetMode, "self");
   assert.ok(body.system.manualResolutions.some(({ type }) => type === "manual"));
   for (const item of packItems.filter(({ system }) => system.activationType === "passiva")) {
-    assert.ok(item.system.manualResolutions.filter(({ type }) => type !== "manual").every(({ type, trigger, targetMode, maxUses }) => ["modifier", "damageReduction"].includes(type) && trigger === "activation" && [undefined, "", "self"].includes(targetMode) && !(Number(maxUses) > 0)), item.name);
+    assert.ok(item.system.manualResolutions.filter(({ type }) => type !== "manual").every(({ type, trigger, targetMode, maxUses }) =>
+      (["modifier", "damageReduction"].includes(type) && trigger === "activation" && [undefined, "", "self"].includes(targetMode) && !(Number(maxUses) > 0))
+      || (["defenseBlockWon", "defenseDodgeWon"].includes(trigger) && type === "resource" && targetMode === "self" && Number(maxUses) > 0)), item.name);
   }
 });
 

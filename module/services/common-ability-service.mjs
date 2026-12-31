@@ -13,6 +13,8 @@ let commonAbilityTestSocketRegistered = false;
 const pendingAbilityTestRequests = new Map();
 const handledAbilityTestRequests = new Set();
 const pendingReactionEventReservations = new Set();
+const handledCommonAbilityDefenseEvents = new Set();
+const pendingCommonAbilityDefenseEvents = new Set();
 
 function localize(key) {
   return globalThis.game?.i18n?.localize?.(key) ?? key;
@@ -205,8 +207,16 @@ export function registerCommonAbilityHooks() {
     if (current?.combatantId && (current?.combatantId !== prior?.combatantId || current?.round !== prior?.round)) {
       await handle(currentCombatant, "turnStart", `${combatId}:${current.round ?? "?"}:${current.turn ?? "?"}:${current.combatantId}:turnStart`);
     }
-    if (Number.isInteger(current?.round) && current.round > Number(prior?.round ?? 0) && currentCombatant?.actor) {
-      await handle(currentCombatant, "roundStart", `${combatId}:${current.round}:roundStart`);
+    if (Number.isInteger(current?.round) && current.round > Number(prior?.round ?? 0)) {
+      const combatants = Array.isArray(combat.combatants?.contents)
+        ? combat.combatants.contents
+        : typeof combat.combatants?.values === "function"
+          ? [...combat.combatants.values()]
+          : [...(combat.combatants ?? [])];
+      for (const combatant of combatants) {
+        if (!combatant?.actor) continue;
+        await handle(combatant, "roundStart", `${combatId}:${current.round}:${combatant.id}:roundStart`);
+      }
     }
   });
   Hooks.on("cmetAttackConfirmed", async (payload) => {
@@ -214,6 +224,140 @@ export function registerCommonAbilityHooks() {
     if (!payload.attackId) return;
     await executeCommonAbilityTrigger({ actor: payload.actor, trigger: "attackHit", eventId: payload.attackId, context: payload });
   });
+  Hooks.on("cmetCombatDefenseResolved", (event) => handleCommonAbilityDefenseEvent(event));
+}
+
+function defenseWinTrigger(event) {
+  if (event?.eventType !== "attackDefenseResolved" || event.phase !== "afterDamage"
+    || event.comparisonResult?.winner !== "defense" || event.attackRoll?.success !== true || event.defenseRoll?.success !== true) return null;
+  if (event.defenseType === "block") return "defenseBlockWon";
+  if (event.defenseType === "dodge") return "defenseDodgeWon";
+  return null;
+}
+
+function findUser(id) {
+  const users = globalThis.game?.users;
+  if (typeof users?.get === "function") return users.get(id) ?? null;
+  const entries = Array.isArray(users?.contents) ? users.contents : Array.isArray(users) ? users : [];
+  return entries.find((user) => user.id === id) ?? null;
+}
+
+function canReportAttackResult(actor, user) {
+  if (!actor || !user?.active) return false;
+  if (user.isGM) return true;
+  if (typeof actor.testUserPermission === "function") return actor.testUserPermission(user, "OWNER");
+  return user.id === globalThis.game?.user?.id && actor.isOwner === true;
+}
+
+function defenseEventWireData(event) {
+  return {
+    eventType: event.eventType,
+    eventId: event.eventId,
+    attackId: event.attackId,
+    phase: event.phase,
+    attackerActorUuid: event.attackerActorUuid ?? event.attackerActor?.uuid ?? null,
+    attackerTokenUuid: event.attackerTokenUuid ?? event.attackerToken?.document?.uuid ?? event.attackerToken?.uuid ?? null,
+    defenderActorUuid: event.defenderActorUuid ?? event.defenderActor?.uuid ?? null,
+    defenderTokenUuid: event.defenderTokenUuid ?? event.defenderToken?.document?.uuid ?? event.defenderToken?.uuid ?? null,
+    attackItemUuid: event.attackItemUuid ?? event.attackItem?.uuid ?? null,
+    attackItemName: event.attackItemName ?? event.attackItem?.name ?? "",
+    attackItemType: event.attackItemType ?? event.attackItem?.type ?? "",
+    actionType: event.actionType ?? "",
+    attackMode: event.attackMode ?? "normal",
+    thrownAttack: event.thrownAttack === true,
+    reaction: event.reaction === true,
+    combinedAttack: event.combinedAttack === true,
+    physicalProjectile: event.physicalProjectile === true,
+    defenseType: event.defenseType,
+    attackRoll: event.attackRoll ?? null,
+    defenseRoll: event.defenseRoll ?? null,
+    comparisonResult: event.comparisonResult ?? null,
+    attackDegree: event.attackDegree ?? null,
+    defenseDegree: event.defenseDegree ?? null,
+    attackerAuthorityId: event.attackerAuthorityId ?? null,
+    defenderAuthorityId: event.defenderAuthorityId ?? null,
+    damageApplied: event.damageApplied === true
+  };
+}
+
+async function hydrateDefenseEvent(event) {
+  const resolve = (document, uuid) => document ?? (uuid && typeof globalThis.fromUuid === "function" ? globalThis.fromUuid(uuid) : null);
+  const [attackerActor, defenderActor, attackerToken, defenderToken, attackItem] = await Promise.all([
+    resolve(event.attackerActor, event.attackerActorUuid),
+    resolve(event.defenderActor, event.defenderActorUuid),
+    resolve(event.attackerToken, event.attackerTokenUuid),
+    resolve(event.defenderToken, event.defenderTokenUuid),
+    resolve(event.attackItem, event.attackItemUuid)
+  ]);
+  return { attackerActor, defenderActor, attackerToken, defenderToken, attackItem };
+}
+
+/** Routes a final, post-damage attack-defense result to the defender's Actor authority. */
+export async function handleCommonAbilityDefenseEvent(event, { requesterId = globalThis.game?.user?.id, receivedFromSocket = false } = {}) {
+  const trigger = defenseWinTrigger(event);
+  const localEventKey = `${globalThis.game?.user?.id ?? "user"}:${event?.eventId ?? ""}`;
+  if (!trigger || !event.eventId || pendingCommonAbilityDefenseEvents.has(localEventKey) || handledCommonAbilityDefenseEvents.has(localEventKey)) return [];
+  pendingCommonAbilityDefenseEvents.add(localEventKey);
+  try {
+    const { attackerActor, defenderActor, attackerToken, defenderToken, attackItem } = await hydrateDefenseEvent(event);
+    const requester = findUser(requesterId);
+    if (!attackerActor || !defenderActor || !canReportAttackResult(attackerActor, requester)) return [];
+    if (event.attackItemUuid && (!attackItem || attackItem.parent !== attackerActor)) return [];
+    if (attackerToken?.actor && attackerToken.actor !== attackerActor) return [];
+    if (defenderToken?.actor && defenderToken.actor !== defenderActor) return [];
+
+    const authority = getActorUpdateAuthority(defenderActor);
+    if (!authority) return [];
+    const wireEvent = defenseEventWireData({ ...event, attackerActor, defenderActor, attackerToken, defenderToken, attackItem });
+    if (authority.id !== globalThis.game?.user?.id) {
+      if (receivedFromSocket) return [];
+      globalThis.game?.socket?.emit?.(`system.${globalThis.game.system.id}`, {
+        type: "common-ability-defense-event",
+        targetUserId: authority.id,
+        requesterId,
+        event: wireEvent
+      });
+      handledCommonAbilityDefenseEvents.add(localEventKey);
+      while (handledCommonAbilityDefenseEvents.size > 200) handledCommonAbilityDefenseEvents.delete(handledCommonAbilityDefenseEvents.values().next().value);
+      return [];
+    }
+
+    if (receivedFromSocket && event.defenderAuthorityId && event.defenderAuthorityId !== authority.id) return [];
+    const results = await executeCommonAbilityTrigger({
+      actor: defenderActor,
+      trigger,
+      eventId: event.eventId,
+      context: {
+        eventId: event.eventId,
+        attackId: event.attackId,
+        phase: event.phase,
+        attacker: attackerActor,
+        defender: defenderActor,
+        attackerToken,
+        defenderToken,
+        targetActor: attackerActor,
+        attackItem,
+        actionType: event.actionType,
+        attackMode: event.attackMode,
+        thrownAttack: event.thrownAttack === true,
+        reaction: event.reaction === true,
+        combinedAttack: event.combinedAttack === true,
+        physicalProjectile: event.physicalProjectile === true,
+        attackRoll: event.attackRoll,
+        defenseRoll: event.defenseRoll,
+        defenseType: event.defenseType,
+        comparisonResult: event.comparisonResult,
+        attackDegree: event.attackDegree,
+        defenseDegree: event.defenseDegree,
+        damageApplied: event.damageApplied === true
+      }
+    });
+    handledCommonAbilityDefenseEvents.add(localEventKey);
+    while (handledCommonAbilityDefenseEvents.size > 200) handledCommonAbilityDefenseEvents.delete(handledCommonAbilityDefenseEvents.values().next().value);
+    return results;
+  } finally {
+    pendingCommonAbilityDefenseEvents.delete(localEventKey);
+  }
 }
 
 function updateTouchesPath(changes, path) {
@@ -336,6 +480,11 @@ function registerCommonAbilityTestSocket() {
     if (message?.type === "common-ability-test-response") {
       if (message.requesterId !== game.user?.id) return;
       pendingAbilityTestRequests.get(message.requestId)?.(message.result);
+      return;
+    }
+    if (message?.type === "common-ability-defense-event") {
+      if (message.targetUserId !== game.user?.id || !message.requesterId || !message.event?.eventId) return;
+      await handleCommonAbilityDefenseEvent(message.event, { requesterId: message.requesterId, receivedFromSocket: true });
       return;
     }
     if (message?.type !== "common-ability-test-request" || message.targetUserId !== game.user?.id || !message.requestId || handledAbilityTestRequests.has(message.requestId)) return;

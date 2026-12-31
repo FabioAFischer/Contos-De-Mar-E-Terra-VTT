@@ -35,6 +35,7 @@ const MOVEMENT_DIRECTION_KEYS = new Set(COMMON_ABILITY_MOVEMENT_DIRECTIONS.map((
 const MOVEMENT_KIND_KEYS = new Set(COMMON_ABILITY_MOVEMENT_KINDS.map(({ key }) => key));
 const MOVEMENT_TARGET_MODES = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(({ key }) => key));
 const ABILITY_TRIGGERS = new Set(COMMON_ABILITY_TRIGGERS.map(({ key }) => key));
+const DEFENSE_RESULT_TRIGGERS = new Set(["defenseBlockWon", "defenseDodgeWon"]);
 const EVENT_TARGET_OPERATION_TYPES = new Set(["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"]);
 const CONDITION_KEYS = new Set(CONDITION_DEFINITIONS.map(({ key }) => key));
 const REDUCTION_CHARACTERISTICS = new Map(Object.entries(ARMOR_REDUCTION_RULES));
@@ -1036,6 +1037,11 @@ export async function executeCommonAbilityOperation({ actor, item, operation, co
   operationLocks.add(operationKey);
   try {
     if (operation.trigger && !ABILITY_TRIGGERS.has(operation.trigger)) {
+      notify("InvalidTrigger", { operation: operationLabel(operation) });
+      return null;
+    }
+    if (DEFENSE_RESULT_TRIGGERS.has(operation.trigger)
+      && (operation.type !== "resource" || operation.targetMode !== "self")) {
       notify("InvalidTrigger", { operation: operationLabel(operation) });
       return null;
     }

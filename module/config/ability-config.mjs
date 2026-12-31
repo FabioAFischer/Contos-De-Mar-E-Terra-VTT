@@ -84,6 +84,8 @@ export const COMMON_ABILITY_TRIGGERS = Object.freeze([
   { key: "roundStart", label: "CMET.Ability.Resolutions.Triggers.RoundStart" },
   { key: "turnEnd", label: "CMET.Ability.Resolutions.Triggers.TurnEnd" },
   { key: "attackHit", label: "CMET.Ability.Resolutions.Triggers.AttackHit" },
+  { key: "defenseBlockWon", label: "CMET.Ability.Resolutions.Triggers.DefenseBlockWon" },
+  { key: "defenseDodgeWon", label: "CMET.Ability.Resolutions.Triggers.DefenseDodgeWon" },
   { key: "reaction", label: "CMET.Ability.Resolutions.Triggers.Reaction" }
 ]);
 

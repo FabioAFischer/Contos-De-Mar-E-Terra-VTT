@@ -23,6 +23,9 @@ globalThis.Hooks = {
 let nextDialogResult = "__auto__";
 let nextUpgradeChoice = "1d8";
 let lastDialogOptions = null;
+let lastAbilityUser = null;
+let lastTargetUser = null;
+let lastDefenseEventDispatch = null;
 globalThis.foundry.applications.api.DialogV2.wait = async (options) => {
   lastDialogOptions = options;
   if (nextDialogResult !== "__auto__") {
@@ -47,6 +50,7 @@ const {
   isCommonAbilityTestConfigured,
   reconcileCommonAbilityPassiveEffects,
   registerCommonAbilityHooks,
+  handleCommonAbilityDefenseEvent,
   publishCommonAbilityResolution,
   toggleCommonAbility
 } = await import("../module/services/common-ability-service.mjs");
@@ -585,6 +589,8 @@ test("rolagem avulsa não repete um teste que já é automático na ativação",
 test("resistência do alvo delega a rolagem ao usuário responsável pelo Actor", async () => {
   const abilityUser = { id: "ability-user", isGM: false, active: true };
   const targetUser = { id: "target-owner", isGM: false, active: true };
+  lastAbilityUser = abilityUser;
+  lastTargetUser = targetUser;
   const users = [abilityUser, targetUser];
   users.get = (id) => users.find((entry) => entry.id === id);
   const sourceActor = {
@@ -634,6 +640,9 @@ test("resistência do alvo delega a rolagem ao usuário responsável pelo Actor"
       } else if (message.type === "common-ability-test-response") {
         globalThis.game.user = abilityUser;
         socketHandler(message);
+      } else if (message.type === "common-ability-defense-event") {
+        globalThis.game.user = targetUser;
+        lastDefenseEventDispatch = Promise.resolve(socketHandler(message)).finally(() => { globalThis.game.user = abilityUser; });
       }
     }
   };
@@ -644,6 +653,122 @@ test("resistência do alvo delega a rolagem ao usuário responsável pelo Actor"
   assert.ok(messages.some(({ speaker }) => speaker.actor === targetActor.id));
   delete globalThis.game.users;
   delete globalThis.game.user.targets;
+});
+
+test("resultado final de Bloqueio executa na autoridade do defensor, uma vez, e usa aquisição persistida", async () => {
+  const attackerUser = lastAbilityUser;
+  const defenderUser = lastTargetUser;
+  assert.ok(attackerUser && defenderUser, "o teste de socket anterior deve registrar os usuários de teste");
+  globalThis.game.users = [attackerUser, defenderUser];
+  globalThis.game.user = attackerUser;
+  const attackerActor = {
+    id: "defense-event-attacker", uuid: "Actor.defense-event-attacker", name: "Atacante", isOwner: false,
+    testUserPermission: (user) => user.id === attackerUser.id
+  };
+  const defenderActor = {
+    id: "defense-event-defender", uuid: "Actor.defense-event-defender", name: "Defensor", isOwner: false,
+    system: { resources: { vida: { value: 5 } }, attributes: { fisico: { value: 0 }, mental: { value: 0 } } },
+    items: { contents: [] }, flags: {},
+    testUserPermission: (user) => user.id === defenderUser.id,
+    getFlag(_scope, key) { return this.flags[key] ?? null; },
+    async setFlag(_scope, key, value) { this.flags[key] = structuredClone(value); },
+    async update(data) { this.system.resources.vida.value = data["system.resources.vida.value"]; }
+  };
+  const { item } = commonAbility({
+    activationType: "passiva", active: true,
+    upgradeDefinitions: [{ id: "yokei-recovery", name: "Recuperação de Yokei" }],
+    acquiredUpgradeIds: [], upgradeChoices: [],
+    manualResolutions: [
+      { id: "yokei-base", name: "Recuperação base", type: "resource", executionGroup: "Yokei", trigger: "defenseBlockWon", resourceKey: "vida", direction: "recover", amount: 2, targetMode: "self", maxUses: 1, usesReset: "roundStart" },
+      { id: "yokei-upgrade", name: "Aprimoramento", type: "resource", executionGroup: "Yokei", trigger: "defenseBlockWon", resourceKey: "vida", direction: "recover", amount: 1, targetMode: "self", maxUses: 1, usesReset: "roundStart", requiresAcquiredUpgrade: true, upgradeId: "yokei-recovery" }
+    ]
+  });
+  item.uuid = `${defenderActor.uuid}.Item.dakyukato-copy`;
+  item.parent = defenderActor;
+  defenderActor.items.contents.push(item);
+  const attackerToken = { uuid: "Scene.scene-1.Token.attack", actor: attackerActor };
+  const defenderToken = { uuid: "Scene.scene-1.Token.defend", actor: defenderActor };
+  const docs = new Map([
+    [attackerActor.uuid, attackerActor], [defenderActor.uuid, defenderActor],
+    [attackerToken.uuid, attackerToken], [defenderToken.uuid, defenderToken], [item.uuid, item]
+  ]);
+  globalThis.fromUuid = async (uuid) => docs.get(uuid) ?? null;
+  globalThis.ChatMessage = { getSpeaker: ({ actor }) => ({ actor: actor.id }), create: async () => ({}) };
+  const event = {
+    eventType: "attackDefenseResolved", eventId: "attack-once:token-defend", attackId: "attack-once", phase: "afterDamage",
+    attackerActor, attackerActorUuid: attackerActor.uuid, attackerToken, attackerTokenUuid: attackerToken.uuid,
+    defenderActor, defenderActorUuid: defenderActor.uuid, defenderToken, defenderTokenUuid: defenderToken.uuid,
+    attackItem: null, attackItemUuid: null, defenseType: "block", attackRoll: { success: true, degree: "normalSuccess" },
+    defenseRoll: { success: true, degree: "normalSuccess" }, comparisonResult: { winner: "defense", reason: "absoluteTie" },
+    attackerAuthorityId: attackerUser.id, defenderAuthorityId: defenderUser.id, damageApplied: false
+  };
+  const defenseHook = testHookListeners.get("cmetCombatDefenseResolved")?.at(-1);
+  assert.equal(typeof defenseHook, "function");
+  await defenseHook(event);
+  await lastDefenseEventDispatch;
+  assert.equal(defenderActor.system.resources.vida.value, 7);
+  assert.equal(defenderActor.flags.commonAbilityUses[`common-ability:${item.uuid}:yokei-base`].remaining, 0);
+  assert.equal(defenderActor.flags.commonAbilityUses[`common-ability:${item.uuid}:yokei-upgrade`], undefined);
+
+  await defenseHook(event);
+  assert.equal(defenderActor.system.resources.vida.value, 7, "o mesmo evento não recupera Vida novamente");
+
+  defenderActor.flags.commonAbilityUses = {};
+  defenderActor.flags.commonAbilityTriggerEvents = [];
+  item.system.acquiredUpgradeIds = ["yokei-recovery"];
+  const upgradedEvent = { ...event, eventId: "attack-next:token-defend", attackId: "attack-next" };
+  await defenseHook(upgradedEvent);
+  await lastDefenseEventDispatch;
+  assert.equal(defenderActor.system.resources.vida.value, 10, "o aprimoramento adquirido acrescenta +1 ao efeito base");
+
+  defenderActor.items.contents = [];
+  const notAcquiredEvent = { ...event, eventId: "attack-without-embedded-ability:token-defend", attackId: "attack-without-embedded-ability" };
+  await defenseHook(notAcquiredEvent);
+  await lastDefenseEventDispatch;
+  assert.equal(defenderActor.system.resources.vida.value, 10, "Item de compêndio fora dos Items do Actor não é executado como adquirido");
+});
+
+test("evento de defesa é ignorado quando o solicitante não tem permissão no Actor atacante", async () => {
+  const unauthorized = { id: "unauthorized", isGM: false, active: true };
+  const attackerActor = { id: "attacker-denied", uuid: "Actor.attacker-denied", testUserPermission: () => false };
+  const defenderActor = { id: "defender-denied", uuid: "Actor.defender-denied", isOwner: true, items: { contents: [] }, testUserPermission: () => true };
+  globalThis.game.user = unauthorized;
+  globalThis.game.users = [unauthorized];
+  const event = {
+    eventType: "attackDefenseResolved", eventId: "attack-denied:token", phase: "afterDamage", defenseType: "block",
+    comparisonResult: { winner: "defense" }, attackerActor, defenderActor
+  };
+  assert.deepEqual(await handleCommonAbilityDefenseEvent(event), []);
+});
+
+test("roundStart restaura usos para todos os Combatants, não apenas quem começa a rodada", async () => {
+  const owner = { id: "round-owner", isGM: false, active: true };
+  globalThis.game.user = owner;
+  globalThis.game.users = [owner];
+  const actors = ["first", "second"].map((id) => {
+    const actor = {
+      id: `round-${id}`, uuid: `Actor.round-${id}`, isOwner: true, flags: {}, items: { contents: [] },
+      testUserPermission: () => true,
+      getFlag(_scope, key) { return this.flags[key] ?? null; },
+      async setFlag(_scope, key, value) { this.flags[key] = structuredClone(value); }
+    };
+    const item = {
+      id: `ability-${id}`, uuid: `${actor.uuid}.Item.ability-${id}`, type: "habilidade", parent: actor,
+      system: { manualResolutions: [{ id: "per-round", name: "Por rodada", type: "resource", trigger: "defenseBlockWon", maxUses: 1, usesReset: "roundStart" }] }
+    };
+    actor.items.contents.push(item);
+    actor.flags.commonAbilityUses = { [`common-ability:${item.uuid}:per-round`]: { max: 1, remaining: 0 } };
+    return actor;
+  });
+  const combatants = new Map(actors.map((actor, index) => [`combatant-${index}`, { id: `combatant-${index}`, actor }]));
+  const combat = { id: "round-combat", combatants };
+  const turnChange = testHookListeners.get("combatTurnChange")?.at(-1);
+  assert.equal(typeof turnChange, "function");
+  await turnChange(combat, { combatantId: "combatant-1", round: 1, turn: 1 }, { combatantId: "combatant-0", round: 2, turn: 0 });
+  for (const actor of actors) {
+    const item = actor.items.contents[0];
+    assert.equal(actor.flags.commonAbilityUses[`common-ability:${item.uuid}:per-round`].remaining, 1);
+  }
 });
 
 test("alvo obrigatório ausente interrompe antes da rolagem e dos efeitos", async () => {
