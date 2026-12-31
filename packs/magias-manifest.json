@@ -1,0 +1,25 @@
+{
+  "sourceFile": "Lista De Magia.docx",
+  "driveDocumentId": "1xl2e78c1mAWlVMrlI2Iz8vNiwx-RdtMPJXE8T_30fm0",
+  "driveComparedAt": "2026-12-31",
+  "sourceHeaderBlocks": 160,
+  "completeSourceBlocks": 159,
+  "emptyTemplateBlocksExcluded": 1,
+  "duplicateBlocksExcluded": ["Poça corrosiva", "Jorro de tártaro", "Fleuma envenenada", "Veneno alado"],
+  "uniqueImportCount": 155,
+  "schools": ["Abjuração", "Adivinhação", "Encantamento", "Evocação", "Ilusão", "Invocação", "Necromancia", "Restauração", "Ritual", "Transmutação"],
+  "driveComparison": "Os 159 blocos preenchidos do Drive contêm os mesmos quatro títulos duplicados encontrados no DOCX. Os demais campos dos registros repetidos são idênticos. Não há divergência textual adicional nos registros completos; o arquivo anexado continua sendo a fonte canônica.",
+  "fieldMapping": {
+    "Tipo": "system.school",
+    "Custo": "system.manaCost (valor numérico) e costText preservado apenas nesta fonte",
+    "Conjuração": "system.casting.details; componentes explícitos também mapeados para booleanos",
+    "Material": "system.casting.materialDescription",
+    "Alvo": "system.target (texto literal, independente de Alcance)",
+    "Alcance": "system.range (texto literal, independente de Alvo)",
+    "Concentração": "system.concentration (texto literal)",
+    "Duração": "system.duration (texto literal)",
+    "Descrição": "system.description",
+    "Efeito": "system.effect e mechanics.effects/manual quando não suportado",
+    "Aprimorar": "system.upgrade e mechanics.upgrades"
+  }
+}

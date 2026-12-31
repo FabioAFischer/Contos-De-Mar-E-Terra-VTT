@@ -46,6 +46,14 @@
       "path": "packs/habilidades-da",
       "type": "Item",
       "private": false
+    },
+    {
+      "name": "magias",
+      "label": "Magias",
+      "system": "contos-de-mar-e-terra",
+      "path": "packs/magias",
+      "type": "Item",
+      "private": false
     }
   ],
   "documentTypes": {
