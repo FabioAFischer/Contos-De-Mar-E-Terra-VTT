@@ -128,6 +128,7 @@ test("o modelo comum adiciona resoluções sem alterar o custo legado", () => {
   assert.match(habilidadeData, /maxUses: new NumberField/);
   assert.match(habilidadeData, /modifierSkill: new StringField/);
   assert.match(habilidadeData, /attackItemId: text\(\)/);
+  assert.match(habilidadeData, /confirmBeforeExecution: new BooleanField/);
 });
 
 test("grupos executam em ordem e param no primeiro erro sem continuar efeitos", async () => {
@@ -146,6 +147,32 @@ test("grupos executam em ordem e param no primeiro erro sem continuar efeitos", 
   assert.deepEqual(result.pending.map(({ id }) => id), ["last"]);
   assert.equal(messages.length, 2);
   assert.match(messages.at(-1).content, /GroupStopped/);
+});
+
+test("uma confirmação manual pode cancelar ou liberar somente as operações seguintes do grupo", async () => {
+  const source = actor(4);
+  const item = ability(source, [
+    { id: "precondition", name: "Confirmar pré-condições", type: "manual", executionGroup: "cura", confirmBeforeExecution: true, description: "Confirme que a ação foi paga e o material foi consumido." },
+    { id: "heal", name: "Recuperar Vida", type: "resource", executionGroup: "cura", resourceKey: "vida", direction: "recover", amount: 3, targetMode: "self" }
+  ]);
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => ({}) };
+  let answer = false;
+  let confirmationCount = 0;
+  globalThis.foundry.applications.api.DialogV2.confirm = async (config) => {
+    confirmationCount++;
+    assert.match(config.content, /ação foi paga/);
+    return answer;
+  };
+
+  const cancelled = await executeCommonAbilityGroup({ actor: source, item, groupName: "cura" });
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(source.system.resources.vida.value, 4);
+
+  answer = true;
+  const completed = await executeCommonAbilityGroup({ actor: source, item, groupName: "cura" });
+  assert.equal(completed.status, "completed");
+  assert.equal(source.system.resources.vida.value, 7);
+  assert.equal(confirmationCount, 2);
 });
 
 test("cargas por operação são persistidas e a segunda execução é impedida", async () => {

@@ -78,6 +78,7 @@ function prepareResolution(resolution, index, weapons = []) {
     movementKind: resolution.movementKind || "voluntary",
     movementCheckRequired: resolution.movementCheckRequired === true,
     movementCheckDescription: resolution.movementCheckDescription || "",
+    confirmBeforeExecution: resolution.confirmBeforeExecution === true,
     description: resolution.description || ""
   };
   const condition = CONDITION_DEFINITIONS.find(({ key }) => key === normalized.conditionKey);

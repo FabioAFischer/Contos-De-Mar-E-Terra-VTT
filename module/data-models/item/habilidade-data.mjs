@@ -76,6 +76,7 @@ const createManualResolution = () => new SchemaField({
   movementKind: new StringField({ initial: "voluntary", choices: COMMON_ABILITY_MOVEMENT_KINDS.map(({ key }) => key) }),
   movementCheckRequired: new BooleanField({ initial: false }),
   movementCheckDescription: text(),
+  confirmBeforeExecution: new BooleanField({ initial: false }),
   description: text()
 });
 
