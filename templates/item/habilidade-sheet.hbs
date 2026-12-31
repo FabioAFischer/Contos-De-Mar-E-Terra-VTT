@@ -96,6 +96,7 @@
             {{else if (eq type "conditionRemove")}}
               <label>{{localize "CMET.Ability.Resolutions.Condition"}}<select name="system.manualResolutions.{{index}}.conditionKey"><option value="">{{localize "CMET.Ability.Resolutions.SelectCondition"}}</option>{{#each conditionOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{localizedLabel}}</option>{{/each}}</select></label>
             {{else}}
+              <label class="cmet-config-check"><input name="system.manualResolutions.{{index}}.confirmBeforeExecution" type="checkbox" {{#if confirmBeforeExecution}}checked{{/if}} />{{localize "CMET.Ability.Resolutions.ConfirmBeforeExecution"}}</label>
               <label>{{localize "CMET.Ability.Resolutions.ManualInstructions"}}<textarea name="system.manualResolutions.{{index}}.description">{{description}}</textarea></label>
             {{/if}}
             {{#if showTarget}}

@@ -516,6 +516,7 @@
         "Operation": "Operation",
         "Result": "Result",
         "ManualInstructions": "Manual instruction",
+        "ConfirmBeforeExecution": "Ask for confirmation before continuing the group",
         "MoveUp": "Move up",
         "MoveDown": "Move down",
         "Remove": "Remove resolution",

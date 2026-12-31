@@ -525,6 +525,7 @@
         "Operation": "Operação",
         "Result": "Resultado",
         "ManualInstructions": "Instrução manual",
+        "ConfirmBeforeExecution": "Pedir confirmação antes de continuar o grupo",
         "MoveUp": "Mover para cima",
         "MoveDown": "Mover para baixo",
         "Remove": "Remover resolução",

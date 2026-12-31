@@ -11,9 +11,23 @@ import {
   COMMON_ABILITY_TEST_TYPES,
   COMMON_ABILITY_TEST_ACTORS,
   COMMON_ABILITY_TEST_METHODS,
-  COMMON_ABILITY_USE_RESETS
+  COMMON_ABILITY_USE_RESETS,
+  COMMON_ABILITY_TARGET_MODES,
+  COMMON_ABILITY_RELATIONS,
+  COMMON_ABILITY_ATTACK_TYPES,
+  COMMON_ABILITY_ATTACK_MODES,
+  COMMON_ABILITY_MOVEMENT_DIRECTIONS,
+  COMMON_ABILITY_MOVEMENT_KINDS,
+  COMMON_ABILITY_MOVEMENT_TARGET_MODES,
+  COMMON_ABILITY_RESOURCE_KEYS,
+  COMMON_ABILITY_RESOURCE_DIRECTIONS,
+  COMMON_ABILITY_MODIFIER_MODES,
+  COMMON_ABILITY_DURATION_UNITS
 } from "../module/config/ability-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SYSTEM_ID } from "../module/config/constants.mjs";
+import { ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../module/config/armor-config.mjs";
+import { CONDITION_DEFINITIONS } from "../module/config/condition-config.mjs";
+import { DAMAGE_NATURES, DAMAGE_TYPES, WEAPON_COMBAT_SKILLS } from "../module/config/weapon-config.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = resolve(root, "packs/habilidades-comuns.db");
@@ -47,6 +61,22 @@ const testActorKeys = new Set(COMMON_ABILITY_TEST_ACTORS.map(({ key }) => key));
 const testMethodKeys = new Set(COMMON_ABILITY_TEST_METHODS.map(({ key }) => key));
 const useResetKeys = new Set(COMMON_ABILITY_USE_RESETS.map(({ key }) => key));
 const skillKeys = new Set(ATTRIBUTE_DEFINITIONS.flatMap(({ skills }) => skills));
+const targetModeKeys = new Set(COMMON_ABILITY_TARGET_MODES.map(({ key }) => key));
+const relationKeys = new Set(COMMON_ABILITY_RELATIONS.map(({ key }) => key));
+const attackTypeKeys = new Set(COMMON_ABILITY_ATTACK_TYPES.map(({ key }) => key));
+const attackModeKeys = new Set(COMMON_ABILITY_ATTACK_MODES.map(({ key }) => key));
+const movementDirectionKeys = new Set(COMMON_ABILITY_MOVEMENT_DIRECTIONS.map(({ key }) => key));
+const movementKindKeys = new Set(COMMON_ABILITY_MOVEMENT_KINDS.map(({ key }) => key));
+const movementTargetModeKeys = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(({ key }) => key));
+const resourceKeys = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
+const resourceDirectionKeys = new Set(COMMON_ABILITY_RESOURCE_DIRECTIONS.map(({ key }) => key));
+const modifierModeKeys = new Set(COMMON_ABILITY_MODIFIER_MODES.map(({ key }) => key));
+const durationUnitKeys = new Set(COMMON_ABILITY_DURATION_UNITS.map(({ key }) => key));
+const damageNatureKeys = new Set(DAMAGE_NATURES.map(({ key }) => key));
+const damageTypeKeys = new Set(DAMAGE_TYPES.map(({ key }) => key));
+const armorElementKeys = new Set(ARMOR_ELEMENTS.map(({ key }) => key));
+const conditionByKey = new Map(CONDITION_DEFINITIONS.map((entry) => [entry.key, entry]));
+const weaponSkillKeys = new Set(WEAPON_COMBAT_SKILLS.map(({ key }) => key));
 
 function parseJsonLines(text, path) {
   return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line, index) => {
@@ -173,6 +203,103 @@ function validateSourceItems(items, manifest) {
   return importable;
 }
 
+function validSimpleFormula(value) {
+  const formula = String(value ?? "").replaceAll(" ", "");
+  return /^\d+$/.test(formula) || /^(?:\d+)?d\d+(?:[+-]\d+)?$/i.test(formula);
+}
+
+function validateTargetFields(item, resolution, allowedModes = targetModeKeys) {
+  const mode = resolution.targetMode ?? "self";
+  const relation = resolution.targetRelation ?? "any";
+  const range = Number(resolution.targetRange ?? 0);
+  if (!allowedModes.has(mode)) throw new Error(`Modo de alvo inválido em ${item.name} (${resolution.name}): ${mode}.`);
+  if (!relationKeys.has(relation)) throw new Error(`Relação de alvo inválida em ${item.name} (${resolution.name}): ${relation}.`);
+  if (!Number.isInteger(range) || range < 0) throw new Error(`Alcance de alvo inválido em ${item.name} (${resolution.name}).`);
+}
+
+function validateStructuredResolution(item, resolution) {
+  const fail = (field, detail = "ausente ou inválido") => {
+    throw new Error(`${field} ${detail} em ${item.name} (${resolution.name}).`);
+  };
+  const type = resolution.type;
+  if (type === "effectRoll") {
+    if (!validSimpleFormula(resolution.formula)) fail("Fórmula de rolagem");
+    return;
+  }
+  if (["damage", "resource", "damageReduction", "modifier", "attack", "conditionAdd", "conditionRemove"].includes(type)) {
+    validateTargetFields(item, resolution);
+  }
+  if (type === "damage") {
+    if (!validSimpleFormula(resolution.formula)) fail("Fórmula de dano");
+    if (!damageNatureKeys.has(resolution.nature)) fail("Natureza do dano");
+    if (!damageTypeKeys.has(resolution.damageType)) fail("Tipo de dano");
+    return;
+  }
+  if (type === "resource") {
+    if (!resourceKeys.has(resolution.resourceKey)) fail("Recurso");
+    if (!resourceDirectionKeys.has(resolution.direction)) fail("Direção do recurso");
+    const hasFormula = String(resolution.formula ?? "").trim().length > 0;
+    if (hasFormula ? !validSimpleFormula(resolution.formula) : !(Number.isInteger(Number(resolution.amount)) && Number(resolution.amount) > 0)) fail("Quantidade do recurso");
+    return;
+  }
+  if (type === "damageReduction") {
+    const definition = ARMOR_REDUCTION_RULES[resolution.reductionCharacteristic];
+    if (!definition) fail("Característica de redução");
+    if (!Number.isInteger(Number(resolution.reductionValue)) || Number(resolution.reductionValue) <= 0) fail("Valor de redução");
+    if (definition.targetRequired && !armorElementKeys.has(resolution.reductionTarget)) fail("Alvo de redução");
+    if (item.typeText && activationTypeFor(item.typeText) !== "passiva") {
+      const duration = Number(resolution.durationValue ?? resolution.durationTurns);
+      if (!Number.isInteger(duration) || duration <= 0 || !durationUnitKeys.has(resolution.durationUnit ?? "turns")) fail("Duração da redução");
+    }
+    return;
+  }
+  if (type === "modifier") {
+    if (!skillKeys.has(resolution.modifierSkill)) fail("Perícia do modificador");
+    if (!modifierModeKeys.has(resolution.modifierMode ?? "add")) fail("Modo do modificador");
+    if ((resolution.modifierMode ?? "add") === "add" && (!Number.isInteger(Number(resolution.modifierValue)) || Number(resolution.modifierValue) === 0)) fail("Valor do modificador");
+    if (item.typeText && activationTypeFor(item.typeText) !== "passiva") {
+      const duration = Number(resolution.durationValue ?? resolution.durationTurns);
+      if (!Number.isInteger(duration) || duration <= 0 || !durationUnitKeys.has(resolution.durationUnit ?? "turns")) fail("Duração do modificador");
+    }
+    return;
+  }
+  if (type === "attack") {
+    if (!attackTypeKeys.has(resolution.attackType)) fail("Tipo de ataque");
+    if (!attackModeKeys.has(resolution.attackMode ?? "normal")) fail("Modo de ataque");
+    if (resolution.attackType === "natural") {
+      if (!weaponSkillKeys.has(resolution.attackSkill)) fail("Perícia do ataque natural");
+      if (!validSimpleFormula(resolution.attackDamageFormula)) fail("Fórmula do ataque natural");
+    } else if (typeof resolution.attackItemId !== "string" || !resolution.attackItemId.trim()) fail("ID da arma");
+    return;
+  }
+  if (type === "movement") {
+    validateTargetFields(item, resolution, movementTargetModeKeys);
+    if (!movementDirectionKeys.has(resolution.movementDirection ?? "manual")) fail("Direção do movimento");
+    if (!movementKindKeys.has(resolution.movementKind ?? "voluntary")) fail("Tipo de movimento");
+    const hasFormula = String(resolution.formula ?? "").trim().length > 0;
+    if (hasFormula ? !validSimpleFormula(resolution.formula) : !(Number.isInteger(Number(resolution.movementSpaces)) && Number(resolution.movementSpaces) > 0)) fail("Distância do movimento");
+    return;
+  }
+  if (type === "conditionAdd" || type === "conditionRemove") {
+    const definition = conditionByKey.get(resolution.conditionKey);
+    if (!definition) fail("Condição");
+    if (type === "conditionAdd") {
+      if (definition.automated !== true || definition.manual === true) fail("Condição sem serviço de efeito automático");
+      for (const field of definition.parameters ?? []) {
+        if (field === "uses" && !(Number(resolution.uses) > 0)) fail("Quantidade de usos da condição");
+        if (field === "stage" && !resolution.stage) fail("Estágio da condição");
+        if (field === "region" && !resolution.region) fail("Região da condição");
+        if (field === "origin" && !resolution.fearOrigin) fail("Origem da condição");
+        if (field === "grappler" && !resolution.grappler) fail("Agarrador da condição");
+      }
+      if (!Number.isInteger(Number(resolution.durationTurns ?? 0)) || Number(resolution.durationTurns ?? 0) < 0) fail("Duração da condição");
+    } else {
+      const matchingSourceCondition = (item.manualResolutions ?? []).some((entry) => entry.type === "conditionAdd" && entry.conditionKey === resolution.conditionKey);
+      if (!matchingSourceCondition) fail("Origem da condição removida não corresponde a uma aplicação desta habilidade");
+    }
+  }
+}
+
 function validateSourceResolutions(item) {
   const resolutions = item.manualResolutions;
   if (!Array.isArray(resolutions) || !resolutions.length) {
@@ -205,7 +332,11 @@ function validateSourceResolutions(item) {
     if (resolution.type === "manual" && (typeof resolution.description !== "string" || !resolution.description.trim())) {
       throw new Error(`Instruções manuais vazias em ${item.name} (${resolution.name}).`);
     }
+    if (resolution.confirmBeforeExecution !== undefined && typeof resolution.confirmBeforeExecution !== "boolean") {
+      throw new Error(`Confirmação manual inválida em ${item.name} (${resolution.name}).`);
+    }
     if (resolution.type !== "manual") {
+      validateStructuredResolution(item, resolution);
       const { id: _id, name: _name, executionGroup: _group, description: _description, maxUses: _maxUses, usesReset: _usesReset, ...effect } = resolution;
       const signature = JSON.stringify(effect);
       if (mechanicalSignatures.has(signature)) throw new Error(`Efeito estruturado duplicado em ${item.name}.`);
@@ -239,8 +370,28 @@ function validateSourceResolutions(item) {
   }
 
   if (resolutions.some(({ type }) => type === "manual")
-    && (!item.resolutionReview || !Array.isArray(item.resolutionReview.reasons) || !item.resolutionReview.reasons.some((reason) => String(reason).trim()))) {
-    throw new Error(`${item.name} tem resolução manual sem sinalização para revisão.`);
+    && (!item.resolutionReview || !Array.isArray(item.resolutionReview.manualOperations))) {
+    throw new Error(`${item.name} tem resolução manual sem motivo por operação.`);
+  }
+  const manualOperations = resolutions.filter(({ type }) => type === "manual");
+  const reviewedManual = item.resolutionReview?.manualOperations ?? [];
+  if (manualOperations.length !== reviewedManual.length
+    || manualOperations.some((operation) => !reviewedManual.some((entry) => entry.id === operation.id
+      && typeof entry.reason === "string"
+      && entry.reason.trim().length >= 50
+      && !/efeito complexo|precisa ser resolvido manualmente/i.test(entry.reason)))) {
+    throw new Error(`${item.name} precisa de um motivo específico para cada resolução manual.`);
+  }
+  const expectedStatus = manualOperations.length === 0
+    ? "structured"
+    : manualOperations.length === resolutions.length ? "manual" : "mixed";
+  if (item.resolutionReview?.status !== expectedStatus) {
+    throw new Error(`Classificação de automação incompatível em ${item.name}: esperado ${expectedStatus}.`);
+  }
+  if (manualOperations.length > 0 && (!Array.isArray(item.resolutionReview?.reasons)
+    || item.resolutionReview.reasons.length !== manualOperations.length
+    || item.resolutionReview.manualOperations.some(({ reason }) => !item.resolutionReview.reasons.includes(reason)))) {
+    throw new Error(`${item.name} precisa preservar todos os motivos manuais no resumo de revisão.`);
   }
 }
 

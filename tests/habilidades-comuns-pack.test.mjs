@@ -90,7 +90,7 @@ test("campos literais são preservados, custos numéricos continuam compatíveis
   }
 });
 
-test("251 habilidades têm resolução útil, grupos válidos, identificadores únicos e nenhuma operação executável duplicada", () => {
+test("251 habilidades têm operações válidas, motivos manuais por resolução e nenhuma operação duplicada", () => {
   for (const source of sourceItems.filter(({ importable }) => importable)) {
     const item = byName.get(source.name);
     const ids = item.system.manualResolutions.map(({ id }) => id);
@@ -99,14 +99,20 @@ test("251 habilidades têm resolução útil, grupos válidos, identificadores �
     assert.equal(new Set(names).size, names.length, `${item.name}: nomes repetidos`);
     assert.ok(item.system.manualResolutions.every(({ executionGroup, trigger }) => executionGroup && ["activation", "reaction", "combatStart", "turnStart", "roundStart", "turnEnd", "attackHit"].includes(trigger)));
     assert.ok(item.system.manualResolutions.every(({ type, description }) => type !== "manual" || description.trim()), `${item.name}: resolução manual vazia`);
+    assert.ok(item.system.manualResolutions.every(({ confirmBeforeExecution }) => confirmBeforeExecution === undefined || typeof confirmBeforeExecution === "boolean"), item.name);
     const structured = item.system.manualResolutions.filter(({ type }) => type !== "manual");
     const signatures = structured.map(({ id, name, executionGroup, description, maxUses, usesReset, ...operation }) => JSON.stringify(operation));
     assert.equal(new Set(signatures).size, signatures.length, `${item.name}: efeito estruturado duplicado`);
     assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.status, source.resolutionReview.status);
+    const manual = item.system.manualResolutions.filter(({ type }) => type === "manual");
+    const reasons = item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.manualOperations;
+    assert.equal(reasons.length, manual.length, `${item.name}: quantidade de motivos manuais`);
+    assert.deepEqual(new Set(reasons.map(({ id }) => id)), new Set(manual.map(({ id }) => id)), `${item.name}: IDs dos motivos manuais`);
+    assert.ok(reasons.every(({ reason }) => reason.length >= 50 && !/efeito complexo|precisa ser resolvido manualmente/i.test(reason)), `${item.name}: motivo genérico`);
   }
 });
 
-test("reduções passivas usam o checkmark existente; demais efeitos passivos seguem manuais", () => {
+test("as operações persistentes de passivas usam apenas o checkmark compatível", () => {
   const body = byName.get("Corpo Condicionado");
   assert.equal(body.system.manualResolutions[0].type, "damageReduction");
   assert.equal(body.system.manualResolutions[0].reductionCharacteristic, "absorcao");
@@ -135,6 +141,81 @@ test("testes explícitos usam perícias e grupos do executor; habilidades reativ
   assert.match(actorSheet, /showManualResolutionGroups/);
   assert.match(actorTemplate, /data-action="execute-common-ability-group" data-group-name="\{\{name\}\}" data-item-id="\{\{\.\.\/id\}\}"/);
   assert.match(actorTemplate, /CMET\.Ability\.Actions\.ResolveManually/);
+});
+
+test("efeitos com parâmetros suportados usam operações estruturadas sem repetir o efeito em instruções manuais", () => {
+  const discourse = byName.get("Discurso Inspirador");
+  const discourseCondition = discourse.system.manualResolutions.find(({ type }) => type === "conditionAdd");
+  assert.equal(discourseCondition.conditionKey, "inspirado");
+  assert.equal(discourseCondition.uses, 3);
+  assert.equal(discourseCondition.executionGroup, discourse.system.testSuccessGroup);
+  assert.ok(discourse.system.manualResolutions.some(({ type, confirmBeforeExecution }) => type === "manual" && confirmBeforeExecution === true));
+
+  const treatment = byName.get("Atendimento de Combate");
+  const healing = treatment.system.manualResolutions.find(({ type }) => type === "resource");
+  assert.equal(healing.formula, "1d6");
+  assert.equal(healing.resourceKey, "vida");
+  assert.equal(healing.direction, "recover");
+  assert.equal(healing.targetRange, 1);
+  assert.equal(healing.executionGroup, treatment.system.testSuccessGroup);
+  assert.ok(treatment.system.manualResolutions.some(({ type, confirmBeforeExecution }) => type === "manual" && confirmBeforeExecution === true));
+
+  const spark = byName.get("Última Centelha");
+  const sparkDamage = spark.system.manualResolutions.find(({ type }) => type === "damage");
+  assert.equal(sparkDamage.formula, "1d6");
+  assert.equal(sparkDamage.nature, "magical");
+  assert.equal(sparkDamage.damageType, "impactoMagico");
+  assert.equal(sparkDamage.targetRange, 5);
+  assert.notEqual(sparkDamage.executionGroup, spark.system.manualResolutions.find(({ name }) => name === "Teste de Magia e requisitos").executionGroup);
+
+  const blessing = byName.get("Bênção Divina");
+  const renewal = blessing.system.manualResolutions.find(({ name }) => name === "Vida — Renovação: recuperar 1d6");
+  assert.equal(renewal?.type, "resource");
+  assert.equal(renewal?.targetRange, 5);
+  assert.notEqual(renewal?.executionGroup, blessing.system.manualResolutions.find(({ name }) => name === "Outras manifestações — resolução manual").executionGroup);
+
+  const breathing = byName.get("Respiração de Aço — aprimoramento de Ímpeto Sangrento");
+  const breathingHeal = breathing.system.manualResolutions.find(({ type }) => type === "resource");
+  assert.equal(breathingHeal?.formula, "2d6");
+  assert.equal(breathingHeal?.targetMode, "self");
+
+  const tricks = byName.get("Bolso de Truques");
+  const silence = tricks.system.manualResolutions.find(({ name }) => name === "Aplicar Silenciado");
+  assert.equal(silence?.type, "conditionAdd");
+  assert.equal(silence?.conditionKey, "silenciado");
+  assert.equal(silence?.durationTurns, 0);
+  assert.ok(tricks.system.manualResolutions.some(({ name }) => name === "Encerrar Silenciado no fim do próximo turno"));
+
+  const pantheon = byName.get("Intervenção do Panteão");
+  const stormDamage = pantheon.system.manualResolutions.find(({ name }) => name === "Descarga elétrica — 1d6");
+  assert.equal(stormDamage?.type, "damage");
+  assert.equal(stormDamage?.formula, "1d6");
+  assert.equal(stormDamage?.damageType, "raio");
+  assert.equal(stormDamage?.targetRange, 5);
+
+  const clamor = byName.get("Clamor Divino");
+  const convocacao = clamor.system.manualResolutions.find(({ name }) => name === "Convocação: deslocar 1 espaço");
+  const repulsao = clamor.system.manualResolutions.find(({ name }) => name === "Repulsão: deslocar 1 espaço");
+  assert.equal(convocacao?.type, "movement");
+  assert.equal(convocacao?.movementDirection, "toward");
+  assert.equal(convocacao?.movementKind, "forced");
+  assert.equal(repulsao?.movementDirection, "away");
+  assert.equal(repulsao?.movementSpaces, 1);
+
+  const waterFlow = blessing.system.manualResolutions.find(({ name }) => name === "Reposicionar 1 espaço");
+  assert.equal(waterFlow?.type, "movement");
+  assert.equal(waterFlow?.targetMode, "self");
+  assert.equal(waterFlow?.movementDirection, "manual");
+  assert.equal(waterFlow?.movementSpaces, 1);
+
+  for (const item of [discourse, treatment, spark, blessing, breathing, tricks, pantheon, clamor]) {
+    const structuredGroups = new Set(item.system.manualResolutions.filter(({ type }) => type !== "manual").map(({ executionGroup }) => executionGroup));
+    for (const operation of item.system.manualResolutions.filter(({ type }) => type === "manual")) {
+      if (!structuredGroups.has(operation.executionGroup)) continue;
+      assert.ok(operation.description.trim(), `${item.name}/${operation.name}: instrução manual vazia`);
+      assert.ok(operation.confirmBeforeExecution || /aprimoramento|teste|fora de combate|outras manifesta|encerrar|turno|duração/i.test(operation.name + operation.description), `${item.name}/${operation.name}: instrução não contextualizada`);
+    }
+  }
 });
 
 test("gatilhos reativos, limites suportados e aprimoramentos em momentos distintos ficam explícitos", () => {
@@ -166,7 +247,10 @@ test("gatilhos reativos, limites suportados e aprimoramentos em momentos distint
   assert.equal(new Set(rematerialization.map(({ executionGroup }) => executionGroup)).size, rematerialization.length);
 
   for (const name of ["Concentração Arcana", "Conjuração Paralela", "Fingir de Morto", "Rei dos Ladrões", "Jogo de Cintura", "Tomar Fôlego", "Aceleração de Espaço-Tempo", "Chuva de Meteoros"]) {
-    assert.ok(byName.get(name).flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.reasons.some((reason) => reason.includes("por cena")), name);
+    const review = byName.get(name).flags["contos-de-mar-e-terra"].commonAbilityResolutionReview;
+    assert.equal(review.status, "manual", name);
+    assert.ok(review.manualOperations.length > 0, name);
+    assert.ok(review.manualOperations.every(({ reason }) => reason.length >= 50 && !/efeito complexo|precisa ser resolvido manualmente/i.test(reason)), name);
   }
 });
 

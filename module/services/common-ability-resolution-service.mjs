@@ -790,6 +790,17 @@ async function executeMovement({ actor, item, operation, confirmOtherActors = tr
 
 async function executeManual({ actor, item, operation }) {
   const instructions = text(operation.description) || localize("CMET.Ability.Chat.NoAutomaticEffects");
+  if (operation.confirmBeforeExecution === true) {
+    const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
+    if (typeof DialogV2?.confirm !== "function") return { operation, cancelled: true };
+    const confirmed = await DialogV2.confirm({
+      window: { title: operationLabel(operation) },
+      content: `<p>${escape(instructions)}</p>`,
+      yes: { label: localize("CMET.Ability.Actions.Confirm") },
+      no: { label: localize("CMET.Ability.Actions.Cancel") }
+    });
+    if (!confirmed) return { operation, cancelled: true };
+  }
   const content = `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}<p><strong>${escape(localize("CMET.Ability.Resolutions.ManualInstructions"))}:</strong> ${escape(instructions)}</p></article>`;
   await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content });
   return { operation, manual: true };
