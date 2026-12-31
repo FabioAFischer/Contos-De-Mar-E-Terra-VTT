@@ -65,6 +65,11 @@ export const COMMON_ABILITY_TEST_METHODS = Object.freeze([
   { key: "opposed", label: "CMET.Ability.Tests.Methods.Opposed" }
 ]);
 
+export const COMMON_ABILITY_TEST_ACTION_COST_MODES = Object.freeze([
+  { key: "current", label: "CMET.Ability.Tests.ActionCostModes.Current" },
+  { key: "reserved", label: "CMET.Ability.Tests.ActionCostModes.Reserved" }
+]);
+
 export const COMMON_ABILITY_MODIFIER_MODES = Object.freeze([
   { key: "add", label: "CMET.Ability.Resolutions.ModifierModes.Numeric" },
   { key: "advantage", label: "CMET.Ability.Resolutions.ModifierModes.Advantage" },

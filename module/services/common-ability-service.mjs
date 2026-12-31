@@ -4,6 +4,7 @@ import { resolveItemRollSkill, rollConfiguredItemSkill } from "./item-roll-servi
 import { compareSkillRolls, findSkillDefinition, resolveActorSkillValue } from "./skill-roll-service.mjs";
 import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityOperationUseState, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
+import { CombatActionService } from "./combat-action-service.mjs";
 
 const ACTIVATION_TYPES = new Map(ABILITY_ACTIVATION_TYPES.map((entry) => [entry.key, entry]));
 let commonAbilityHooksRegistered = false;
@@ -255,6 +256,12 @@ function serializableSkillResult(result) {
   return { result: serializable };
 }
 
+function commonAbilityCombatant(actor) {
+  const combatants = globalThis.game?.combat?.combatants;
+  const entries = Array.isArray(combatants?.contents) ? combatants.contents : typeof combatants?.values === "function" ? [...combatants.values()] : [];
+  return entries.find((entry) => entry.actor === actor || entry.actor?.id === actor?.id) ?? null;
+}
+
 function requestAuthoritySkillRoll({ actor, item, skillKey, modifier, role = "tester", context } = {}) {
   if (actor?.isOwner === true || game.user?.isGM) return rollConfiguredItemSkill({ actor, item, skillKey, modifier, context });
   const authority = getActorUpdateAuthority(actor);
@@ -347,6 +354,8 @@ function configuredTestValidation(item) {
   if (testType === "manual") return { valid: true, automatic: false };
   if (!findSkillDefinition(system.rollSkill)) return { valid: false, field: "rollSkill" };
   if (!Number.isInteger(Number(system.testModifier ?? 0))) return { valid: false, field: "testModifier" };
+  if (!Number.isInteger(Number(system.testActionCost ?? 0)) || Number(system.testActionCost ?? 0) < 0) return { valid: false, field: "testActionCost" };
+  if (!["current", "reserved"].includes(system.testActionCostMode ?? "current")) return { valid: false, field: "testActionCostMode" };
   if (!["user", "target"].includes(system.testActorMode ?? "user")) return { valid: false, field: "testActorMode" };
   const groups = new Set(getCommonAbilityGroups(item).map(({ name }) => name));
   if (text(system.testSuccessGroup) && !groups.has(text(system.testSuccessGroup))) return { valid: false, field: "testSuccessGroup" };
@@ -375,6 +384,23 @@ async function executeConfiguredAbilityTest({ actor, item, selectedTarget = null
     }
     target = resolved.targets[0].actor;
   }
+  const actionCost = Number(system.testActionCost ?? 0);
+  const actionCostMode = system.testActionCostMode ?? "current";
+  const actionCostCombatant = actionCost > 0 ? commonAbilityCombatant(actor) : null;
+  if (actionCost > 0) {
+    if (!actionCostCombatant) {
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Tests.Notifications.ActionCostRequiresCombat"));
+      return null;
+    }
+    try {
+      const state = CombatActionService.getState(actionCostCombatant);
+      const available = actionCostMode === "reserved" ? state.reserved : state.current;
+      if (available < actionCost) throw new Error("insufficientActions");
+    } catch {
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Tests.Notifications.ActionCostUnavailable"));
+      return null;
+    }
+  }
   const tester = system.testActorMode === "target" ? target : actor;
   const opponent = validation.resolutionMode === "opposed" ? (system.testActorMode === "target" ? actor : target) : null;
   const context = {
@@ -397,6 +423,15 @@ async function executeConfiguredAbilityTest({ actor, item, selectedTarget = null
       return null;
     }
     success = compareSkillRolls(testerRoll.result, opponentRoll.result).winner === "attack";
+  }
+  if (actionCost > 0) {
+    try {
+      if (actionCostMode === "reserved") await CombatActionService.spendReservedAction(actionCostCombatant, actionCost);
+      else await CombatActionService.spendAction(actionCostCombatant, actionCost);
+    } catch {
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Tests.Notifications.ActionCostUnavailable"));
+      return null;
+    }
   }
   const outcomeGroup = text(success ? system.testSuccessGroup : system.testFailureGroup);
   let groupResult = null;
@@ -488,7 +523,11 @@ export async function executeCommonAbility({ actor, item, mode = "activation", b
   const groupOptions = executionChoices.map(({ value, label }) => `<option value="${escape(value)}">${escape(label)}</option>`).join("");
   const targetOptions = targetCandidates.map((token) => `<option value="${escape(token.document?.id ?? token.id)}" ${(token.actor === selectedTarget) ? "selected" : ""}>${escape(token.name ?? token.actor.name)}</option>`).join("");
   const targetChoice = needsTarget ? `<label>${escape(localize("CMET.Ability.Tests.Target"))}<select name="abilityTarget"><option value="">${escape(localize("CMET.Ability.Tests.SelectTarget"))}</option>${targetOptions}</select></label>` : "";
-  const content = `<div class="cmet-skill-roll-dialog cmet-ability-execution-dialog"><header><h2>${escape(item.name)}</h2></header><p><strong>${escape(localize("CMET.Ability.Fields.ActivationType"))}:</strong> ${escape(localize(activation.label))}</p><p><strong>${escape(localize("CMET.Ability.Fields.AcquisitionCost"))}:</strong> ${escape(executionItem.system.cost ?? 0)}</p><p><strong>${escape(localize("CMET.Ability.Tests.Type"))}:</strong> ${escape(localize(`CMET.Ability.Tests.Types.${(executionItem.system.testType ?? "manual")[0].toUpperCase()}${(executionItem.system.testType ?? "manual").slice(1)}`))}${testLabel ? ` — ${escape(testLabel)}` : ""}</p>${targetChoice}${base !== null && Number.isFinite(Number(base)) ? `<p><span>${escape(localize("CMET.Rolling.BaseValue"))}:</span> <strong>${escape(base)}</strong></p><p><span>${escape(localize("CMET.Rolling.Modifier"))}:</span> <strong>${escape(automaticTest ? executionItem.system.testModifier ?? 0 : 0)}</strong></p><p><span>${escape(localize("CMET.Rolling.RollType"))}:</span> <strong>${escape(localize("CMET.Rolling.Normal"))}</strong></p>` : ""}${groupIsConfigured ? `<p><strong>${escape(localize("CMET.Ability.Tests.Consequence"))}:</strong> ${escape(executionItem.system.testSuccessGroup || "—")} / ${escape(executionItem.system.testFailureGroup || "—")}</p>` : ""}${selectGroup ? `<label>${escape(localize("CMET.Ability.Resolutions.ExecuteGroup"))}<select name="abilityGroup">${groupOptions}</select></label>` : ""}${!automaticTest && !executionChoices.length ? `<p class="hint">${escape(localize("CMET.Ability.Chat.ManualResolution"))}</p>` : ""}</div>`;
+  const actionCost = Number(executionItem.system.testActionCost ?? 0);
+  const actionCostSummary = automaticTest && actionCost > 0
+    ? `<p><strong>${escape(localize("CMET.Ability.Tests.ActionCost"))}:</strong> ${escape(actionCost)} — ${escape(localize(`CMET.Ability.Tests.ActionCostModes.${executionItem.system.testActionCostMode === "reserved" ? "Reserved" : "Current"}`))}</p>`
+    : "";
+  const content = `<div class="cmet-skill-roll-dialog cmet-ability-execution-dialog"><header><h2>${escape(item.name)}</h2></header><p><strong>${escape(localize("CMET.Ability.Fields.ActivationType"))}:</strong> ${escape(localize(activation.label))}</p><p><strong>${escape(localize("CMET.Ability.Fields.AcquisitionCost"))}:</strong> ${escape(executionItem.system.cost ?? 0)}</p>${actionCostSummary}<p><strong>${escape(localize("CMET.Ability.Tests.Type"))}:</strong> ${escape(localize(`CMET.Ability.Tests.Types.${(executionItem.system.testType ?? "manual")[0].toUpperCase()}${(executionItem.system.testType ?? "manual").slice(1)}`))}${testLabel ? ` — ${escape(testLabel)}` : ""}</p>${targetChoice}${base !== null && Number.isFinite(Number(base)) ? `<p><span>${escape(localize("CMET.Rolling.BaseValue"))}:</span> <strong>${escape(base)}</strong></p><p><span>${escape(localize("CMET.Rolling.Modifier"))}:</span> <strong>${escape(automaticTest ? executionItem.system.testModifier ?? 0 : 0)}</strong></p><p><span>${escape(localize("CMET.Rolling.RollType"))}:</span> <strong>${escape(localize("CMET.Rolling.Normal"))}</strong></p>` : ""}${groupIsConfigured ? `<p><strong>${escape(localize("CMET.Ability.Tests.Consequence"))}:</strong> ${escape(executionItem.system.testSuccessGroup || "—")} / ${escape(executionItem.system.testFailureGroup || "—")}</p>` : ""}${selectGroup ? `<label>${escape(localize("CMET.Ability.Resolutions.ExecuteGroup"))}<select name="abilityGroup">${groupOptions}</select></label>` : ""}${!automaticTest && !executionChoices.length ? `<p class="hint">${escape(localize("CMET.Ability.Chat.ManualResolution"))}</p>` : ""}</div>`;
   const { DialogV2 } = foundry.applications.api;
   const selection = await DialogV2.wait({
     window: { title: `${item.name} — ${localize(activation.label)}` },

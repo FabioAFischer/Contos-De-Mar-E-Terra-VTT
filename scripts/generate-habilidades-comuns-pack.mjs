@@ -363,6 +363,12 @@ function validateSourceResolutions(item) {
     if (test.testType !== "opposed" && test.testResolutionMode === "opposed" && !skillKeys.has(test.testOpposedSkill)) {
       throw new Error(`Resistência oposta sem perícia válida em ${item.name}.`);
     }
+    if (test.testActionCost !== undefined && (!Number.isInteger(Number(test.testActionCost)) || Number(test.testActionCost) < 0)) {
+      throw new Error(`Custo de ações do teste inválido em ${item.name}.`);
+    }
+    if (test.testActionCostMode !== undefined && !["current", "reserved"].includes(test.testActionCostMode)) {
+      throw new Error(`Origem do custo de ações inválida em ${item.name}.`);
+    }
     const groups = new Set(resolutions.map(({ executionGroup }) => executionGroup));
     for (const groupName of [test.testSuccessGroup, test.testFailureGroup].filter(Boolean)) {
       if (!groups.has(groupName)) throw new Error(`Grupo de resultado de teste ausente em ${item.name}: ${groupName}.`);
@@ -421,6 +427,8 @@ export function createCommonAbilityPackItems(items, manifest) {
       testActorMode: item.testConfig?.testActorMode ?? "user",
       testResolutionMode: item.testConfig?.testResolutionMode ?? "fixed",
       testModifier: item.testConfig?.testModifier ?? 0,
+      testActionCost: item.testConfig?.testActionCost ?? 0,
+      testActionCostMode: item.testConfig?.testActionCostMode ?? "current",
       testOpposedSkill: item.testConfig?.testOpposedSkill ?? "",
       testSuccessGroup: item.testConfig?.testSuccessGroup ?? "",
       testFailureGroup: item.testConfig?.testFailureGroup ?? "",
