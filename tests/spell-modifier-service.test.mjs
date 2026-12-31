@@ -4,9 +4,12 @@ import assert from "node:assert/strict";
 globalThis.game = {
   system: { id: "contos-de-mar-e-terra" },
   time: { worldTime: 1000 },
+  user: { id: "gm", isGM: true },
+  users: [{ id: "gm", active: true, isGM: true }],
   i18n: { localize: (key) => key }
 };
-globalThis.foundry = { utils: { randomID: () => "modifier-1" } };
+let modifierCounter = 0;
+globalThis.foundry = { utils: { randomID: () => `modifier-${++modifierCounter}` } };
 
 const { SpellModifierService } = await import("../module/services/spell-modifier-service.mjs");
 const { resolveDamageGroup } = await import("../module/services/damage-reduction-service.mjs");
@@ -55,4 +58,43 @@ test("Armadura Arcana mantém as duas características e aplica somente a reduç
   assert.deepEqual(sources.map(({ amount, target }) => ({ amount, target })), [{ amount: 6, target: "cortante" }, { amount: 5, target: "impacto" }]);
   assert.equal(resolveDamageGroup({ nature: "physical", type: "cortante", rawDamage: 10 }, sources).finalDamage, 4);
   assert.equal(resolveDamageGroup({ nature: "physical", type: "impacto", rawDamage: 10 }, sources).finalDamage, 5);
+});
+
+test("modificador temporário acumula por origem até o teto, deduplica eventos e expira só no próximo turno do dono", async () => {
+  const target = actor();
+  const sourceItem = { id: "shiseikan-copy", uuid: "Actor.target.Item.shiseikan-copy", name: "Shiseikan" };
+  const grant = (eventId) => SpellModifierService.incrementTemporarySkillModifier({
+    targetActor: target,
+    sourceActor: target,
+    sourceItem,
+    modifierSourceId: "common-ability:shiseikan:yokei-esquivar",
+    skillKey: "esquivar",
+    increment: 3,
+    cap: 9,
+    eventId,
+    expiryType: "ownerTurnStart",
+    grantedTurnKey: "combat:1:2:target-combatant"
+  });
+
+  assert.equal((await grant("block-1")).modifier.value, 3);
+  assert.equal((await grant("block-2")).modifier.value, 6);
+  assert.equal((await grant("block-3")).modifier.value, 9);
+  assert.equal((await grant("block-4")).incremented, 0);
+  assert.equal((await grant("block-4")).duplicate, true);
+
+  await SpellModifierService.createSpellModifier({
+    targetActor: target,
+    sourceItem: { uuid: "Item.other-spell", name: "Outra origem" },
+    spellInstanceId: "other-origin",
+    effect: { propertyKey: "skill.esquivar", modifierValue: 2, modifierOperation: "add" },
+    mechanics: { durationUnit: "special", durationValue: 0 }
+  });
+  assert.deepEqual(SpellModifierService.collectSpellSkillModifiers(target, "esquivar").map(({ amount }) => amount).sort((a, b) => a - b), [2, 9]);
+
+  const otherActor = actor();
+  otherActor.uuid = "Actor.other";
+  await SpellModifierService.expireTemporaryModifiersAtOwnerTurnStart(otherActor, "combat:1:3:other-combatant");
+  assert.equal(SpellModifierService.collectSpellSkillModifiers(target, "esquivar").length, 2);
+  await SpellModifierService.expireTemporaryModifiersAtOwnerTurnStart(target, "combat:1:3:target-combatant");
+  assert.deepEqual(SpellModifierService.collectSpellSkillModifiers(target, "esquivar").map(({ amount }) => amount), [2]);
 });

@@ -4,6 +4,7 @@ import { resolveItemRollSkill, rollConfiguredItemSkill } from "./item-roll-servi
 import { compareSkillRolls, findSkillDefinition, resolveActorSkillValue } from "./skill-roll-service.mjs";
 import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityOperationUseState, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
+import { expireTemporaryModifiersAtOwnerTurnStart } from "./spell-modifier-service.mjs";
 import { CombatActionService } from "./combat-action-service.mjs";
 import { getMissingCommonAbilityUpgradeChoices } from "./common-ability-upgrade-service.mjs";
 
@@ -195,6 +196,12 @@ export function registerCommonAbilityHooks() {
     const handle = async (combatant, trigger, eventId) => {
       const actor = combatant?.actor;
       if (!actor || getActorUpdateAuthority(actor)?.id !== game.user?.id) return;
+      if (trigger === "turnStart") {
+        const turnKey = Number.isInteger(current?.round) && Number.isInteger(current?.turn) && current.combatantId
+          ? `${combatId}:${current.round}:${current.turn}:${current.combatantId}`
+          : eventId;
+        await expireTemporaryModifiersAtOwnerTurnStart(actor, turnKey);
+      }
       await executeCommonAbilityTrigger({ actor, trigger, eventId, context: { combat, combatant, eventId } });
     };
     const combatId = combat?.id ?? "combat";

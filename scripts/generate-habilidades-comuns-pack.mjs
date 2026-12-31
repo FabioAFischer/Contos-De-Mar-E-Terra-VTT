@@ -22,6 +22,7 @@ import {
   COMMON_ABILITY_RESOURCE_KEYS,
   COMMON_ABILITY_RESOURCE_DIRECTIONS,
   COMMON_ABILITY_MODIFIER_MODES,
+  COMMON_ABILITY_MODIFIER_EXPIRIES,
   COMMON_ABILITY_DURATION_UNITS
 } from "../module/config/ability-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SYSTEM_ID } from "../module/config/constants.mjs";
@@ -71,6 +72,7 @@ const movementTargetModeKeys = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(
 const resourceKeys = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
 const resourceDirectionKeys = new Set(COMMON_ABILITY_RESOURCE_DIRECTIONS.map(({ key }) => key));
 const modifierModeKeys = new Set(COMMON_ABILITY_MODIFIER_MODES.map(({ key }) => key));
+const modifierExpiryKeys = new Set(COMMON_ABILITY_MODIFIER_EXPIRIES.map(({ key }) => key));
 const durationUnitKeys = new Set(COMMON_ABILITY_DURATION_UNITS.map(({ key }) => key));
 const damageNatureKeys = new Set(DAMAGE_NATURES.map(({ key }) => key));
 const damageTypeKeys = new Set(DAMAGE_TYPES.map(({ key }) => key));
@@ -234,8 +236,9 @@ function validateStructuredResolution(item, resolution) {
   };
   const type = resolution.type;
   if (["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
-    && (type !== "resource" || resolution.targetMode !== "self")) {
-    fail("Gatilho de defesa", "exige uma operação resource direcionada ao próprio Actor");
+    && !(type === "resource" && resolution.targetMode === "self")
+    && !(type === "modifier" && resolution.targetMode === "self" && resolution.modifierExpiry)) {
+    fail("Gatilho de defesa", "exige uma operação resource ou modifier acumulável direcionada ao próprio Actor");
   }
   if (resolution.targetMode === "eventTargets") {
     if (resolution.trigger !== "attackHit") fail("Gatilho de alvo do evento", "deve ser attackHit");
@@ -284,6 +287,15 @@ function validateStructuredResolution(item, resolution) {
   if (type === "modifier") {
     if (!skillKeys.has(resolution.modifierSkill)) fail("Perícia do modificador");
     if (!modifierModeKeys.has(resolution.modifierMode ?? "add")) fail("Modo do modificador");
+    if (resolution.modifierExpiry) {
+      if (!modifierExpiryKeys.has(resolution.modifierExpiry)) fail("Expiração do modificador temporário");
+      if (!String(resolution.modifierSourceId ?? "").trim()) fail("ID de origem do modificador temporário");
+      if (!Number.isInteger(Number(resolution.modifierIncrement)) || Number(resolution.modifierIncrement) <= 0) fail("Incremento do modificador temporário");
+      if (!Number.isInteger(Number(resolution.modifierCap)) || Number(resolution.modifierCap) < Number(resolution.modifierIncrement)) fail("Teto do modificador temporário");
+      if (resolution.modifierMode !== "add" || resolution.targetMode !== "self") fail("Modo e alvo do modificador temporário");
+      if (["activation", "reaction"].includes(resolution.trigger ?? "activation")) fail("Evento que concede o modificador temporário");
+      return;
+    }
     if ((resolution.modifierMode ?? "add") === "add" && (!Number.isInteger(Number(resolution.modifierValue)) || Number(resolution.modifierValue) === 0)) fail("Valor do modificador");
     const persistentPassive = item.typeText && activationTypeFor(item.typeText) === "passiva"
       && (resolution.trigger ?? "activation") === "activation"
@@ -387,8 +399,8 @@ function validateSourceResolutions(item) {
         && resolution.targetMode === "eventTargets"
         && ["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type);
       const resolvedDefense = ["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
-        && resolution.type === "resource"
-        && resolution.targetMode === "self";
+        && resolution.targetMode === "self"
+        && (resolution.type === "resource" || resolution.type === "modifier" && resolution.modifierExpiry === "ownerTurnStart");
       if (!checkmarkSynchronized && !eventTriggered && !resolvedDefense) throw new Error(`A resolução passiva de ${item.name} (${resolution.name}) não é sincronizada pelo checkmark nem vinculada a um evento compatível.`);
     }
   }

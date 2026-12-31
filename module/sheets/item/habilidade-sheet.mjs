@@ -9,6 +9,7 @@ import {
   COMMON_ABILITY_TEST_METHODS,
   COMMON_ABILITY_TEST_ACTION_COST_MODES,
   COMMON_ABILITY_MODIFIER_MODES,
+  COMMON_ABILITY_MODIFIER_EXPIRIES,
   COMMON_ABILITY_TRIGGERS,
   COMMON_ABILITY_RELATIONS,
   COMMON_ABILITY_AREA_ORIGINS,
@@ -65,6 +66,10 @@ function prepareResolution(resolution, index, weapons = []) {
     modifierSkill: resolution.modifierSkill || "",
     modifierMode: resolution.modifierMode || "add",
     modifierValue: resolution.modifierValue ?? 0,
+    modifierSourceId: resolution.modifierSourceId || "",
+    modifierIncrement: resolution.modifierIncrement ?? 0,
+    modifierCap: resolution.modifierCap ?? 0,
+    modifierExpiry: resolution.modifierExpiry || "",
     durationUnit: resolution.durationUnit || "turns",
     durationValue: Number(resolution.durationValue) > 0 ? resolution.durationValue : resolution.durationTurns ?? 0,
     attackType: resolution.attackType || "weapon",
@@ -103,6 +108,8 @@ function prepareResolution(resolution, index, weapons = []) {
     triggerOptions: localizedOptions(COMMON_ABILITY_TRIGGERS, normalized.trigger),
     useResetOptions: localizedOptions(COMMON_ABILITY_USE_RESETS, normalized.usesReset),
     modifierModes: localizedOptions(COMMON_ABILITY_MODIFIER_MODES, normalized.modifierMode),
+    modifierExpiries: localizedOptions(COMMON_ABILITY_MODIFIER_EXPIRIES, normalized.modifierExpiry),
+    showTriggeredModifier: normalized.trigger !== "activation",
     modifierSkills: ATTRIBUTE_DEFINITIONS.map((definition) => ({
       label: localize(definition.label),
       skills: definition.skills.map((key) => ({ key, label: SKILL_LABELS[key], selected: key === normalized.modifierSkill }))
@@ -305,7 +312,7 @@ export class HabilidadeSheet extends CmetTabbedItemSheet {
     }
     this._resolutionEditQueue = this._resolutionEditQueue.then(async () => {
       const resolutions = foundry.utils.deepClone(this.item.system.manualResolutions ?? []);
-      if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", executionGroup: "", trigger: "activation", maxUses: 0, usesReset: "never", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", reductionCharacteristic: "encouracado", reductionValue: 0, reductionTarget: "", targetMode: "self", targetRelation: "any", targetRange: 0, areaRadius: 0, areaOrigin: "user", modifierSkill: "", modifierMode: "add", modifierValue: 0, durationUnit: "turns", durationValue: 0, attackType: "weapon", attackItemId: "", attackSkill: "corpoACorpo", attackDamageFormula: "", attackMode: "normal", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
+      if (action === "add") resolutions.push({ id: foundry.utils.randomID(), name: "", type: "manual", executionGroup: "", trigger: "activation", maxUses: 0, usesReset: "never", formula: "", amount: 0, nature: "physical", damageType: "impacto", resourceKey: "vida", direction: "recover", reductionCharacteristic: "encouracado", reductionValue: 0, reductionTarget: "", targetMode: "self", targetRelation: "any", targetRange: 0, areaRadius: 0, areaOrigin: "user", modifierSkill: "", modifierMode: "add", modifierValue: 0, modifierSourceId: "", modifierIncrement: 0, modifierCap: 0, modifierExpiry: "", durationUnit: "turns", durationValue: 0, attackType: "weapon", attackItemId: "", attackSkill: "corpoACorpo", attackDamageFormula: "", attackMode: "normal", conditionKey: "", stage: "", region: "", fearOrigin: "", grappler: "", uses: 0, durationTurns: 0, description: "" });
       if (["remove", "up", "down"].includes(action) && (!Number.isInteger(index) || !resolutions[index])) return;
       if (action === "remove") resolutions.splice(index, 1);
       if (action === "up" && index > 0) [resolutions[index - 1], resolutions[index]] = [resolutions[index], resolutions[index - 1]];
