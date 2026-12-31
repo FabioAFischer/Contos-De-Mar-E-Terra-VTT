@@ -112,10 +112,81 @@ test("tipo ausente explícito permanece não definido e não pode ser executado"
 test("o modelo comum persiste tipo de ativação e estado sem transformar custo de aquisição em custo de uso", () => {
   assert.match(habilidadeData, /activationType: new StringField\(\{ initial: "ativa"/);
   assert.match(habilidadeData, /active: new BooleanField\(\{ initial: false \}\)/);
-  assert.doesNotMatch(habilidadeData, /activationCost|actionCost|resourceCost/);
+  assert.doesNotMatch(habilidadeData, /activationCost|resourceCost/);
+  assert.match(habilidadeData, /testActionCost: new NumberField/);
+  assert.match(habilidadeSheet, /system\.testActionCost/);
   assert.match(habilidadeSheet, /system\.activationType/);
   assert.equal((fs.readFileSync(new URL("../templates/item/habilidade-sheet.hbs", import.meta.url), "utf8").match(/name="system\.rollSkill"/g) ?? []).length, 1);
   assert.match(habilidadeData, /testResolutionMode: new StringField/);
+});
+
+test("teste configurado exige e consome o custo explícito de ações atuais", async () => {
+  globalThis.Roll = class ActionCostRoll {
+    constructor(formula) { this.formula = formula; this.total = 10; this.dice = [{ results: [{ result: 10, active: true }] }]; }
+    async evaluate() { return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  globalThis.ChatMessage = { getSpeaker: ({ actor }) => ({ actor: actor.id }), create: async () => ({}) };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async () => "skill-card" };
+  const { actor, item } = commonAbility({
+    testType: "skill", rollSkill: "fortitude", testActionCost: 1, testActionCostMode: "current"
+  });
+  actor.system = { actions: { max: 2 }, attributes: { fisico: { value: 0, skills: { fortitude: 40 } } } };
+  let actions = { current: 2, reserved: 0, turnKey: null };
+  const combatant = {
+    id: "combatant-1", actor,
+    getFlag: () => actions,
+    async setFlag(_scope, _key, value) { actions = structuredClone(value); }
+  };
+  game.combat = { combatants: { contents: [combatant] } };
+  const result = await executeCommonAbility({ actor, item });
+  assert.equal(result.configured, true);
+  assert.equal(actions.current, 1);
+  assert.equal(actions.reserved, 0);
+  delete game.combat;
+});
+
+test("teste reativo consome ações reservadas, não ações atuais", async () => {
+  globalThis.Roll = class ReservedActionRoll {
+    constructor(formula) { this.formula = formula; this.total = 10; this.dice = [{ results: [{ result: 10, active: true }] }]; }
+    async evaluate() { return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  globalThis.ChatMessage = { getSpeaker: ({ actor }) => ({ actor: actor.id }), create: async () => ({}) };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async () => "skill-card" };
+  const { actor, item } = commonAbility({
+    activationType: "reativa", testType: "skill", rollSkill: "fortitude", testActionCost: 1, testActionCostMode: "reserved",
+    testSuccessGroup: "reação",
+    manualResolutions: [{ id: "reaction", type: "manual", trigger: "reaction", description: "Reagir." }]
+  });
+  item.system.manualResolutions[0].executionGroup = "reação";
+  actor.system = { actions: { max: 2 }, attributes: { fisico: { value: 0, skills: { fortitude: 40 } } } };
+  let actions = { current: 1, reserved: 1, turnKey: null };
+  const combatant = { id: "combatant-1", actor, getFlag: () => actions, async setFlag(_scope, _key, value) { actions = structuredClone(value); } };
+  game.combat = { combatants: { contents: [combatant] } };
+  const result = await executeCommonAbilityReaction({ actor, item });
+  assert.equal(result.configured, true);
+  assert.equal(actions.current, 1);
+  assert.equal(actions.reserved, 0);
+  delete game.combat;
+});
+
+test("custo explícito sem ação disponível bloqueia a rolagem", async () => {
+  const { actor, item } = commonAbility({ testType: "skill", rollSkill: "fortitude", testActionCost: 1 });
+  actor.system = { actions: { max: 1 }, attributes: { fisico: { value: 0, skills: { fortitude: 40 } } } };
+  const combatant = {
+    id: "combatant-1", actor,
+    getFlag: () => ({ current: 0, reserved: 0, turnKey: null }),
+    async setFlag() { assert.fail("não deve consumir ação"); }
+  };
+  game.combat = { combatants: { contents: [combatant] } };
+  globalThis.Roll = class NoRoll {
+    constructor() { assert.fail("não deve rolar sem ação disponível"); }
+  };
+  assert.equal(await executeCommonAbility({ actor, item }), null);
+  delete game.combat;
 });
 
 test("passiva persiste somente na cópia embedded e pode ser ligada/desligada", async () => {

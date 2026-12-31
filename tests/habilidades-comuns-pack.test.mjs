@@ -85,6 +85,8 @@ test("campos literais são preservados, custos numéricos continuam compatíveis
     assert.equal(item.system.testType, source.testConfig?.testType ?? "manual");
     assert.equal(item.system.rollSkill, source.testConfig?.rollSkill ?? "");
     assert.equal(item.system.testSuccessGroup, source.testConfig?.testSuccessGroup ?? "");
+    assert.equal(item.system.testActionCost, source.testConfig?.testActionCost ?? 0);
+    assert.equal(item.system.testActionCostMode, source.testConfig?.testActionCostMode ?? "current");
     assert.ok(item.system.manualResolutions.length > 0);
     assert.ok(item.flags["contos-de-mar-e-terra"]?.commonAbilityResolutionReview);
   }
@@ -132,7 +134,14 @@ test("testes explícitos usam perícias e grupos do executor; habilidades reativ
   assert.ok(opposed.system.manualResolutions.some(({ executionGroup }) => executionGroup === opposed.system.testSuccessGroup));
   const reaction = byName.get("Alerta de Perigo");
   assert.equal(reaction.system.activationType, "reativa");
+  assert.equal(reaction.system.testActionCost, 1);
+  assert.equal(reaction.system.testActionCostMode, "reserved");
   assert.ok(reaction.system.manualResolutions.every(({ trigger }) => trigger === "reaction"));
+  for (const name of ["Ultimato Condicional", "Isca de Intenção", "Provocação Direcionada", "Discurso Inspirador", "Atendimento de Combate", "Manifestar Vácuo", "Janela de Atenção"]) {
+    assert.equal(byName.get(name).system.testActionCost, 1, name);
+    assert.equal(byName.get(name).system.testActionCostMode, "current", name);
+  }
+  assert.equal(byName.get("Interferência de Comando").system.testActionCostMode, "reserved");
   const mixed = byName.get("Liturgia Compartilhada");
   assert.equal(mixed.system.activationType, "");
   assert.ok(mixed.system.manualResolutions.every(({ type }) => type === "manual"));
@@ -141,6 +150,24 @@ test("testes explícitos usam perícias e grupos do executor; habilidades reativ
   assert.match(actorSheet, /showManualResolutionGroups/);
   assert.match(actorTemplate, /data-action="execute-common-ability-group" data-group-name="\{\{name\}\}" data-item-id="\{\{\.\.\/id\}\}"/);
   assert.match(actorTemplate, /CMET\.Ability\.Actions\.ResolveManually/);
+});
+
+test("manuais restantes não repetem os testes ou custos já configurados", () => {
+  for (const [itemName, operationName] of [
+    ["Ultimato Condicional", "Resultado do teste — sucesso"],
+    ["Isca de Intenção", "Resultado do teste — sucesso"],
+    ["Provocação Direcionada", "Resultado do teste — sucesso"],
+    ["Alerta de Perigo", "Resultado do teste — sucesso"],
+    ["Interferência de Comando", "Resultado do teste — sucesso"],
+    ["Manifestar Vácuo", "Resultado do teste — sucesso"],
+    ["Janela de Atenção", "Resultado do teste — sucesso"],
+    ["Discurso Inspirador", "Verificar custo e duração da Inspiração"],
+    ["Atendimento de Combate", "Confirmar elegibilidade, ação e material"]
+  ]) {
+    const operation = byName.get(itemName).system.manualResolutions.find(({ name }) => name === operationName);
+    assert.ok(operation, `${itemName}/${operationName}`);
+    assert.doesNotMatch(operation.description, /gaste? 1 ponto de ação|consuma?r 1 ponto de ação|realize um teste de/i, `${itemName}: repetiu teste/custo`);
+  }
 });
 
 test("efeitos com parâmetros suportados usam operações estruturadas sem repetir o efeito em instruções manuais", () => {
