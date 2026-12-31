@@ -59,12 +59,12 @@
         {{/each}}
         <h3>{{localize "CMET.Ability.Upgrades.Choices"}}</h3>
         {{#each upgradeChoices}}
-          <div class="cmet-ability-resolution-card__grid" data-upgrade-index="{{index}}">
-            <span>{{upgradeName}}</span>
+          <div class="cmet-ability-resolution-card__grid cmet-ability-upgrade-choice" data-upgrade-index="{{index}}">
+            <span class="cmet-ability-upgrade-choice__owner">{{upgradeName}}</span>
             <label>{{localize "CMET.Ability.Upgrades.ChoiceKey"}}<input name="system.upgradeChoices.{{index}}.key" type="text" value="{{key}}" /></label>
             <label>{{localize "CMET.Ability.Upgrades.ChoiceLabel"}}<input name="system.upgradeChoices.{{index}}.label" type="text" value="{{label}}" /></label>
             <label>{{localize "CMET.Ability.Upgrades.ChoiceValue"}}<input name="system.upgradeChoices.{{index}}.value" type="text" value="{{value}}" /></label>
-            <button type="button" data-upgrade-action="remove-choice" data-upgrade-index="{{index}}">×</button>
+            <button type="button" data-upgrade-action="remove-choice" data-upgrade-index="{{index}}" title="{{localize 'CMET.Actions.Remove'}}" aria-label="{{localize 'CMET.Actions.Remove'}}">×</button>
           </div>
         {{/each}}
         <button type="button" data-upgrade-action="add-base-choice">{{localize "CMET.Ability.Upgrades.AddBaseChoice"}}</button>
