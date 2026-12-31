@@ -301,12 +301,15 @@ function reductionTarget(operation) {
 function validReductionOperation(operation, { persistent = false } = {}) {
   const definition = getCommonAbilityReductionDefinition(operation.reductionCharacteristic);
   const value = Number(operation.reductionValue);
-  const configuredDuration = Number(operation.durationTurns);
-  const durationTurns = Number.isFinite(configuredDuration) ? configuredDuration : 0;
+  const durationUnit = operation.durationUnit || "turns";
+  // Older Items only stored durationTurns. Keep those values valid as turns.
+  const configuredDuration = Number(operation.durationValue) > 0 ? operation.durationValue : operation.durationTurns;
+  const durationValue = Number(configuredDuration);
+  const durationTurns = durationUnit === "turns" ? durationValue : 0;
   if (!definition || !Number.isFinite(value) || value <= 0 || !Number.isInteger(value)) return { valid: false, reason: "value" };
   if (definition.targetRequired && !REDUCTION_TARGETS.has(operation.reductionTarget)) return { valid: false, reason: "target" };
-  if (!persistent && (!Number.isInteger(configuredDuration) || durationTurns <= 0)) return { valid: false, reason: "duration" };
-  return { valid: true, definition, value, durationTurns, target: reductionTarget(operation) };
+  if (!persistent && (!Number.isInteger(durationValue) || durationValue <= 0 || !["turns", "rounds", "minutes", "hours", "special"].includes(durationUnit))) return { valid: false, reason: "duration" };
+  return { valid: true, definition, value, durationUnit, durationValue, durationTurns, target: reductionTarget(operation) };
 }
 
 function currentTurnKeyForActor(actor) {
@@ -316,15 +319,15 @@ function currentTurnKeyForActor(actor) {
   return `${combat.id}:${combat.round}:${combat.turn}:${combatant.id}`;
 }
 
-function reductionDurationLabel(persistent, turns) {
+function reductionDurationLabel(persistent, unit, value) {
   if (persistent) return localize("CMET.Ability.Resolutions.Persistent");
-  return format("CMET.Ability.Resolutions.DurationSummary", { turns });
+  return format("CMET.Ability.Resolutions.DurationSummary", { duration: value, unit: localize(`CMET.Spell.DurationUnits.${unit[0].toUpperCase()}${unit.slice(1)}`) });
 }
 
 function reductionChatContent({ actor, item, operation, target, validation, persistent }) {
   const characteristic = validation.definition;
   const targetLabel = validation.target ? ` (${escape(localize(ARMOR_ELEMENTS.find(({ key }) => key === validation.target)?.label ?? validation.target))})` : "";
-  return `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}<p><strong>${escape(localize("CMET.Ability.Resolutions.ReductionTargetActor"))}:</strong> ${escape(target.actor?.name ?? "")}</p><p><strong>${escape(localize(characteristic.label))}${targetLabel}:</strong> ${escape(validation.value)}</p><p><strong>${escape(localize("CMET.Ability.Resolutions.Duration"))}:</strong> ${escape(reductionDurationLabel(persistent, validation.durationTurns))}</p></article>`;
+  return `<article class="cmet-chat-card cmet-common-ability-card">${commonAbilityChatHeader(actor, item, operation)}<p><strong>${escape(localize("CMET.Ability.Resolutions.ReductionTargetActor"))}:</strong> ${escape(target.actor?.name ?? "")}</p><p><strong>${escape(localize(characteristic.label))}${targetLabel}:</strong> ${escape(validation.value)}</p><p><strong>${escape(localize("CMET.Ability.Resolutions.Duration"))}:</strong> ${escape(reductionDurationLabel(persistent, validation.durationUnit, validation.durationValue))}</p></article>`;
 }
 
 async function createCommonAbilityReduction({ actor, item, operation, target, persistent = false, confirmOtherActors = true }) {
@@ -351,7 +354,7 @@ async function createCommonAbilityReduction({ actor, item, operation, target, pe
     },
     mechanics: persistent
       ? { durationUnit: "special", durationValue: 0 }
-      : { durationUnit: "turns", durationTurns: validation.durationTurns },
+      : { durationUnit: validation.durationUnit, durationValue: validation.durationValue, durationTurns: validation.durationUnit === "turns" ? validation.durationValue : 0 },
     turnKey: persistent ? null : currentTurnKeyForActor(target.actor)
   });
   if (!result?.modifier) {

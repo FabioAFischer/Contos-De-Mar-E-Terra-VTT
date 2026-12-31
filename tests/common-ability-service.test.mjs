@@ -12,6 +12,18 @@ globalThis.foundry = {
   applications: { api: { DialogV2: class { constructor(options) { this.options = options; } render() { return this; } } } }
 };
 globalThis.ui = { notifications: { warn() {} } };
+let nextDialogResult = "__auto__";
+let lastDialogOptions = null;
+globalThis.foundry.applications.api.DialogV2.wait = async (options) => {
+  lastDialogOptions = options;
+  if (nextDialogResult !== "__auto__") {
+    const result = nextDialogResult;
+    nextDialogResult = "__auto__";
+    return result;
+  }
+  const button = { form: { elements: { abilityGroup: { value: "" }, abilityTarget: { value: "" } } } };
+  return options.buttons.find(({ action }) => action === "confirm").callback(null, button);
+};
 
 const {
   canUseCommonAbility,
@@ -115,22 +127,25 @@ test("resolução manual publica um card sem aplicar efeito mecânico", async ()
   assert.match(created.content, /CMET\.Ability\.Chat\.NoAutomaticEffects/);
 });
 
-test("execução oferece rolagem associada e resolução manual", async () => {
+test("execução abre um modal de confirmação com teste e cancelamento", async () => {
   const { actor, item } = commonAbility();
-  const dialog = await executeCommonAbility({ actor, item });
-  const actions = dialog.options.buttons.map(({ action }) => action);
-  assert.deepEqual(actions, ["roll-skill", "resolve-manually", "cancel"]);
+  nextDialogResult = null;
+  assert.equal(await executeCommonAbility({ actor, item }), null);
+  assert.deepEqual(lastDialogOptions.buttons.map(({ action }) => action), ["cancel", "confirm"]);
+  assert.match(lastDialogOptions.content, /CMET\.Ability\.Fields\.AcquisitionCost/);
+  assert.match(lastDialogOptions.content, /CMET\.Ability\.Tests\.Types\.Manual/);
 });
 
-test("execução oferece cada resolução configurada pelo tipo", async () => {
+test("execução mostra grupo estruturado no modal único", async () => {
   const { actor, item } = commonAbility({
     rollSkill: "",
     manualResolutions: [{ id: "damage-1", name: "Golpe estruturado", type: "damage" }]
   });
-  const dialog = await executeCommonAbility({ actor, item });
-  assert.deepEqual(dialog.options.buttons.map(({ action }) => action), ["resolution-damage-1", "cancel"]);
-  assert.match(dialog.options.buttons[0].label, /Golpe estruturado/);
-  assert.match(dialog.options.buttons[0].label, /CMET\.Ability\.Resolutions\.Types\.Damage/);
+  nextDialogResult = null;
+  await executeCommonAbility({ actor, item });
+  assert.deepEqual(lastDialogOptions.buttons.map(({ action }) => action), ["cancel", "confirm"]);
+  assert.match(lastDialogOptions.content, /name="abilityGroup"/);
+  assert.match(lastDialogOptions.content, /damage-1|Golpe estruturado/);
 });
 
 test("teste configurado rola e executa o grupo de sucesso na mesma ativação sem abrir diálogo", async () => {
@@ -251,6 +266,29 @@ test("falha executa só o grupo de falha configurado na mesma ativação", async
   assert.equal(result.groupResult.applied[0].operation.id, "failure-only");
   assert.ok(messages.some(({ content }) => String(content).includes("Só falha")));
   assert.ok(!messages.some(({ content }) => String(content).includes("Só sucesso")));
+});
+
+test("resultado de sucesso não rotula uma etapa que falhou como consequência de falha", async () => {
+  globalThis.Roll = class SuccessfulRoll {
+    constructor(formula) { this.formula = formula; this.total = 12; this.dice = [{ results: [{ result: 12, active: true }] }]; }
+    async evaluate() { return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  const messages = [];
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async (data) => { messages.push(data); return data; } };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async () => "skill-card" };
+  const { actor, item } = commonAbility({
+    rollSkill: "fortitude", testType: "skill", testActorMode: "user", testSuccessGroup: "success",
+    manualResolutions: [{ id: "bad-stage", type: "resource", executionGroup: "success", targetMode: "self", resourceKey: "vida", direction: "recover", amount: 1 }]
+  });
+  actor.system = { attributes: { fisico: { value: 0, skills: { fortitude: 40 } } }, resources: {} };
+  const result = await executeCommonAbility({ actor, item });
+  assert.equal(result.success, true);
+  assert.equal(result.groupResult.status, "failed");
+  const resultCard = messages.find(({ content }) => String(content).includes("CMET.Ability.Tests.Result"));
+  assert.match(resultCard.content, /CMET\.Ability\.Tests\.ConsequenceFailed/);
+  assert.doesNotMatch(resultCard.content, /Success \(failed\)/);
 });
 
 test("falha sem consequência encerra a ativação sem mostrar resolução manual", async () => {
@@ -404,11 +442,9 @@ test("um grupo e uma resolução individual não repetem efeitos na mesma ativa�
       { id: "second", name: "Segundo", type: "effectRoll", formula: "1d8", executionGroup: "combo" }
     ]
   });
-  const dialog = await executeCommonAbility({ actor, item });
-  const actions = new Map(dialog.options.buttons.map((button) => [button.action, button]));
-  await actions.get("group-combo").callback();
-  assert.equal(messages.length, 3);
-  assert.equal(await actions.get("resolution-first").callback(), null);
-  assert.equal(await actions.get("group-combo").callback(), null);
+  nextDialogResult = { groupName: "group:combo", targetId: "" };
+  const result = await executeCommonAbility({ actor, item });
+  assert.equal(result.status, "completed");
+  assert.equal(result.applied.length, 2);
   assert.equal(messages.length, 3);
 });

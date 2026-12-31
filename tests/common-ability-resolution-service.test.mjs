@@ -23,7 +23,7 @@ globalThis.game = {
   i18n: {
     localize: (key) => key,
     format: (key, data = {}) => key === "CMET.Ability.Resolutions.DurationSummary"
-      ? `${data.turns} turno(s)`
+      ? `${data.duration} ${data.unit}`
       : String(key).replace(/\{\{(\w+)\}\}/g, (_match, name) => data[name] ?? "")
   },
   combat: null
@@ -337,12 +337,27 @@ test("redução ativa persiste, entra no cálculo e expira por turno", async () 
   assert.match(message.content, /Alvo/);
   assert.match(message.content, /CMET\.Armor\.Characteristics\.Encouracado/);
   assert.match(message.content, /4/);
-  assert.match(message.content, /2 turno/);
+  assert.match(message.content, /2 CMET\.Spell\.DurationUnits\.Turns/);
   await SpellModifierService.advanceSpellModifierDurations(target, "turn-1");
   assert.equal(SpellModifierService.getActiveSpellModifiers(target).length, 1);
   await SpellModifierService.advanceSpellModifierDurations(target, "turn-2");
   assert.equal(SpellModifierService.getActiveSpellModifiers(target).length, 0);
   assert.equal(resolveDamageGroup({ nature: "physical", type: "cortante", rawDamage: 10 }, collectReductionSources(target)).finalDamage, 8);
+});
+
+test("redução em minutos persiste, valida e registra a unidade configurada", async () => {
+  const target = actor();
+  const item = { ...ability(target, []), name: "Defesa breve" };
+  let message;
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: target.id }), create: async (data) => { message = data; return data; } };
+  const result = await executeCommonAbilityOperation({ actor: target, item, operation: {
+    id: "reduction-minutes", type: "damageReduction", reductionCharacteristic: "encouracado",
+    reductionValue: 3, durationUnit: "minutes", durationValue: 1, targetMode: "self"
+  } });
+  assert.equal(result.created, true);
+  assert.equal(result.modifier.duration.unit, "minutes");
+  assert.equal(result.modifier.duration.value, 1);
+  assert.match(message.content, /1 CMET\.Spell\.DurationUnits\.Minutes/);
 });
 
 test("passiva aplica uma fonte estável sem duplicar e remove apenas sua própria redução", async () => {

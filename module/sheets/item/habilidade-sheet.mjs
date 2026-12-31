@@ -60,7 +60,7 @@ function prepareResolution(resolution, index, weapons = []) {
     modifierMode: resolution.modifierMode || "add",
     modifierValue: resolution.modifierValue ?? 0,
     durationUnit: resolution.durationUnit || "turns",
-    durationValue: resolution.durationValue ?? resolution.durationTurns ?? 0,
+    durationValue: Number(resolution.durationValue) > 0 ? resolution.durationValue : resolution.durationTurns ?? 0,
     attackType: resolution.attackType || "weapon",
     attackItemId: resolution.attackItemId || "",
     attackSkill: resolution.attackSkill || "corpoACorpo",
