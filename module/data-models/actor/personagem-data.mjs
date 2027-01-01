@@ -8,7 +8,7 @@ const createAttributesSchema = () => Object.fromEntries(ATTRIBUTE_DEFINITIONS.ma
 export class PersonagemData extends TypeDataModel {
   static defineSchema() {
     return {
-      identity: new SchemaField({ raca: new StringField({ initial: "", blank: true }), idade: new NumberField({ initial: null, nullable: true, min: 0, integer: true }) }),
+      identity: new SchemaField({ raca: new StringField({ initial: "", blank: true }), idade: new NumberField({ initial: null, nullable: true, min: 0, integer: true }), idiomas: new ArrayField(new StringField({ initial: "", blank: true }), { initial: [] }) }),
       progression: new SchemaField({ nivel: new NumberField({ initial: 1, min: 1, integer: true }), experiencia: new NumberField({ initial: 0, min: 0, integer: true }) }),
       size: new StringField({ initial: "medio", blank: true }),
       attributes: new SchemaField(createAttributesSchema()),

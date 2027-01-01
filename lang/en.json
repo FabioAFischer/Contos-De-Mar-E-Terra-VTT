@@ -221,6 +221,7 @@
     },
     "Actions": {
       "ChangeImage": "Change image",
+      "Details": "Details",
       "Roll": "Roll",
       "Create": "+ Create",
       "Edit": "Edit",
@@ -264,6 +265,7 @@
       }
     },
     "CombatAttack": {
+      "AttackShort": "Attack",
       "Attacked": "attacked",
       "Defended": "defended themselves",
       "Attack": "Attack",
@@ -352,10 +354,13 @@
       "Pool": "Total pool",
       "Distributed": "Distributed",
       "DistributedShort": "distributed",
+      "DistributionSummary": "{distributed} of {total} distributed",
+      "AvailableSummary": "{available} available",
       "Remaining": "Remaining",
       "Available": "Available points",
       "AllDistributed": "All points distributed",
       "Exceeded": "Distribution exceeded by",
+      "ExceededShort": "Over by",
       "Bonus": "Bonus",
       "AdditionalDamage": "Additional damage",
       "CriticalAdditionalDamage": "Additional critical damage"
@@ -377,7 +382,26 @@
       "NoWeapons": "No weapons added.",
       "ArmorsAndClothing": "Armor and Clothing",
       "CreateArmor": "+ New Armor",
-      "NoArmors": "No armor or clothing added."
+      "NoArmors": "No armor or clothing added.",
+      "WeaponUse": {
+        "Label": "Use",
+        "Unequipped": "Unequipped",
+        "EquippedUnassigned": "Equipped, no hand",
+        "MainHand": "Main hand",
+        "OffHand": "Off hand",
+        "TwoHands": "Two hands"
+      }
+    },
+    "CharacterResources": {
+      "Title": "Character resources"
+    },
+    "CharacterLanguages": {
+      "Title": "Known languages",
+      "Add": "+ Add language",
+      "Entry": "Language",
+      "Empty": "No languages recorded.",
+      "SkillAllowance": "Additional languages from Languages: {count}.",
+      "RacialDataMissing": "Languages offered by each ancestry are not registered yet; enter them manually."
     },
     "NoItems": "No items",
     "Skills": {
@@ -1581,8 +1605,11 @@
     },
     "Navigation": {
       "Label": "Sheet sections",
+      "Progression": "Identity and progression",
       "Attributes": "Attributes",
       "Equipment": "Equipment",
+      "CombatEquipment": "Combat",
+      "Inventory": "Inventory",
       "Abilities": "Abilities",
       "Spells": "Spells",
       "Biography": "Biography"
