@@ -809,6 +809,37 @@ test("movimento usa distância fixa e executa deslocamento forçado confirmado p
   assert.match(message.content, /Confirmar manualmente/);
 });
 
+test("Amplitude Sagrada só amplia o alcance do movimento executável depois da aquisição", async () => {
+  const source = actor();
+  const target = actor();
+  target.uuid = "Actor.clamor-target";
+  const sourceToken = movementToken("clamor-source", source, 100, 100);
+  const targetToken = movementToken("clamor-target", target, 500, 100);
+  globalThis.canvas = { scene: { id: "scene-clamor", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, targetToken] } };
+  game.user.targets = new Set([targetToken]);
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => ({}) };
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  const item = ability(source, [
+    { id: "confirm-call", name: "Confirmar falha e percurso", type: "manual", executionGroup: "Convocação", trigger: "activation", confirmBeforeExecution: true, description: "Confirmar falha e espaço livre." },
+    { id: "call", name: "Convocação", type: "movement", executionGroup: "Convocação", trigger: "activation", targetMode: "selected", targetRange: 2, movementDirection: "toward", movementKind: "forced", movementSpaces: 1 },
+    { id: "area-call", name: "Amplitude Sagrada — Convocação", type: "movement", executionGroup: "Convocação", trigger: "activation", targetMode: "selected", targetRange: 3, movementDirection: "toward", movementKind: "forced", movementSpaces: 1, requiresAcquiredUpgrade: true, upgradeId: "clamor-area", replacesOperationId: "call" }
+  ]);
+  item.system.upgradeDefinitions = [{ id: "clamor-area", name: "Amplitude Sagrada" }];
+  item.system.acquiredUpgradeIds = [];
+
+  const baseResult = await executeCommonAbilityGroup({ actor: source, item, groupName: "Convocação", confirmOtherActors: false });
+  assert.equal(baseResult.status, "failed");
+  assert.equal(targetToken.document.x, 500);
+
+  item.system.acquiredUpgradeIds = ["clamor-area"];
+  const upgradedResult = await executeCommonAbilityGroup({ actor: source, item, groupName: "Convocação", confirmOtherActors: false });
+  assert.equal(upgradedResult.status, "completed");
+  assert.equal(upgradedResult.applied.length, 2);
+  assert.equal(upgradedResult.applied[1].operation.id, "call");
+  assert.equal(upgradedResult.applied[1].operation.targetRange, 3);
+  assert.equal(targetToken.document.x, 400);
+});
+
 test("fórmula de movimento usa a rolagem suportada e movimento voluntário não é marcado como forçado", async () => {
   const source = actor();
   const target = actor();
