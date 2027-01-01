@@ -1,0 +1,221 @@
+{
+  "source": "Regras Universais — Livro V2",
+  "models": [
+    {
+      "id": "e8225a2e40004370",
+      "name": "Cajado",
+      "core": "imaculado",
+      "characteristics": {
+        "eficiencia": {
+          "enabled": true,
+          "manaReduction": 2
+        },
+        "ancora": {
+          "enabled": false
+        },
+        "projecao": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "deflexao": {
+          "enabled": false
+        },
+        "maosLivres": {
+          "enabled": false
+        },
+        "truque": {
+          "enabled": false,
+          "spellId": ""
+        },
+        "trajetoria": {
+          "enabled": true,
+          "damageFormula": "+1"
+        },
+        "persistencia": {
+          "enabled": false,
+          "durationTurns": 0
+        }
+      }
+    },
+    {
+      "id": "199a89452135c2a7",
+      "name": "Orbe",
+      "core": "imaculado",
+      "characteristics": {
+        "eficiencia": {
+          "enabled": false,
+          "manaReduction": 0
+        },
+        "ancora": {
+          "enabled": true
+        },
+        "projecao": {
+          "enabled": true,
+          "spaces": 3
+        },
+        "deflexao": {
+          "enabled": false
+        },
+        "maosLivres": {
+          "enabled": false
+        },
+        "truque": {
+          "enabled": false,
+          "spellId": ""
+        },
+        "trajetoria": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "persistencia": {
+          "enabled": false,
+          "durationTurns": 0
+        }
+      }
+    },
+    {
+      "id": "e3a0af2a0913cff8",
+      "name": "Varinha",
+      "core": "imaculado",
+      "characteristics": {
+        "eficiencia": {
+          "enabled": false,
+          "manaReduction": 0
+        },
+        "ancora": {
+          "enabled": false
+        },
+        "projecao": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "deflexao": {
+          "enabled": true
+        },
+        "maosLivres": {
+          "enabled": false
+        },
+        "truque": {
+          "enabled": false,
+          "spellId": ""
+        },
+        "trajetoria": {
+          "enabled": true,
+          "damageFormula": "+1"
+        },
+        "persistencia": {
+          "enabled": false,
+          "durationTurns": 0
+        }
+      }
+    },
+    {
+      "id": "6630200e6538ad99",
+      "name": "Anéis",
+      "core": "imaculado",
+      "characteristics": {
+        "eficiencia": {
+          "enabled": false,
+          "manaReduction": 0
+        },
+        "ancora": {
+          "enabled": false
+        },
+        "projecao": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "deflexao": {
+          "enabled": false
+        },
+        "maosLivres": {
+          "enabled": true
+        },
+        "truque": {
+          "enabled": false,
+          "spellId": ""
+        },
+        "trajetoria": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "persistencia": {
+          "enabled": true,
+          "durationTurns": 1
+        }
+      }
+    },
+    {
+      "id": "542bf5dcaadf5e8e",
+      "name": "Amuletos",
+      "core": "imaculado",
+      "characteristics": {
+        "eficiencia": {
+          "enabled": true,
+          "manaReduction": 2
+        },
+        "ancora": {
+          "enabled": false
+        },
+        "projecao": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "deflexao": {
+          "enabled": true
+        },
+        "maosLivres": {
+          "enabled": false
+        },
+        "truque": {
+          "enabled": false,
+          "spellId": ""
+        },
+        "trajetoria": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "persistencia": {
+          "enabled": false,
+          "durationTurns": 0
+        }
+      }
+    },
+    {
+      "id": "e32feba821a505e4",
+      "name": "Grimório",
+      "core": "imaculado",
+      "characteristics": {
+        "eficiencia": {
+          "enabled": false,
+          "manaReduction": 0
+        },
+        "ancora": {
+          "enabled": false
+        },
+        "projecao": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "deflexao": {
+          "enabled": false
+        },
+        "maosLivres": {
+          "enabled": false
+        },
+        "truque": {
+          "enabled": true,
+          "spellId": ""
+        },
+        "trajetoria": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "persistencia": {
+          "enabled": true,
+          "durationTurns": 1
+        }
+      }
+    }
+  ]
+}

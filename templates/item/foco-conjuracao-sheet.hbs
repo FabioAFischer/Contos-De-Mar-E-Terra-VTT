@@ -1,0 +1,41 @@
+<form class="cmet-configured-item-sheet" autocomplete="off">
+  <div class="cmet-config-chrome">
+    <header class="cmet-config-header">
+      <img class="cmet-config-header__image" src="{{item.img}}" alt="{{item.name}}" data-action="editImage" data-edit="img" title="{{localize 'CMET.Actions.ChangeImage'}}" aria-label="{{localize 'CMET.Actions.ChangeImage'}}: {{item.name}}" />
+      <div class="cmet-config-header__identity">
+        <input class="cmet-config-header__name" name="name" type="text" value="{{item.name}}" placeholder="{{localize 'CMET.Fields.Name'}}" />
+        <label>{{localize "CMET.Focus.Fields.Core"}}<select name="system.core" data-parameter-toggle>{{#each cores}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        {{#if showGemAffinity}}<label>{{localize "CMET.Focus.Fields.GemAffinity"}}<input name="system.gemAffinity" type="text" value="{{system.gemAffinity}}" /></label>{{/if}}
+        <p class="cmet-focus-core-description">{{coreDescription}}</p>
+      </div>
+    </header>
+    <nav class="cmet-config-tabs tabs" data-group="primary" aria-label="{{localize 'CMET.Navigation.Label'}}">
+      <button type="button" class="item {{tabs.configuracao.cssClass}}" data-action="tab" data-group="primary" data-tab="configuracao">{{localize "CMET.Focus.Tabs.Configuration"}}</button>
+    </nav>
+  </div>
+
+  <section class="tab cmet-config-tab {{tabs.configuracao.cssClass}}" data-group="primary" data-tab="configuracao">
+    <section class="cmet-config-section">
+      <h2>{{localize "CMET.Focus.Sections.Characteristics"}}</h2>
+      <div class="cmet-config-characteristics">
+        {{#each characteristics}}
+          <div class="cmet-config-characteristic">
+            <label class="cmet-config-check"><input type="checkbox" name="system.characteristics.{{key}}.enabled" data-parameter-toggle {{#if enabled}}checked{{/if}} />{{label}}</label>
+            {{#if enabled}}
+              {{#each parameters}}
+                <label class="cmet-config-parameter">{{label}}<span class="cmet-config-inline">
+                  {{#if (eq field "select")}}
+                    <select name="system.characteristics.{{../key}}.{{key}}">{{#each options}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+                  {{else}}
+                    <input name="system.characteristics.{{../key}}.{{key}}" type="{{field}}" {{#if (eq field "number")}}min="0" step="1"{{/if}} value="{{value}}" />
+                  {{/if}}
+                  {{#if suffix}}<span>{{suffix}}</span>{{/if}}
+                </span></label>
+              {{/each}}
+            {{/if}}
+          </div>
+        {{/each}}
+      </div>
+    </section>
+  </section>
+</form>

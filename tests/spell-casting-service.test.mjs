@@ -68,6 +68,39 @@ test("custo de Mana inclui aplicações limitadas de aprimoramentos", () => {
   assert.equal(calculateSpellManaCost(item, [{ id: "alcance", applications: 4 }]), 16);
 });
 
+test("validação aplica Eficiência somente ao foco embutido equipado nas duas mãos", () => {
+  const caster = actor({ mana: 4 });
+  const staff = {
+    id: "staff",
+    type: "focoConjuracao",
+    system: { equipped: true, characteristics: { eficiencia: { enabled: true, manaReduction: 2 } } }
+  };
+  caster.items = { contents: [staff] };
+  caster.system.hands = { mainHand: staff.id, offHand: staff.id };
+  const result = validateSpellCast({ actor: caster, item: spell(), validateTargets: false });
+  assert.equal(result.valid, true);
+  assert.equal(result.cost, 4);
+  assert.equal(spell().system.manaCost, 6);
+  caster.system.hands.offHand = "weapon";
+  assert.equal(validateSpellCast({ actor: caster, item: spell(), validateTargets: false }).code, "insufficientMana");
+});
+
+test("Persistência chega ao resolver como duração derivada sem gravar no Item de magia", () => {
+  const caster = actor();
+  const focus = {
+    id: "ring",
+    type: "focoConjuracao",
+    system: { equipped: true, characteristics: { persistencia: { enabled: true, durationTurns: 1 } } }
+  };
+  caster.items = { contents: [focus] };
+  const item = spell();
+  item.system.mechanics.durationUnit = "turns";
+  item.system.mechanics.durationTurns = 2;
+  const validation = validateSpellCast({ actor: caster, item, validateTargets: false });
+  assert.equal(validation.mechanics.durationTurns, 3);
+  assert.equal(item.system.mechanics.durationTurns, 2);
+});
+
 test("alcance não numérico não herda distância antiga e duração manual não conta turnos", () => {
   const item = spell();
   item.system.mechanics.targeting.rangeMode = "touch";

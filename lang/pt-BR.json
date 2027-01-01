@@ -10,7 +10,8 @@
       "equipamento": "Equipamento",
       "habilidade": "Habilidade",
       "habilidadeDa": "Habilidade DA",
-      "magia": "Magia"
+      "magia": "Magia",
+      "focoConjuracao": "Foco de conjuração"
     }
   },
   "CMET": {
@@ -370,6 +371,7 @@
       "habilidade": "Habilidade",
       "habilidadeDa": "Habilidade DA",
       "magia": "Magia",
+      "focoConjuracao": "Foco de conjuração",
       "arma": "Arma",
       "armadura": "Armadura"
     },
@@ -378,6 +380,9 @@
       "MainHand": "Mão principal",
       "OffHand": "Mão secundária",
       "Weapons": "Armas",
+      "Focuses": "Focos de conjuração",
+      "CreateFocus": "+ Novo foco",
+      "NoFocuses": "Nenhum foco de conjuração adicionado.",
       "CreateWeapon": "+ Nova Arma",
       "NoWeapons": "Nenhuma arma adicionada.",
       "ArmorsAndClothing": "Armaduras e Trajes",
@@ -390,6 +395,11 @@
         "MainHand": "Mão principal",
         "OffHand": "Mão secundária",
         "TwoHands": "Duas mãos"
+      },
+      "FocusUse": {
+        "Unequipped": "Desequipado",
+        "Equipped": "Equipado, sem empunhadura registrada",
+        "TwoHands": "Empunhado com as duas mãos"
       }
     },
     "CharacterResources": {
@@ -467,6 +477,7 @@
       "Sources": {
         "Base": "Dano base",
         "Spell": "Dano da magia",
+        "Trajectory": "Trajetória",
         "Alcance": "Alcance",
         "Sequencial": "Sequencial",
         "ArmaDeHaste": "Arma de Haste",
@@ -482,6 +493,41 @@
         "EmptyFormula": "A arma \"{weapon}\" possui uma parcela de dano sem fórmula.",
         "MissingDamage": "A arma \"{weapon}\" não possui dano configurado."
       }
+    },
+    "Focus": {
+      "Cores": {
+        "Immaculate": "Imaculado",
+        "Gemstone": "Gemático"
+      },
+      "CoreDescriptions": {
+        "Immaculate": "Distribui energia arcana pelo foco e acumula resquícios de magia, que podem ser usados em golpes ou habilidades sem consumir diretamente a energia do conjurador.",
+        "Gemstone": "Usa uma gema como concentrador. Cada gema tem afinidade com um elemento ou tipo de magia e facilita conjurações evocativas relacionadas à afinidade."
+      },
+      "Characteristics": {
+        "Efficiency": "Eficiência",
+        "Anchor": "Âncora",
+        "Projection": "Projeção",
+        "Deflection": "Deflexão",
+        "FreeHands": "Mãos Livres",
+        "Trick": "Truque",
+        "Trajectory": "Trajetória",
+        "Persistence": "Persistência"
+      },
+      "Fields": {
+        "Core": "Núcleo",
+        "GemAffinity": "Afinidade da gema",
+        "ManaReduction": "Redução do custo de Mana",
+        "ProjectionSpaces": "Distância de reposicionamento",
+        "DamagePerSpace": "Dano adicional por espaço",
+        "DurationIncrease": "Aumento de duração",
+        "Turns": "turnos",
+        "TrickSpell": "Magia indicada no foco",
+        "NoSpell": "Nenhuma magia selecionada",
+        "UnavailableSpell": "Referência indisponível ({id})"
+      },
+      "Sections": { "Characteristics": "Características" },
+      "Notifications": { "HandsOccupied": "As duas mãos precisam estar livres para empunhar este foco com ambas." },
+      "Tabs": { "Configuration": "Configuração" }
     },
     "WeaponQualities": {
       "Inicial": "Inicial",
@@ -1698,6 +1744,7 @@
       "Armadura": "Ficha de Armadura",
       "HabilidadeDa": "Ficha de Habilidade DA",
       "Magia": "Ficha de Magia",
+      "FocoConjuracao": "Ficha de Foco de Conjuração",
       "Personagem": "Ficha de Personagem",
       "NPC": "Ficha de NPC",
       "Spells": "Magias"
