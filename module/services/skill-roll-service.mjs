@@ -139,7 +139,7 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
     globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.localize?.("CMET.Conditions.FullCoverBlocked") ?? "Este ataque não pode atingir o alvo atrás de cobertura total.");
     return null;
   }
-  const persistentModifiers = collectSpellSkillModifiers(actor, skillKey);
+  const persistentModifiers = collectSpellSkillModifiers(actor, skillKey, { context: context?.type ?? "generic" });
   const persistentBonus = persistentModifiers
     .filter(({ operation }) => operation === "add")
     .reduce((total, { amount }) => total + amount, 0);

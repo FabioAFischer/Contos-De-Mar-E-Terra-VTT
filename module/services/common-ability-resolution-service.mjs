@@ -354,15 +354,17 @@ function validCommonAbilityModifier(operation, { persistent = false } = {}) {
   const propertyKey = `skill.${skill}`;
   const property = normalizeModifierProperty(propertyKey);
   const mode = operation.modifierMode ?? "add";
+  const modifierContext = operation.modifierContext ?? "all";
   const configured = Number(operation.modifierValue);
   const value = mode === "advantage" ? 1 : mode === "disadvantage" ? -1 : configured;
   const durationValue = Number(operation.durationValue ?? operation.durationTurns);
   const durationUnit = operation.durationUnit || "turns";
   if (!property || property.characteristic !== "skill") return { valid: false, reason: "skill" };
+  if (!["all", "attack"].includes(modifierContext)) return { valid: false, reason: "context" };
   if (!["add", "advantage", "disadvantage"].includes(mode)) return { valid: false, reason: "mode" };
   if (!Number.isInteger(value) || value === 0) return { valid: false, reason: "value" };
   if (!persistent && (!Number.isInteger(durationValue) || durationValue <= 0 || !["turns", "rounds", "minutes", "hours", "special"].includes(durationUnit))) return { valid: false, reason: "duration" };
-  return { valid: true, propertyKey, property, value, mode, durationValue, durationUnit };
+  return { valid: true, propertyKey, property, value, mode, modifierContext, durationValue, durationUnit };
 }
 
 function validTriggeredModifier(operation) {
@@ -428,7 +430,8 @@ async function createCommonAbilityModifier({ actor, item, operation, target, per
       id: operation.id ?? null,
       propertyKey: validation.propertyKey,
       modifierValue: validation.value,
-      modifierOperation: validation.mode
+      modifierOperation: validation.mode,
+      modifierContext: validation.modifierContext
     },
     mechanics: persistent
       ? { durationUnit: "special", durationValue: 0 }

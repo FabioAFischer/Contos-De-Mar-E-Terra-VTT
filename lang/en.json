@@ -1335,6 +1335,11 @@
           "MovementInvalidDistance": "Enter a positive fixed distance or a formula that returns a positive integer number of spaces.",
           "MovementChooseDirection": "Choose a valid movement direction.",
           "MovementChatFailed": "Movement was confirmed, but the chat card could not be posted."
+        },
+        "ModifierContext": "Modifier context",
+        "ModifierContexts": {
+          "AllRolls": "All rolls",
+          "Attacks": "Attacks only"
         }
       }
     },

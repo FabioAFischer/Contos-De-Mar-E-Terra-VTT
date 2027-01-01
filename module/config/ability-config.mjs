@@ -77,6 +77,11 @@ export const COMMON_ABILITY_MODIFIER_MODES = Object.freeze([
   { key: "disadvantage", label: "CMET.Ability.Resolutions.ModifierModes.Disadvantage" }
 ]);
 
+export const COMMON_ABILITY_MODIFIER_CONTEXTS = Object.freeze([
+  { key: "all", label: "CMET.Ability.Resolutions.ModifierContexts.AllRolls" },
+  { key: "attack", label: "CMET.Ability.Resolutions.ModifierContexts.Attacks" }
+]);
+
 export const COMMON_ABILITY_MODIFIER_EXPIRIES = Object.freeze([
   { key: "ownerTurnStart", label: "CMET.Ability.Resolutions.ModifierExpiries.OwnerTurnStart" }
 ]);

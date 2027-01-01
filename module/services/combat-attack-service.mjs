@@ -473,6 +473,27 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
   const attackerName = combatantDisplayName(attackerCombatant, actor);
   const defenderName = combatantDisplayName(targetCombatant, targetCombatant.actor);
   const norisAttackId = globalThis.foundry?.utils?.randomID?.() ?? `${combat.id}:${combat.round}:${combat.turn}:${Date.now()}`;
+  const attackContext = {
+    attackId: norisAttackId,
+    phase: "beforeRoll",
+    actor,
+    actorUuid: actor.uuid ?? actor.id,
+    attackerToken,
+    attackerTokenUuid: attackerToken?.document?.uuid ?? attackerToken?.uuid ?? null,
+    item,
+    itemUuid: item.uuid ?? item.id,
+    attackSkill: skill.skillKey,
+    attackMode,
+    targetTokens: [...selectedTargets],
+    targetTokenUuids: selectedTargets.map((token) => token?.document?.uuid ?? token?.uuid ?? token?.document?.id ?? token?.id).filter(Boolean),
+    authorityId: getActorUpdateAuthority(actor)?.id ?? null,
+    reaction: reaction === true,
+    thrownAttack: thrownAttack === true,
+    combinedAttack: combinedAttack === true
+  };
+  // This is the pre-roll integration point for observers. Persisted
+  // attack-scoped modifiers are applied by the normal skill-roll service.
+  Hooks.callAll("cmetAttackPreparing", attackContext);
   clearPendingAttack();
   const specialCharacteristicsDisabled = disableCharacteristics || attackMode === "pull";
   const maneuverWeapon = !specialCharacteristicsDisabled
@@ -496,6 +517,8 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
     titleKey: "AttackRoll",
     context: {
       type: "attack",
+      attackId: norisAttackId,
+      attackContext,
       attackerName,
       defenderName,
       targetActor: targetCombatant.actor,
@@ -516,6 +539,7 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
       }
     },
     onResult: async (rawAttack, attackMessage) => {
+      Hooks.callAll("cmetAttackRollResolved", { ...attackContext, phase: "afterRoll", attack: rawAttack });
       const sequentialCount = ignoreSequentialState ? 0 : getSequentialBonusCount(combat, actor, item);
       const pointWeakByTarget = new Map(selectedTargets.map((candidateToken) => [
         candidateToken,
@@ -540,7 +564,9 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         if (attackMode === "pull") await sendPullOutcomeToChat({ actor, attackerName, defenderName, weaponName: item.name, attack });
         Hooks.callAll("cmetAttackConfirmed", {
           attackId: norisAttackId,
+          phase: "afterResolution",
           actor,
+          attackerAuthorityId: getActorUpdateAuthority(actor)?.id ?? null,
           item,
           attackerToken,
           targetTokens: selectedTargets,
@@ -703,7 +729,9 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
       for (const event of resolvedDefenseEvents) Hooks.callAll("cmetCombatDefenseResolved", event);
       Hooks.callAll("cmetAttackConfirmed", {
         attackId: norisAttackId,
+        phase: "afterResolution",
         actor,
+        attackerAuthorityId: getActorUpdateAuthority(actor)?.id ?? null,
         item,
         attackerToken,
         targetTokens: selectedTargets,
