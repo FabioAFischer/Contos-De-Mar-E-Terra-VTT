@@ -14,6 +14,7 @@ import {
   COMMON_ABILITY_USE_RESETS,
   COMMON_ABILITY_TARGET_MODES,
   COMMON_ABILITY_RELATIONS,
+  COMMON_ABILITY_AREA_ORIGINS,
   COMMON_ABILITY_ATTACK_TYPES,
   COMMON_ABILITY_ATTACK_MODES,
   COMMON_ABILITY_MOVEMENT_DIRECTIONS,
@@ -64,6 +65,7 @@ const useResetKeys = new Set(COMMON_ABILITY_USE_RESETS.map(({ key }) => key));
 const skillKeys = new Set(ATTRIBUTE_DEFINITIONS.flatMap(({ skills }) => skills));
 const targetModeKeys = new Set(COMMON_ABILITY_TARGET_MODES.map(({ key }) => key));
 const relationKeys = new Set(COMMON_ABILITY_RELATIONS.map(({ key }) => key));
+const areaOriginKeys = new Set(COMMON_ABILITY_AREA_ORIGINS.map(({ key }) => key));
 const attackTypeKeys = new Set(COMMON_ABILITY_ATTACK_TYPES.map(({ key }) => key));
 const attackModeKeys = new Set(COMMON_ABILITY_ATTACK_MODES.map(({ key }) => key));
 const movementDirectionKeys = new Set(COMMON_ABILITY_MOVEMENT_DIRECTIONS.map(({ key }) => key));
@@ -225,9 +227,17 @@ function validateTargetFields(item, resolution, allowedModes = targetModeKeys) {
   const mode = resolution.targetMode ?? "self";
   const relation = resolution.targetRelation ?? "any";
   const range = Number(resolution.targetRange ?? 0);
+  const count = Number(resolution.targetCount ?? 0);
+  const areaRadius = Number(resolution.areaRadius ?? 0);
+  const areaOrigin = resolution.areaOrigin ?? "user";
   if (!allowedModes.has(mode)) throw new Error(`Modo de alvo inválido em ${item.name} (${resolution.name}): ${mode}.`);
   if (!relationKeys.has(relation)) throw new Error(`Relação de alvo inválida em ${item.name} (${resolution.name}): ${relation}.`);
   if (!Number.isInteger(range) || range < 0) throw new Error(`Alcance de alvo inválido em ${item.name} (${resolution.name}).`);
+  if (!Number.isInteger(count) || count < 0) throw new Error(`Quantidade de alvos inválida em ${item.name} (${resolution.name}).`);
+  if (typeof (resolution.targetActorTypes ?? "") !== "string") throw new Error(`Filtro de tipo de Actor inválido em ${item.name} (${resolution.name}).`);
+  if (typeof (resolution.targetExcludeSelf ?? false) !== "boolean") throw new Error(`Filtro de autoalvo inválido em ${item.name} (${resolution.name}).`);
+  if (!Number.isInteger(areaRadius) || areaRadius < 0 || !areaOriginKeys.has(areaOrigin)) throw new Error(`Configuração de área inválida em ${item.name} (${resolution.name}).`);
+  if (mode === "area" && areaRadius <= 0) throw new Error(`Raio de área ausente em ${item.name} (${resolution.name}).`);
 }
 
 function validateStructuredResolution(item, resolution) {

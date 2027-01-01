@@ -32,6 +32,8 @@ const expectedNames = [
   ,"Peso Pesado"
   ,"Armar Guarda"
 ];
+const targetRelations = new Set(["any", "self", "ally", "enemy"]);
+const targetAreaOrigins = new Set(["user", "selected", "eventTarget"]);
 
 export function readSourceItems() {
   const lines = readFileSync(sourcePath, "utf8")
@@ -59,6 +61,15 @@ export function readSourceItems() {
     throw new Error("A ordem ou os nomes dos Items não correspondem ao compêndio esperado.");
   }
   for (const item of items) for (const effect of item.system?.effects ?? []) {
+    const targets = effect.targets ?? {};
+    const targetCount = Number(targets.count ?? 0);
+    const targetRange = Number(targets.range ?? 0);
+    const areaRadius = Number(targets.areaRadius ?? 0);
+    if (!targetRelations.has(targets.relation ?? "self")) throw new Error(`Relação de alvos inválida em ${item.name} — ${effect.name}.`);
+    if (!Number.isInteger(targetCount) || targetCount < 0 || !Number.isInteger(targetRange) || targetRange < 0) throw new Error(`Quantidade ou alcance de alvos inválido em ${item.name} — ${effect.name}.`);
+    if (typeof (targets.actorTypes ?? "") !== "string" || typeof (targets.excludeSelf ?? false) !== "boolean" || typeof (targets.requiresSelection ?? false) !== "boolean") throw new Error(`Filtros de alvos inválidos em ${item.name} — ${effect.name}.`);
+    if (!Number.isInteger(areaRadius) || areaRadius < 0 || !targetAreaOrigins.has(targets.areaOrigin ?? "user")) throw new Error(`Área de alvos inválida em ${item.name} — ${effect.name}.`);
+    if (areaRadius > 0 && (targets.areaOrigin ?? "user") === "eventTarget" && effect.trigger?.event === "manual") throw new Error(`Origem de área por evento sem gatilho em ${item.name} — ${effect.name}.`);
     const rollIds = new Set();
     for (const roll of effect.rolls ?? []) {
       if (!roll.id || rollIds.has(roll.id) || !Number.isInteger(Number(roll.sequence ?? 1)) || Number(roll.sequence ?? 1) < 1) throw new Error(`Etapa de teste inválida em ${item.name} — ${effect.name}.`);

@@ -1148,6 +1148,9 @@
         "AttackHint": "The existing combat service validates range, target and weapon state, and spends actions as usual.",
         "TargetRelation": "Target relation",
         "TargetRange": "Maximum range (spaces; 0 = unlimited)",
+        "TargetCount": "Maximum targets (0 = unlimited)",
+        "TargetActorTypes": "Allowed Actor types (comma-separated keys)",
+        "TargetExcludeSelf": "Exclude the user",
         "AreaOrigin": "Area origin",
         "AreaRadius": "Radius (spaces)",
         "AreaRadiusOnly": "Automatic area selection supports circular radius only; other geometries require manual resolution.",
@@ -1206,7 +1209,8 @@
         },
         "AreaOrigins": {
           "User": "User token",
-          "Selected": "Selected token"
+          "Selected": "Selected token",
+          "EventTarget": "Event target"
         },
         "AttackTypes": {
           "Weapon": "Embedded weapon",
@@ -1294,8 +1298,11 @@
           "MissingResource": "Resource {resource} is not available on the target.",
           "InvalidCondition": "The condition configured for {operation} is invalid.",
           "MissingConditionParameters": "Configure all required parameters for {condition}.",
-          "MissingTarget": "Select exactly one token for this resolution.",
+          "MissingTarget": "Select a valid set of targets for this resolution.",
+          "InvalidTarget": "One or more selected tokens are no longer valid. Select the targets again.",
           "MultipleTargets": "More than one token is selected; select only one.",
+          "TargetCountExceeded": "The selection exceeds the configured maximum number of targets.",
+          "TargetIneligible": "One or more tokens do not match the configured relation or filters.",
           "NoTargetPermission": "You do not have authority to update {target}.",
           "OperationFailed": "Could not execute {operation}.",
           "UpdateFailed": "Could not save the resolution.",
@@ -1502,7 +1509,14 @@
         "Relation": "Relation",
         "Count": "Count",
         "Range": "Range",
-        "RequiresSelection": "Requires selection"
+        "RequiresSelection": "Requires selection",
+        "ActorTypes": "Allowed Actor types (comma-separated keys)",
+        "ExcludeSelf": "Exclude the user",
+        "AreaRadius": "Area radius (spaces)",
+        "AreaOrigin": "Area origin",
+        "EventTarget": "Event target",
+        "User": "User token",
+        "SelectedToken": "Selected token"
       },
       "Actions": {
         "Create": "+ New DA ability",
@@ -1612,7 +1626,10 @@
         "InsufficientResource": "Insufficient resource for {ability}. Required: {amount}. Available: {available}.",
         "MissingResource": "The resource required by {ability} was not found.",
         "InvalidCost": "The cost of {ability} is configured incorrectly.",
-        "NoPermission": "You do not have permission to edit this ability."
+        "NoPermission": "You do not have permission to edit this ability.",
+        "NoEligibleTargets": "No target matches the configured relation, range, and filters.",
+        "TargetOutOfRange": "One or more targets are beyond the configured range.",
+        "TargetCountExceeded": "The selection exceeds the configured maximum number of targets."
       }
     },
     "Navigation": {

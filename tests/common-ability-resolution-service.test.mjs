@@ -141,6 +141,10 @@ test("gatilho com alvos do evento preserva resultados separados para cada alvo",
   const source = actor(10);
   const firstTarget = actor(10);
   const secondTarget = actor(10);
+  firstTarget.id = "target-actor-1";
+  firstTarget.uuid = "Actor.target-actor-1";
+  secondTarget.id = "target-actor-2";
+  secondTarget.uuid = "Actor.target-actor-2";
   const firstToken = { id: "target-1", actor: firstTarget };
   const secondToken = { id: "target-2", actor: secondTarget };
   const item = ability(source, [{
@@ -274,6 +278,10 @@ test("Golpe de Retaguarda entrega os dois alvos selecionados ao serviço de comb
   const source = actor();
   const first = actor();
   const second = actor();
+  first.id = "rear-first-actor";
+  first.uuid = "Actor.rear-first-actor";
+  second.id = "rear-second-actor";
+  second.uuid = "Actor.rear-second-actor";
   const weapon = { id: "weapon-1", type: "arma", name: "Lança", system: {} };
   source.items = { contents: [weapon] };
   const item = ability(source, []);
@@ -297,13 +305,17 @@ test("operação aplicada a múltiplos alvos usa o alvo selecionado em cada atua
   const source = actor();
   const first = actor(2);
   const second = actor(3);
+  first.id = "first-actor";
+  first.uuid = "Actor.first-actor";
+  second.id = "second-actor";
+  second.uuid = "Actor.second-actor";
   const item = ability(source, []);
   game.user.targets = new Set([
     { id: "first-token", actor: first },
     { id: "second-token", actor: second }
   ]);
   globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async () => ({}) };
-  const result = await executeCommonAbilityOperation({ actor: source, item, operation: { id: "multi", type: "resource", resourceKey: "vida", direction: "recover", amount: 1, targetMode: "multiple" } });
+  const result = await executeCommonAbilityOperation({ actor: source, item, confirmOtherActors: false, operation: { id: "multi", type: "resource", resourceKey: "vida", direction: "recover", amount: 1, targetMode: "multiple" } });
   assert.equal(result.results.length, 2);
   assert.equal(first.system.resources.vida.value, 3);
   assert.equal(second.system.resources.vida.value, 4);
@@ -497,7 +509,13 @@ test("valida fórmula e exige exatamente um alvo selecionado", () => {
   const source = actor();
   game.user.targets = new Set();
   assert.equal(resolveCommonAbilityTargets(source, { targetMode: "selected" }).reason, "missing");
-  game.user.targets = new Set([{ actor: actor() }, { actor: actor() }]);
+  const first = actor();
+  const second = actor();
+  first.id = "first-target";
+  first.uuid = "Actor.first-target";
+  second.id = "second-target";
+  second.uuid = "Actor.second-target";
+  game.user.targets = new Set([{ id: "first-token", actor: first }, { id: "second-token", actor: second }]);
   assert.equal(resolveCommonAbilityTargets(source, { targetMode: "selected" }).reason, "multiple");
   game.user.targets = new Set();
 });
@@ -814,13 +832,17 @@ test("movimento sem token em cena não altera posição e teste manual cancelado
 test("alvo e direção manuais são escolhidos antes de mover; escolha própria requer direção manual", async () => {
   const source = actor();
   const target = actor();
+  target.id = "manual-movement-target";
+  target.uuid = "Actor.manual-movement-target";
   const sourceToken = movementToken("source-token", source, 100, 100);
   const targetToken = movementToken("target-token", target, 400, 100);
   globalThis.canvas = { scene: { id: "scene-movement", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, targetToken] } };
   let message;
   globalThis.ChatMessage = { getSpeaker: () => ({ actor: source.id }), create: async (data) => { message = data; return data; } };
-  globalThis.foundry.applications.api.DialogV2.wait = async ({ buttons }) => {
-    if (buttons.some(({ action }) => action === "token-0")) return buttons.find(({ action }) => action === "token-1").callback();
+  globalThis.foundry.applications.api.DialogV2.wait = async ({ buttons, content }) => {
+    if (content?.includes("cmet-ability-target-selection")) {
+      return buttons.find(({ action }) => action === "confirm").callback(null, { form: { querySelectorAll: () => [{ value: targetToken.document.id }] } });
+    }
     return buttons.find(({ action }) => action === "e").callback();
   };
 

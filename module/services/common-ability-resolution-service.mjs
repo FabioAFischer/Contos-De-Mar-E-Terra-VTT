@@ -20,9 +20,8 @@ import { rollConfiguredDamage, sendDamageToChat } from "./damage-roll-service.mj
 import { createSpellModifier, getActiveSpellModifiers, incrementTemporarySkillModifier, normalizeModifierProperty, removeSpellModifiersBySourceItem } from "./spell-modifier-service.mjs";
 import { executeTokenMovement } from "./weapon-pull-service.mjs";
 import { startNaturalAttack, startWeaponAttack } from "./combat-attack-service.mjs";
-import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-state-service.mjs";
-import { isTokenWithinDistance } from "./spell-region-service.mjs";
 import { getCommonAbilityExecutionResolutions } from "./common-ability-upgrade-service.mjs";
+import { resolveAbilityTargets, selectAbilityTargets } from "./ability-target-service.mjs";
 
 const OPERATION_TYPES = new Map(COMMON_ABILITY_OPERATION_TYPES.map((entry) => [entry.key, entry]));
 const RESOURCE_KEYS = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
@@ -149,12 +148,6 @@ function operationLabel(operation) {
   return text(operation?.name) || localize(getCommonAbilityOperationDefinition(operation).label);
 }
 
-function targetTokens() {
-  const targeted = collectionContents(globalThis.game?.user?.targets);
-  if (targeted.length) return targeted;
-  return collectionContents(globalThis.canvas?.tokens?.controlled);
-}
-
 function triggerEventKey(trigger, eventId) {
   if (eventId === undefined || eventId === null || eventId === "") return null;
   return `${trigger}:${String(eventId)}`;
@@ -182,73 +175,16 @@ async function reserveTriggerEvent(actor, trigger, eventId) {
 }
 
 function resolveOperationTargets(actor, operation, context = {}) {
-  if (operation?.targetMode !== "eventTargets") return resolveCommonAbilityTargets(actor, operation);
-  if (!["attackHit", "attackMiss", "defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost", "tokenMoved"].includes(operation?.trigger)) return { targets: [], targetMode: "eventTargets", reason: "unsupportedEvent" };
-  const tokens = collectionContents(context?.targetTokens ?? context?.effectiveHitTargets);
-  if (!tokens.length) return { targets: [], targetMode: "eventTargets", reason: "missing" };
-  return resolveCommonAbilityTargets(actor, {
-    ...operation,
-    targetMode: "manual",
-    manualTokens: tokens,
-    allowMultipleEventTargets: true
-  });
+  const eventContext = operation?.targetMode === "eventTargets"
+    ? { ...context, trigger: context?.trigger ?? operation.trigger, eventTriggered: true }
+    : context;
+  return resolveAbilityTargets({ actor, config: operation, context: eventContext });
 }
 
 export function resolveCommonAbilityTargets(actor, operation) {
-  const targetMode = TARGET_MODES.has(operation?.targetMode) ? operation.targetMode : "self";
-  if (targetMode === "self") return { targets: [{ actor, token: null }], targetMode };
-  let tokens = [];
-  if (targetMode === "selected") tokens = targetTokens();
-  else if (targetMode === "multiple") tokens = collectionContents(globalThis.game?.user?.targets);
-  else if (targetMode === "manual") {
-    if (Array.isArray(operation.manualTokens) && operation.manualTokens.length) tokens = operation.manualTokens;
-    else if (operation.manualToken) tokens = [operation.manualToken];
-    else return { targets: [], targetMode, reason: "manualChoice" };
-  }
-  else if (targetMode === "area") {
-    const originToken = operation.areaOrigin === "selected"
-      ? (collectionContents(globalThis.game?.user?.targets).length === 1 ? collectionContents(globalThis.game?.user?.targets)[0] : null)
-      : tokenForActor(actor);
-    const radius = Number(operation.areaRadius);
-    if (!originToken || !Number.isFinite(radius) || radius <= 0) return { targets: [], targetMode, reason: !originToken ? "missingAreaOrigin" : "invalidArea" };
-    tokens = collectionContents(globalThis.canvas?.tokens?.placeables).filter((token) => tokenActor(token) && isTokenWithinDistance(originToken, token, radius));
-  }
-  const candidates = tokens.map((token) => ({ token, actor: tokenActor(token) })).filter(({ actor: targetActor }) => Boolean(targetActor));
-  if (targetMode === "area" && operation.areaOrigin !== "selected") {
-    const ownToken = tokenForActor(actor);
-    if (ownToken && !candidates.some(({ token }) => (token.document?.id ?? token.id) === (ownToken.document?.id ?? ownToken.id))) candidates.push({ token: ownToken, actor });
-  }
-  const relation = operation.targetRelation ?? "any";
-  const originToken = tokenForActor(actor);
-  const relationMatches = (candidate) => {
-    if (relation === "any") return true;
-    const sameActor = candidate.actor === actor || (candidate.actor?.uuid && candidate.actor.uuid === actor?.uuid);
-    if (relation === "self") return sameActor;
-    if (sameActor) return false;
-    const originDisposition = Number(originToken?.document?.disposition);
-    const targetDisposition = Number(candidate.token?.document?.disposition);
-    if (Number.isFinite(originDisposition) && Number.isFinite(targetDisposition) && originDisposition !== 0 && targetDisposition !== 0) {
-      return relation === "ally" ? Math.sign(originDisposition) === Math.sign(targetDisposition) : Math.sign(originDisposition) !== Math.sign(targetDisposition);
-    }
-    return relation === "enemy" && arePotentialAdversaries(originToken, candidate.token);
-  };
-  const related = candidates.filter(relationMatches);
-  const maximum = Number(operation.targetRange);
-  if (maximum > 0 && targetMode !== "self") {
-    const sourceToken = originToken;
-    if (!sourceToken) return { targets: [], targetMode, reason: "missingRangeOrigin" };
-    if (related.some(({ token }) => measureTokenDistance(sourceToken, token) > maximum)) return { targets: [], targetMode, reason: "outOfRange" };
-  }
-  if (relation === "ally" && candidates.length && !related.length) return { targets: [], targetMode, reason: "unsupportedRelation" };
-  if (targetMode === "selected" || targetMode === "manual") {
-    if ((targetMode === "selected" && operation.allowMultipleSelected === true)
-      || (targetMode === "manual" && operation.allowMultipleEventTargets === true)) return { targets: related, targetMode };
-    if (related.length !== 1) return { targets: [], targetMode, reason: related.length ? "multiple" : "missing" };
-    return { targets: related, targetMode };
-  }
-  if (targetMode === "multiple" && !related.length) return { targets: [], targetMode, reason: "missing" };
-  if (targetMode === "area" && !related.length) return { targets: [], targetMode, reason: "missing" };
-  return { targets: related, targetMode };
+  const resolved = resolveAbilityTargets({ actor, config: operation });
+  const reasons = { missingTarget: "missing", multipleTargets: "multiple", ineligibleTarget: "unsupportedRelation", tooManyTargets: "multiple" };
+  return reasons[resolved.reason] ? { ...resolved, reason: reasons[resolved.reason] } : resolved;
 }
 
 function actorCanBeUpdated(actor) {
@@ -699,47 +635,6 @@ function movementDirectionFromTokens(source, target, mode) {
   return direction.x || direction.y ? direction : null;
 }
 
-async function chooseMovementTarget(operation) {
-  const tokens = collectionContents(globalThis.canvas?.tokens?.placeables).filter((token) => tokenActor(token));
-  if (!tokens.length) return undefined;
-  const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
-  if (typeof DialogV2?.wait !== "function") return undefined;
-  const buttons = tokens.map((token, index) => ({
-    action: `token-${index}`,
-    label: token.name || tokenActor(token)?.name || token.document?.id || token.id,
-    type: "button",
-    callback: () => token.document?.id ?? token.id
-  }));
-  buttons.push({ action: "cancel", label: localize("CMET.Ability.Resolutions.Movement.Cancel"), type: "button", callback: () => null });
-  const selectedId = await DialogV2.wait({
-    window: { title: operationLabel(operation) },
-    content: `<p>${escape(localize("CMET.Ability.Resolutions.Movement.ChooseTarget"))}</p>`,
-    buttons
-  });
-  return selectedId == null ? null : tokens.find((token) => (token.document?.id ?? token.id) === selectedId) ?? undefined;
-}
-
-async function chooseCommonAbilityTarget(operation, excludedTokenIds = []) {
-  const excluded = new Set(excludedTokenIds);
-  const tokens = collectionContents(globalThis.canvas?.tokens?.placeables).filter((token) => tokenActor(token) && !excluded.has(token.document?.id ?? token.id));
-  if (!tokens.length) return undefined;
-  const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
-  if (typeof DialogV2?.wait !== "function") return undefined;
-  const buttons = tokens.map((token, index) => ({
-    action: `target-${index}`,
-    label: token.name || tokenActor(token)?.name || token.document?.id || token.id,
-    type: "button",
-    callback: () => token.document?.id ?? token.id
-  }));
-  buttons.push({ action: "cancel", label: localize("CMET.Ability.Resolutions.Movement.Cancel"), type: "button", callback: () => null });
-  const selectedId = await DialogV2.wait({
-    window: { title: operationLabel(operation) },
-    content: `<p>${escape(localize("CMET.Ability.Resolutions.ChooseTarget"))}</p>`,
-    buttons
-  });
-  return selectedId == null ? null : tokens.find((token) => (token.document?.id ?? token.id) === selectedId) ?? undefined;
-}
-
 async function chooseMovementDirection(operation) {
   const { DialogV2 } = globalThis.foundry?.applications?.api ?? {};
   if (typeof DialogV2?.wait !== "function") return null;
@@ -786,15 +681,28 @@ async function executeMovement({ actor, item, operation, confirmOtherActors = tr
     return null;
   }
   let targetToken = null;
-  if (mode === "self") targetToken = tokenForActor(actor);
-  else if (mode === "manual") targetToken = await chooseMovementTarget(operation);
-  else {
-    const resolved = resolveCommonAbilityTargets(actor, operation);
+  let targetResolutionReason = null;
+  {
+    let resolved = resolveOperationTargets(actor, operation, context);
+    if (mode === "self" && !resolved.targets.length) {
+      notify("MovementMissingToken");
+      return null;
+    }
+    if (["manualChoice", "missingTarget", "tooManyTargets", "multipleTargets"].includes(resolved.reason)) {
+      const selection = await selectAbilityTargets({ actor, config: operation, context, title: operationLabel(operation) });
+      if (selection.cancelled) return { operation, cancelled: true };
+      resolved = selection;
+    }
+    targetResolutionReason = resolved.reason;
+    if (resolved.targets.length > 1) {
+      notify("MultipleTargets");
+      return null;
+    }
     targetToken = resolved.targets[0]?.token ?? null;
   }
-  if (mode === "manual" && targetToken === null) return { operation, cancelled: true };
   if (!targetToken) {
-    notify(mode === "self" ? "MovementMissingToken" : "MissingTarget");
+    const reason = { outOfRange: "TargetOutOfRange", invalidTarget: "InvalidTarget", ineligibleTarget: "TargetIneligible", missingRangeOrigin: "MissingUserToken" }[targetResolutionReason];
+    notify(reason ?? (mode === "self" ? "MovementMissingToken" : "MissingTarget"));
     return null;
   }
   const target = tokenActor(targetToken);
@@ -1016,46 +924,38 @@ async function executeOperationBody({ actor, item, operation, confirmOtherActors
   if (operation.type === "movement") return executeMovement({ actor, item, operation, confirmOtherActors, context });
   if (operation.type === "effectRoll") return executeEffectRoll({ actor, item, operation });
   if (operation.type === "attack" && operation.attackMode === "golpeDeRetaguarda") {
-    const targetMode = operation.targetMode === "self" ? "selected" : operation.targetMode;
-    let resolved = resolveOperationTargets(actor, { ...operation, targetMode, allowMultipleSelected: true }, context);
-    if (resolved.reason === "manualChoice") {
-      const first = await chooseCommonAbilityTarget(operation);
-      if (first === null) return { operation, cancelled: true };
-      if (!first) { notify("MissingTarget"); return null; }
-      const firstId = first.document?.id ?? first.id;
-      const second = await chooseCommonAbilityTarget(operation, [firstId]);
-      if (second === null) return { operation, cancelled: true };
-      if (!second) { notify("MissingTarget"); return null; }
-      resolved = resolveOperationTargets(actor, { ...operation, manualTokens: [first, second] }, context);
+    const configured = { ...operation, targetMode: operation.targetMode === "self" ? "multiple" : operation.targetMode, targetCount: 2, allowMultipleSelected: true };
+    let resolved = resolveOperationTargets(actor, configured, context);
+    if (["manualChoice", "missingTarget", "tooManyTargets"].includes(resolved.reason)) {
+      const selection = await selectAbilityTargets({ actor, config: configured, context, title: operationLabel(operation), allowMultiple: true });
+      if (selection.cancelled) return { operation, cancelled: true };
+      resolved = selection;
     }
     if (!resolved.targets.length) {
       const reasons = { outOfRange: "TargetOutOfRange", unsupportedRelation: "UnsupportedAllyRelation" };
       notify(reasons[resolved.reason] ?? "MissingTarget");
       return null;
     }
+    if (resolved.targets.length !== 2) { notify("MultipleTargets"); return null; }
     return executeAttack({ actor, item, operation, targets: resolved.targets });
   }
   const resolved = operation.type === "attack"
     ? resolveOperationTargets(actor, { ...operation, targetMode: operation.targetMode === "self" ? "selected" : operation.targetMode }, context)
     : resolveOperationTargets(actor, operation, context);
   let targets = resolved.targets;
-  if (resolved.reason === "manualChoice") {
-    const token = await chooseCommonAbilityTarget(operation);
-    if (token === null) return { operation, cancelled: true };
-    if (!token) {
-      notify("MissingTarget");
+  if (["manualChoice", "missingTarget", "tooManyTargets"].includes(resolved.reason)
+    && !["eventTargets", "self", "area"].includes(operation.targetMode)) {
+    const selection = await selectAbilityTargets({ actor, config: operation, context, title: operationLabel(operation), allowMultiple: operation.allowMultipleSelected === true || operation.targetMode === "multiple" });
+    if (selection.cancelled) return { operation, cancelled: true };
+    if (!selection.targets.length) {
+      const reasons = { outOfRange: "TargetOutOfRange", unsupportedRelation: "UnsupportedAllyRelation", tooManyTargets: "MultipleTargets", ineligibleTarget: "MissingTarget", invalidTarget: "InvalidTarget" };
+      notify(reasons[selection.reason] ?? "MissingTarget");
       return null;
     }
-    const selected = resolveOperationTargets(actor, { ...operation, manualToken: token }, context);
-    if (!selected.targets.length) {
-      const reasons = { outOfRange: "TargetOutOfRange", unsupportedRelation: "UnsupportedAllyRelation" };
-      notify(reasons[selected.reason] ?? "MissingTarget");
-      return null;
-    }
-    targets = selected.targets;
+    targets = selection.targets;
   } else if (!targets.length) {
     const reasons = {
-      multiple: "MultipleTargets", missing: "MissingTarget", missingAreaOrigin: "MissingAreaOrigin",
+      multiple: "MultipleTargets", missing: "MissingTarget", missingTarget: "MissingTarget", tooManyTargets: "MultipleTargets", ineligibleTarget: "MissingTarget", invalidTarget: "InvalidTarget", missingAreaOrigin: "MissingAreaOrigin",
       invalidArea: "InvalidArea", missingRangeOrigin: "MissingUserToken", outOfRange: "TargetOutOfRange",
       unsupportedRelation: "UnsupportedAllyRelation"
     };
