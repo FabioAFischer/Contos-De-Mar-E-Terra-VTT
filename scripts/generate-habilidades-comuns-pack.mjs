@@ -193,6 +193,19 @@ function validateSourceItems(items, manifest) {
         upgradeIds.add(definition.id);
       }
     }
+    const replacementTargets = new Set();
+    for (const resolution of item.manualResolutions ?? []) {
+      if (!resolution.replacesOperationId) continue;
+      const target = item.manualResolutions.find(({ id }) => id === resolution.replacesOperationId);
+      if (typeof resolution.replacesOperationId !== "string" || !target || target === resolution
+        || target.type === "manual" || target.type !== resolution.type
+        || target.executionGroup !== resolution.executionGroup || !resolution.upgradeId
+        || !item.upgradeDefinitions?.some(({ id }) => id === resolution.upgradeId)
+        || !resolution.requiresAcquiredUpgrade || replacementTargets.has(resolution.replacesOperationId)) {
+        throw new Error(`Substituição de operação de aprimoramento inválida ou ambígua em ${item.name} (${resolution.name}).`);
+      }
+      replacementTargets.add(resolution.replacesOperationId);
+    }
     const expectedPath = item.name.match(/\s+[—–-]\s+aprimoramento de\s+(.+)$/i)?.[1] ?? "";
     if ((item.path ?? "") !== expectedPath) throw new Error(`Árvore/path não preservado em ${item.name}.`);
     sourceCostValue(item.costText, item.name);

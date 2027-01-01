@@ -41,6 +41,7 @@ const createManualResolution = () => new SchemaField({
   executionGroup: text(),
   requiresAcquiredUpgrade: new BooleanField({ initial: false }),
   upgradeId: text(),
+  replacesOperationId: text(),
   choiceKey: text(),
   choiceField: text(),
   trigger: new StringField({ initial: "activation", choices: COMMON_ABILITY_TRIGGERS.map(({ key }) => key) }),

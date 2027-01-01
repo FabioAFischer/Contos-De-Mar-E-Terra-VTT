@@ -54,6 +54,7 @@ const { SpellModifierService } = await import("../module/services/spell-modifier
 const { rollSkill } = await import("../module/services/skill-roll-service.mjs");
 const { isForcedPullMovement } = await import("../module/services/weapon-pull-service.mjs");
 const { collectReductionSources, resolveDamageGroup } = await import("../module/services/damage-reduction-service.mjs");
+const { getCommonAbilityExecutionResolutions } = await import("../module/services/common-ability-upgrade-service.mjs");
 const habilidadeData = fs.readFileSync(new URL("../module/data-models/item/habilidade-data.mjs", import.meta.url), "utf8");
 
 function actor(initialHealth = 10) {
@@ -217,6 +218,7 @@ test("o modelo comum adiciona resoluções sem alterar o custo legado", () => {
   assert.match(habilidadeData, /maxUses: new NumberField/);
   assert.match(habilidadeData, /modifierSkill: new StringField/);
   assert.match(habilidadeData, /attackItemId: text\(\)/);
+  assert.match(habilidadeData, /replacesOperationId: text\(\)/);
   assert.match(habilidadeData, /confirmBeforeExecution: new BooleanField/);
 });
 
@@ -320,6 +322,50 @@ test("operação aplicada a múltiplos alvos usa o alvo selecionado em cada atua
   assert.equal(first.system.resources.vida.value, 3);
   assert.equal(second.system.resources.vida.value, 4);
   game.user.targets = new Set();
+});
+
+test("Inspiração Compartilhada aplica Inspirado a até dois aliados depois da aquisição", async () => {
+  const source = actor();
+  source.id = "inspiration-source";
+  source.uuid = "Actor.inspiration-source";
+  const first = actor();
+  first.id = "inspiration-first";
+  first.uuid = "Actor.inspiration-first";
+  const second = actor();
+  second.id = "inspiration-second";
+  second.uuid = "Actor.inspiration-second";
+  const sourceToken = movementToken("inspiration-source-token", source, 0, 0);
+  sourceToken.document.disposition = 1;
+  const firstToken = movementToken("inspiration-first-token", first, 100, 0);
+  firstToken.document.disposition = 1;
+  const secondToken = movementToken("inspiration-second-token", second, 200, 0);
+  secondToken.document.disposition = 1;
+  const item = {
+    id: "inspiration-ability",
+    uuid: "Item.inspiration-ability",
+    name: "Discurso Inspirador",
+    type: "habilidade",
+    parent: source,
+    system: {
+      upgradeDefinitions: [{ id: "shared", name: "Inspiração Compartilhada" }],
+      acquiredUpgradeIds: ["shared"],
+      upgradeChoices: [],
+      manualResolutions: [
+        { id: "inspired", type: "conditionAdd", executionGroup: "success", conditionKey: "inspirado", uses: 3, targetMode: "manual", targetRelation: "any" },
+        { id: "shared", type: "conditionAdd", executionGroup: "success", conditionKey: "inspirado", uses: 3, targetMode: "multiple", targetRelation: "ally", targetCount: 2, requiresAcquiredUpgrade: true, upgradeId: "shared", replacesOperationId: "inspired" }
+      ]
+    }
+  };
+  const [operation] = getCommonAbilityExecutionResolutions(item).filter(({ id }) => id === "inspired");
+  globalThis.canvas = { tokens: { placeables: [sourceToken, firstToken, secondToken] }, grid: { size: 100 } };
+  globalThis.ChatMessage = { getSpeaker: () => ({}), create: async () => ({}) };
+  game.user.targets = new Set([firstToken, secondToken]);
+  const result = await executeCommonAbilityOperation({ actor: source, item, operation, confirmOtherActors: false });
+  assert.equal(result.results.length, 2);
+  assert.equal(first.getFlag(game.system.id, "conditions").inspirado.remainingUses, 3);
+  assert.equal(second.getFlag(game.system.id, "conditions").inspirado.remainingUses, 3);
+  game.user.targets = new Set();
+  globalThis.canvas = null;
 });
 
 test("bônus persistente de habilidade modifica a próxima rolagem e respeita duração", async () => {

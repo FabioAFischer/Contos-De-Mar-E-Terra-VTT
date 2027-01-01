@@ -173,8 +173,28 @@ test("Kawadash separa Yokei estruturada por Bloqueio vencido e mantém Aikuei ma
 test("resoluções identificadas como aprimoramentos exigem vínculo e aquisição explícitos", () => {
   const gated = packItems.flatMap((item) => item.system.manualResolutions.filter(({ requiresAcquiredUpgrade }) => requiresAcquiredUpgrade === true));
   assert.equal(gated.length, 223);
-  assert.ok(gated.every(({ name }) => name === "Aprimoramento (se adquirido)"));
+  assert.ok(gated.every(({ name }) => name === "Aprimoramento (se adquirido)" || name === "Aplicar Inspirado a até dois aliados"));
   assert.ok(packItems.every((item) => !Object.hasOwn(item.system, "acquiredUpgradeIds")));
+});
+
+test("Inspiração Compartilhada substitui o alvo de condição só quando a opção está adquirida", () => {
+  const source = sourceItems.find(({ name }) => name === "Discurso Inspirador");
+  const item = byName.get("Discurso Inspirador");
+  const definition = item.system.upgradeDefinitions.find(({ id }) => id === "discurso-inspirador-inspiracao-compartilhada");
+  const variant = item.system.manualResolutions.find(({ replacesOperationId }) => replacesOperationId === "281d78f5da4f462b");
+  assert.deepEqual(item.system.upgradeDefinitions, source.upgradeDefinitions);
+  assert.equal(definition.name, "Inspiração Compartilhada");
+  assert.equal(definition.costText, "5 pontos");
+  assert.equal(variant.requiresAcquiredUpgrade, true);
+  assert.equal(variant.upgradeId, definition.id);
+  assert.equal(variant.type, "conditionAdd");
+  assert.equal(variant.targetMode, "multiple");
+  assert.equal(variant.targetRelation, "ally");
+  assert.equal(variant.targetCount, 2);
+  assert.equal(variant.executionGroup, item.system.testSuccessGroup);
+  assert.equal(item.system.effect, source.effect);
+  assert.equal(item.system.upgrade, source.upgrade);
+  assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.manualOperations.length, 1);
 });
 
 test("Dakyukato estrutura só a recuperação explícita após Bloqueio vencido e vincula o +1 ao aprimoramento adquirido", () => {
@@ -522,4 +542,11 @@ test("fonte alterada ou renomeada é rejeitada pelo gerador", () => {
   const duplicate = sourceItems.map((item) => ({ ...item }));
   duplicate[3].name = duplicate[2].name;
   assert.throws(() => createCommonAbilityPackItems(duplicate, manifest), /nomes duplicados/);
+});
+
+test("gerador rejeita substituição de aprimoramento sem operação base válida", () => {
+  const invalid = structuredClone(sourceItems);
+  const discourse = invalid.find(({ name }) => name === "Discurso Inspirador");
+  discourse.manualResolutions.find(({ replacesOperationId }) => Boolean(replacesOperationId)).replacesOperationId = "missing-base";
+  assert.throws(() => createCommonAbilityPackItems(invalid, manifest), /Substituição de operação de aprimoramento inválida/);
 });
