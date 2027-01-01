@@ -59,12 +59,12 @@
         {{/each}}
         <h3>{{localize "CMET.Ability.Upgrades.Choices"}}</h3>
         {{#each upgradeChoices}}
-          <div class="cmet-ability-resolution-card__grid" data-upgrade-index="{{index}}">
-            <span>{{upgradeName}}</span>
+          <div class="cmet-ability-resolution-card__grid cmet-ability-upgrade-choice" data-upgrade-index="{{index}}">
+            <span class="cmet-ability-upgrade-choice__owner">{{upgradeName}}</span>
             <label>{{localize "CMET.Ability.Upgrades.ChoiceKey"}}<input name="system.upgradeChoices.{{index}}.key" type="text" value="{{key}}" /></label>
             <label>{{localize "CMET.Ability.Upgrades.ChoiceLabel"}}<input name="system.upgradeChoices.{{index}}.label" type="text" value="{{label}}" /></label>
             <label>{{localize "CMET.Ability.Upgrades.ChoiceValue"}}<input name="system.upgradeChoices.{{index}}.value" type="text" value="{{value}}" /></label>
-            <button type="button" data-upgrade-action="remove-choice" data-upgrade-index="{{index}}">×</button>
+            <button type="button" data-upgrade-action="remove-choice" data-upgrade-index="{{index}}" title="{{localize 'CMET.Actions.Remove'}}" aria-label="{{localize 'CMET.Actions.Remove'}}">×</button>
           </div>
         {{/each}}
         <button type="button" data-upgrade-action="add-base-choice">{{localize "CMET.Ability.Upgrades.AddBaseChoice"}}</button>
@@ -111,6 +111,7 @@
                 <label>{{localize "CMET.Ability.Resolutions.ModifierSkill"}}<select name="system.manualResolutions.{{index}}.modifierSkill"><option value="">{{localize "CMET.Ability.Tests.SelectSkill"}}</option>{{#each modifierSkills}}<optgroup label="{{label}}">{{#each skills}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</optgroup>{{/each}}</select></label>
                 <label>{{localize "CMET.Ability.Resolutions.ModifierMode"}}<select name="system.manualResolutions.{{index}}.modifierMode" data-parameter-toggle>{{#each modifierModes}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
                 {{#if (eq modifierMode "add")}}<label>{{localize "CMET.Ability.Resolutions.ModifierValue"}}<input name="system.manualResolutions.{{index}}.modifierValue" type="number" step="1" value="{{modifierValue}}" /></label>{{/if}}
+                {{#if showTriggeredModifier}}<label>{{localize "CMET.Ability.Resolutions.ModifierSourceId"}}<input name="system.manualResolutions.{{index}}.modifierSourceId" type="text" value="{{modifierSourceId}}" /></label><label>{{localize "CMET.Ability.Resolutions.ModifierIncrement"}}<input name="system.manualResolutions.{{index}}.modifierIncrement" type="number" min="1" step="1" value="{{modifierIncrement}}" /></label><label>{{localize "CMET.Ability.Resolutions.ModifierCap"}}<input name="system.manualResolutions.{{index}}.modifierCap" type="number" min="1" step="1" value="{{modifierCap}}" /></label><label>{{localize "CMET.Ability.Resolutions.ModifierExpiry"}}<select name="system.manualResolutions.{{index}}.modifierExpiry"><option value="">{{localize "CMET.Ability.Resolutions.ModifierExpiryNone"}}</option>{{#each modifierExpiries}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
                 {{#unless isPassive}}<label>{{localize "CMET.Ability.Resolutions.Duration"}}<select name="system.manualResolutions.{{index}}.durationUnit">{{#each durationUnits}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label><label>{{localize "CMET.Ability.Resolutions.DurationQuantity"}}<input name="system.manualResolutions.{{index}}.durationValue" type="number" min="0" step="1" value="{{durationValue}}" /></label>{{/unless}}
               </div>
               <p class="hint">{{localize "CMET.Ability.Resolutions.ModifierHint"}}</p>

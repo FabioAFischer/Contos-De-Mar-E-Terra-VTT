@@ -15,6 +15,7 @@ globalThis.Roll = class {
     return this;
   }
   toJSON() { return { formula: this.formula, total: this.total, terms: [{ total: this.total }] }; }
+  async toMessage(data) { return { ...data, rolls: [this], roll: this.toJSON() }; }
 };
 globalThis.game = {
   system: { id: "contos-de-mar-e-terra" },
@@ -39,6 +40,9 @@ globalThis.ChatMessage = {
 
 const { resolveSpellCast, resolveDefenseConsequence, handleSpellTurnStart, handleSpellTurnEnd, calculateSpellManaCost } = await import("../module/services/spell-casting-service.mjs");
 const { applyNamedCondition } = await import("../module/services/combat-condition-service.mjs");
+const { readSpellSource, createSpellPackItems } = await import("../scripts/generate-magias-pack.mjs");
+const importedSpells = createSpellPackItems(readSpellSource().source);
+const importedSpell = (name) => structuredClone(importedSpells.find((item) => item.name === name));
 
 function actor({ id: actorId, hp = 30, armor = [], name = actorId, fortitude = 50 } = {}) {
   return {
@@ -129,11 +133,12 @@ test("conjuração falha sem rolar dano; sucesso publica uma Roll nativa", async
 
 test("Escudo Arcano usa 30 PV e soma +10 por aprimoramento de 4 Mana", async () => {
   reset();
-  const upgrade = { id: "shield-upgrade", manaCost: 4, maxApplications: 2, effects: [{ id: "shield-extra", type: "barrier", amount: 10 }] };
+  const upgrade = { id: "shield-upgrade", manaCost: 4, maxApplications: 0, effects: [{ id: "shield-extra", type: "barrier", amount: 10 }] };
   const item = arcaneShieldSpell([upgrade]);
   assert.equal(calculateSpellManaCost(item), 6);
   assert.equal(calculateSpellManaCost(item, [{ id: upgrade.id }]), 10);
   assert.equal(calculateSpellManaCost(item, [{ id: upgrade.id, applications: 2 }]), 14);
+  assert.equal(calculateSpellManaCost(item, [{ id: upgrade.id, applications: 3 }]), 18, "zero represents no application cap");
 
   const base = actor({ id: "shield-base-target" });
   await resolveSpellCast({ actor: base, item, targetTokens: [{ actor: base }], castingResult: { success: true } });
@@ -146,6 +151,12 @@ test("Escudo Arcano usa 30 PV e soma +10 por aprimoramento de 4 Mana", async () 
   const twoUpgrades = actor({ id: "shield-two-upgrades" });
   await resolveSpellCast({ actor: twoUpgrades, item, selectedUpgrades: [{ id: upgrade.id, applications: 2 }], targetTokens: [{ actor: twoUpgrades }], castingResult: { success: true } });
   assert.equal(twoUpgrades.getFlag(game.system.id, "spellBarriers")[0].maximum, 50);
+
+  const imported = importedSpell("Escudo arcano");
+  assert.equal(imported.system.mechanics.upgrades[0].maxApplications, 0);
+  const importedShield = actor({ id: "imported-shield-two-upgrades" });
+  await resolveSpellCast({ actor: importedShield, item: imported, selectedUpgrades: [{ id: imported.system.mechanics.upgrades[0].id, applications: 2 }], targetTokens: [{ actor: importedShield }], castingResult: { success: true } });
+  assert.equal(importedShield.getFlag(game.system.id, "spellBarriers")[0].maximum, 50, "o pack aplica duas melhorias importadas na barreira real");
 });
 
 test("Globo de Energia cobra 7 Mana e cada aprimoramento custa +5", () => {
@@ -155,13 +166,14 @@ test("Globo de Energia cobra 7 Mana e cada aprimoramento custa +5", () => {
       manaCost: 7,
       mechanics: {
         targeting: { type: "area", areaShape: "radius", areaSize: 4, areaOrigin: "point", areaAttachment: "fixed" },
-        upgrades: [{ id: "globe-upgrade", manaCost: 5, maxApplications: 3 }]
+        upgrades: [{ id: "globe-upgrade", manaCost: 5, maxApplications: 0 }]
       }
     }
   };
   assert.equal(calculateSpellManaCost(item), 7);
   assert.equal(calculateSpellManaCost(item, [{ id: "globe-upgrade" }]), 12);
   assert.equal(calculateSpellManaCost(item, [{ id: "globe-upgrade", applications: 2 }]), 17);
+  assert.equal(calculateSpellManaCost(item, [{ id: "globe-upgrade", applications: 5 }]), 32);
 });
 
 test("Evocação de alvo único aplica dano ao Actor selecionado e publica defesa e resultado", async () => {
@@ -262,6 +274,79 @@ test("magia de cura publica resultado sem criar cartão de dano", async () => {
   assert.equal(rendered.some(({ path }) => path.endsWith("damage-card.hbs")), false);
   assert.equal(chatMessages.length, 1);
   assert.equal(chatMessages[0].content.includes("cmet-roll-card"), true);
+});
+
+test("Eletrocutar importada aplica dano de toque e a operação de dano mantém sua execução real", async () => {
+  reset();
+  const target = actor({ id: "eletrocutar-target", hp: 30 });
+  const item = importedSpell("Eletrocutar");
+  rollTotals.push(9);
+  await resolveSpellCast({ actor: actor({ id: "eletrocutar-caster" }), item, targetTokens: [{ actor: target }], castingResult: { success: true } });
+  assert.equal(rollFormulas.includes("(1d12)"), true);
+  assert.equal(target.system.resources.vida.value, 21);
+  assert.equal(chatMessages.some(({ rolls }) => rolls?.length), true);
+});
+
+test("Toque restaurador importada aplica cura e mantém o aprimoramento como dado selecionável", async () => {
+  reset();
+  const target = actor({ id: "restaurador-target", hp: 10 });
+  target.system.resources.vida.max = 40;
+  const item = importedSpell("Toque restaurador");
+  rollTotals.push(9);
+  await resolveSpellCast({ actor: actor({ id: "restaurador-caster" }), item, targetTokens: [{ actor: target }], castingResult: { success: true } });
+  assert.equal(target.system.resources.vida.value, 19);
+  assert.equal(item.system.mechanics.upgrades[0].effects[0].formula, "1d4");
+  assert.equal(chatMessages[0].content.includes("HealApplied"), true);
+});
+
+test("Estilhaçamento Terrestre importada aplica dano em área e mantém Esquiva pela metade", async () => {
+  reset();
+  const target = actor({ id: "estilhacamento-target", hp: 30 });
+  const item = importedSpell("Estilhaçamento Terrestre");
+  rollTotals.push(8);
+  await resolveSpellCast({ actor: actor({ id: "estilhacamento-caster" }), item, targetTokens: [{ actor: target }], castingResult: { success: true } });
+  assert.equal(target.system.resources.vida.value, 22);
+  assert.equal(rollFormulas.includes("(1d8)"), true);
+});
+
+test("Palavra reconfortante importada aplica bônus persistente e exibe a parte manual", async () => {
+  reset();
+  const caster = actor({ id: "palavra-caster" });
+  const target = actor({ id: "palavra-target" });
+  const item = importedSpell("Palavra reconfortante");
+  const { SpellModifierService } = await import("../module/services/spell-modifier-service.mjs");
+  await resolveSpellCast({ actor: caster, item, selectedUpgrades: [{ id: item.system.mechanics.upgrades[0].id }], targetTokens: [{ actor: target }], castingResult: { success: true } });
+  assert.deepEqual(SpellModifierService.collectSpellSkillModifiers(target, "vontade").map(({ amount }) => amount), [2]);
+  assert.ok(chatMessages.some(({ content }) => content.includes("ManualResolution") && content.includes("efeitos leves de medo")));
+});
+
+test("subefeito manual da Fogo indomável aparece no chat junto do dano executado", async () => {
+  reset();
+  const target = actor({ id: "fogo-indomavel-target", hp: 30 });
+  const item = importedSpell("Fogo indomável");
+  rollTotals.push(9);
+  await resolveSpellCast({ actor: actor({ id: "fogo-indomavel-caster" }), item, targetTokens: [{ actor: target }], castingResult: { success: true } });
+  assert.equal(target.system.resources.vida.value, 21);
+  const manual = chatMessages.find(({ content }) => content.includes("ManualResolution"));
+  assert.ok(manual);
+  assert.match(manual.content, /avance mais 6 espaços/);
+});
+
+test("Incendiar importada executa dano periódico, resistência e condição no início do turno do alvo", async () => {
+  reset();
+  const target = actor({ id: "incendiar-target", hp: 30, fortitude: 50 });
+  const item = importedSpell("Incendiar");
+  const caster = actor({ id: "incendiar-caster" });
+  await resolveSpellCast({ actor: caster, item, selectedUpgrades: [{ id: item.system.mechanics.upgrades[0].id }], targetTokens: [{ actor: target }], castingResult: { success: true } });
+  assert.equal(target.system.resources.vida.value, 30, "não aplica o dano periódico no momento da conjuração");
+  assert.equal(target.flags.spellPeriodicEffects[0].remainingTurns, 4, "o aprimoramento estruturado estende a duração do efeito periódico no alvo");
+  rollTotals.push(99, 9);
+  const combat = { id: "incendiar-combat", round: 1, turn: 1 };
+  const combatant = { id: "incendiar-target-turn", actor: target, combat };
+  await handleSpellTurnStart(combatant, { turnKey: "incendiar-combat:1:1:incendiar-target-turn" });
+  assert.equal(target.system.resources.vida.value, 21);
+  assert.equal(target.flags.conditions.queimado.active, true);
+  assert.equal(calculateSpellManaCost(item, [{ id: item.system.mechanics.upgrades[0].id }]), item.system.manaCost + 4);
 });
 
 test("efeito de condição só confirma no chat após criar o ActiveEffect nativo", async () => {
@@ -390,18 +475,11 @@ test("Onda de cura mantém a área móvel, cura cada aliado uma vez por turno e 
   };
   game.actors = { contents: [caster, ally, enemy], get(id) { return this.contents.find((entry) => entry.id === id) ?? null; } };
   try {
-    const item = spell([{ id: "onda-base", type: "heal", formula: "1d6", periodic: true }], [
-      { id: "onda-upgrade", manaCost: 5, effects: [{ id: "onda-extra", type: "heal", formula: "1d6", periodic: true }] }
-    ]);
-    item.name = "Onda de Cura";
-    item.system.school = "restauracao";
-    item.system.mechanics.targeting = { type: "area", relation: "ally", rangeMode: "distance", range: 3, areaShape: "radius", areaSize: 3, areaOrigin: "caster", areaAttachment: "caster" };
-    item.system.mechanics.durationUnit = "turns";
-    item.system.mechanics.durationTurns = 3;
+    const item = importedSpell("Onda de cura");
     const result = await resolveSpellCast({
       actor: caster,
       item,
-      selectedUpgrades: [{ id: "onda-upgrade" }],
+      selectedUpgrades: [{ id: item.system.mechanics.upgrades[0].id }],
       castingResult: { success: true, degree: "normalSuccess" }
     });
     const active = caster.flags.spellEffects[0];

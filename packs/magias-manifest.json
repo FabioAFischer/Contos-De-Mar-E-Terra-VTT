@@ -1,0 +1,92 @@
+{
+  "sourceFile": "Lista De Magia.docx",
+  "driveDocumentId": "1xl2e78c1mAWlVMrlI2Iz8vNiwx-RdtMPJXE8T_30fm0",
+  "driveComparedAt": "2026-12-31",
+  "sourceHeaderBlocks": 160,
+  "completeSourceBlocks": 159,
+  "emptyTemplateBlocksExcluded": 1,
+  "duplicateBlocksExcluded": [
+    "Poça corrosiva",
+    "Jorro de tártaro",
+    "Fleuma envenenada",
+    "Veneno alado"
+  ],
+  "uniqueImportCount": 155,
+  "schools": [
+    "Abjuração",
+    "Adivinhação",
+    "Encantamento",
+    "Evocação",
+    "Ilusão",
+    "Invocação",
+    "Necromancia",
+    "Restauração",
+    "Ritual",
+    "Transmutação"
+  ],
+  "driveComparison": "Os 159 blocos preenchidos do Drive contêm os mesmos quatro títulos duplicados encontrados no DOCX. Os demais campos dos registros repetidos são idênticos. Não há divergência textual adicional nos registros completos; o arquivo anexado continua sendo a fonte canônica.",
+  "fieldMapping": {
+    "Tipo": "system.school",
+    "Custo": "system.manaCost (valor numérico) e costText preservado apenas nesta fonte",
+    "Conjuração": "system.casting.details; componentes explícitos também mapeados para booleanos",
+    "Material": "system.casting.materialDescription",
+    "Alvo": "system.target (texto literal, independente de Alcance)",
+    "Alcance": "system.range (texto literal, independente de Alvo)",
+    "Concentração": "system.concentration (texto literal)",
+    "Duração": "system.duration (texto literal)",
+    "Descrição": "system.description",
+    "Efeito": "system.effect e mechanics.effects/manual quando não suportado",
+    "Aprimorar": "system.upgrade e mechanics.upgrades; durationTurnsIncrease quando explicitamente configurado"
+  },
+  "mechanicalCoverage": {
+    "structured": 11,
+    "mixed": 4,
+    "manual": 140,
+    "operations": {
+      "barrier": 4,
+      "evasion": 1,
+      "armorReduction": 2,
+      "guardian": 1,
+      "counterspell": 2,
+      "manual": 142,
+      "silentVeil": 1,
+      "damage": 8,
+      "modifier": 2,
+      "heal": 4
+    },
+    "tests": {
+      "spells": 58,
+      "effectTests": 58,
+      "timing": {
+        "movementAttempt": 3,
+        "onCast": 32,
+        "turnStart": 9,
+        "otherEvent": 10,
+        "attack": 3,
+        "observation": 1
+      },
+      "kinds": {
+        "skill": 55,
+        "fixedThreshold": 1,
+        "unmapped": 2
+      },
+      "immediateDefense": 32,
+      "scheduledTurnStart": 8
+    },
+    "rolls": {
+      "configured": 144,
+      "execution": {
+        "manual": 71,
+        "automatic": 61,
+        "effect": 12
+      },
+      "timing": {
+        "attack": 14,
+        "movementAttempt": 7,
+        "onCast": 88,
+        "turnStart": 35
+      }
+    }
+  },
+  "mechanicalReview": "Cada registro contém mecânica mapeada e uma avaliação separada de efeito-base/aprimoramento; o gerador valida e publica classes e cobertura no manifesto e na auditoria."
+}

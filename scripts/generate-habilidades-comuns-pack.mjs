@@ -22,6 +22,7 @@ import {
   COMMON_ABILITY_RESOURCE_KEYS,
   COMMON_ABILITY_RESOURCE_DIRECTIONS,
   COMMON_ABILITY_MODIFIER_MODES,
+  COMMON_ABILITY_MODIFIER_EXPIRIES,
   COMMON_ABILITY_DURATION_UNITS
 } from "../module/config/ability-config.mjs";
 import { ATTRIBUTE_DEFINITIONS, SYSTEM_ID } from "../module/config/constants.mjs";
@@ -71,6 +72,7 @@ const movementTargetModeKeys = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(
 const resourceKeys = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
 const resourceDirectionKeys = new Set(COMMON_ABILITY_RESOURCE_DIRECTIONS.map(({ key }) => key));
 const modifierModeKeys = new Set(COMMON_ABILITY_MODIFIER_MODES.map(({ key }) => key));
+const modifierExpiryKeys = new Set(COMMON_ABILITY_MODIFIER_EXPIRIES.map(({ key }) => key));
 const durationUnitKeys = new Set(COMMON_ABILITY_DURATION_UNITS.map(({ key }) => key));
 const damageNatureKeys = new Set(DAMAGE_NATURES.map(({ key }) => key));
 const damageTypeKeys = new Set(DAMAGE_TYPES.map(({ key }) => key));
@@ -178,6 +180,17 @@ function validateSourceItems(items, manifest) {
       throw new Error(`Categoria incorreta em ${item.name}: esperado ${expectedCategory(item, manifest)}, encontrado ${item.category}.`);
     }
     if (!allowedCategories.has(item.category)) throw new Error(`Categoria não aceita pelo modelo em ${item.name}: ${item.category}`);
+    if (item.upgradeDefinitions !== undefined) {
+      if (!Array.isArray(item.upgradeDefinitions)) throw new Error(`Catálogo de aprimoramentos inválido em ${item.name}.`);
+      const upgradeIds = new Set();
+      for (const definition of item.upgradeDefinitions) {
+        if (!definition || typeof definition.id !== "string" || !definition.id.trim() || upgradeIds.has(definition.id)
+          || typeof definition.name !== "string" || !definition.name.trim()) {
+          throw new Error(`Definição de aprimoramento inválida ou duplicada em ${item.name}.`);
+        }
+        upgradeIds.add(definition.id);
+      }
+    }
     const expectedPath = item.name.match(/\s+[—–-]\s+aprimoramento de\s+(.+)$/i)?.[1] ?? "";
     if ((item.path ?? "") !== expectedPath) throw new Error(`Árvore/path não preservado em ${item.name}.`);
     sourceCostValue(item.costText, item.name);
@@ -222,6 +235,20 @@ function validateStructuredResolution(item, resolution) {
     throw new Error(`${field} ${detail} em ${item.name} (${resolution.name}).`);
   };
   const type = resolution.type;
+  if (["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
+    && !(type === "resource" && resolution.targetMode === "self")
+    && !(type === "modifier" && resolution.targetMode === "self" && resolution.modifierExpiry)) {
+    fail("Gatilho de defesa", "exige uma operação resource ou modifier acumulável direcionada ao próprio Actor");
+  }
+  if (resolution.targetMode === "eventTargets") {
+    if (resolution.trigger !== "attackHit") fail("Gatilho de alvo do evento", "deve ser attackHit");
+    if (!["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(type)) {
+      fail("Operação compatível com alvos do evento");
+    }
+  }
+  if (resolution.upgradeId && !(item.upgradeDefinitions ?? []).some((definition) => definition.id === resolution.upgradeId)) {
+    fail("Aprimoramento", "sem definição correspondente");
+  }
   if (type === "effectRoll") {
     if (!validSimpleFormula(resolution.formula)) fail("Fórmula de rolagem");
     return;
@@ -247,7 +274,11 @@ function validateStructuredResolution(item, resolution) {
     if (!definition) fail("Característica de redução");
     if (!Number.isInteger(Number(resolution.reductionValue)) || Number(resolution.reductionValue) <= 0) fail("Valor de redução");
     if (definition.targetRequired && !armorElementKeys.has(resolution.reductionTarget)) fail("Alvo de redução");
-    if (item.typeText && activationTypeFor(item.typeText) !== "passiva") {
+    const persistentPassive = item.typeText && activationTypeFor(item.typeText) === "passiva"
+      && (resolution.trigger ?? "activation") === "activation"
+      && [undefined, "", "self"].includes(resolution.targetMode)
+      && !(Number(resolution.maxUses) > 0);
+    if (!persistentPassive) {
       const duration = Number(resolution.durationValue ?? resolution.durationTurns);
       if (!Number.isInteger(duration) || duration <= 0 || !durationUnitKeys.has(resolution.durationUnit ?? "turns")) fail("Duração da redução");
     }
@@ -256,8 +287,21 @@ function validateStructuredResolution(item, resolution) {
   if (type === "modifier") {
     if (!skillKeys.has(resolution.modifierSkill)) fail("Perícia do modificador");
     if (!modifierModeKeys.has(resolution.modifierMode ?? "add")) fail("Modo do modificador");
+    if (resolution.modifierExpiry) {
+      if (!modifierExpiryKeys.has(resolution.modifierExpiry)) fail("Expiração do modificador temporário");
+      if (!String(resolution.modifierSourceId ?? "").trim()) fail("ID de origem do modificador temporário");
+      if (!Number.isInteger(Number(resolution.modifierIncrement)) || Number(resolution.modifierIncrement) <= 0) fail("Incremento do modificador temporário");
+      if (!Number.isInteger(Number(resolution.modifierCap)) || Number(resolution.modifierCap) < Number(resolution.modifierIncrement)) fail("Teto do modificador temporário");
+      if (resolution.modifierMode !== "add" || resolution.targetMode !== "self") fail("Modo e alvo do modificador temporário");
+      if (["activation", "reaction"].includes(resolution.trigger ?? "activation")) fail("Evento que concede o modificador temporário");
+      return;
+    }
     if ((resolution.modifierMode ?? "add") === "add" && (!Number.isInteger(Number(resolution.modifierValue)) || Number(resolution.modifierValue) === 0)) fail("Valor do modificador");
-    if (item.typeText && activationTypeFor(item.typeText) !== "passiva") {
+    const persistentPassive = item.typeText && activationTypeFor(item.typeText) === "passiva"
+      && (resolution.trigger ?? "activation") === "activation"
+      && [undefined, "", "self"].includes(resolution.targetMode)
+      && !(Number(resolution.maxUses) > 0);
+    if (!persistentPassive) {
       const duration = Number(resolution.durationValue ?? resolution.durationTurns);
       if (!Number.isInteger(duration) || duration <= 0 || !durationUnitKeys.has(resolution.durationUnit ?? "turns")) fail("Duração do modificador");
     }
@@ -325,6 +369,10 @@ function validateSourceResolutions(item) {
     if (!triggerKeys.has(resolution.trigger ?? "activation")) {
       throw new Error(`Gatilho inválido em ${item.name} (${resolution.name}).`);
     }
+    if (resolution.targetMode === "eventTargets"
+      && (resolution.trigger !== "attackHit" || !["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type))) {
+      throw new Error(`Alvos de evento incompatíveis com o gatilho ou operação em ${item.name} (${resolution.name}).`);
+    }
     const maxUses = Number(resolution.maxUses ?? 0);
     if (!Number.isInteger(maxUses) || maxUses < 0 || !useResetKeys.has(resolution.usesReset ?? "never")) {
       throw new Error(`Limite de usos ou restauração inválidos em ${item.name} (${resolution.name}).`);
@@ -343,11 +391,17 @@ function validateSourceResolutions(item) {
       mechanicalSignatures.add(signature);
     }
     if (activationTypeFor(item.typeText) === "passiva" && resolution.type !== "manual") {
-      const supported = ["modifier", "damageReduction"].includes(resolution.type)
+      const checkmarkSynchronized = ["modifier", "damageReduction"].includes(resolution.type)
         && (resolution.trigger ?? "activation") === "activation"
         && [undefined, "", "self"].includes(resolution.targetMode)
         && !(Number(resolution.maxUses) > 0);
-      if (!supported) throw new Error(`O checkmark passivo não sincroniza ${item.name} (${resolution.name}).`);
+      const eventTriggered = resolution.trigger === "attackHit"
+        && resolution.targetMode === "eventTargets"
+        && ["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type);
+      const resolvedDefense = ["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
+        && resolution.targetMode === "self"
+        && (resolution.type === "resource" || resolution.type === "modifier" && resolution.modifierExpiry === "ownerTurnStart");
+      if (!checkmarkSynchronized && !eventTriggered && !resolvedDefense) throw new Error(`A resolução passiva de ${item.name} (${resolution.name}) não é sincronizada pelo checkmark nem vinculada a um evento compatível.`);
     }
   }
 
@@ -421,6 +475,7 @@ export function createCommonAbilityPackItems(items, manifest) {
       category: item.category,
       activationType: activationTypeFor(item.typeText),
       active: false,
+      ...(item.upgradeDefinitions?.length ? { upgradeDefinitions: item.upgradeDefinitions } : {}),
       manualResolutions: item.manualResolutions.map((resolution) => resolution.requiresAcquiredUpgrade === true
         ? { ...resolution, requiresAcquiredUpgrade: true }
         : resolution),

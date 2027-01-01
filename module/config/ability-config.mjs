@@ -34,7 +34,8 @@ export const COMMON_ABILITY_TARGET_MODES = Object.freeze([
   { key: "selected", label: "CMET.Ability.Resolutions.Targets.Selected" },
   { key: "multiple", label: "CMET.Ability.Resolutions.Targets.Multiple" },
   { key: "area", label: "CMET.Ability.Resolutions.Targets.Area" },
-  { key: "manual", label: "CMET.Ability.Resolutions.Targets.Manual" }
+  { key: "manual", label: "CMET.Ability.Resolutions.Targets.Manual" },
+  { key: "eventTargets", label: "CMET.Ability.Resolutions.Targets.EventTargets" }
 ]);
 
 export const COMMON_ABILITY_ATTACK_TYPES = Object.freeze([
@@ -76,6 +77,10 @@ export const COMMON_ABILITY_MODIFIER_MODES = Object.freeze([
   { key: "disadvantage", label: "CMET.Ability.Resolutions.ModifierModes.Disadvantage" }
 ]);
 
+export const COMMON_ABILITY_MODIFIER_EXPIRIES = Object.freeze([
+  { key: "ownerTurnStart", label: "CMET.Ability.Resolutions.ModifierExpiries.OwnerTurnStart" }
+]);
+
 export const COMMON_ABILITY_TRIGGERS = Object.freeze([
   { key: "activation", label: "CMET.Ability.Resolutions.Triggers.Activation" },
   { key: "combatStart", label: "CMET.Ability.Resolutions.Triggers.CombatStart" },
@@ -83,6 +88,8 @@ export const COMMON_ABILITY_TRIGGERS = Object.freeze([
   { key: "roundStart", label: "CMET.Ability.Resolutions.Triggers.RoundStart" },
   { key: "turnEnd", label: "CMET.Ability.Resolutions.Triggers.TurnEnd" },
   { key: "attackHit", label: "CMET.Ability.Resolutions.Triggers.AttackHit" },
+  { key: "defenseBlockWon", label: "CMET.Ability.Resolutions.Triggers.DefenseBlockWon" },
+  { key: "defenseDodgeWon", label: "CMET.Ability.Resolutions.Triggers.DefenseDodgeWon" },
   { key: "reaction", label: "CMET.Ability.Resolutions.Triggers.Reaction" }
 ]);
 

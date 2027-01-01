@@ -23,6 +23,7 @@ import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-s
 const FLAG_SCOPE = () => globalThis.game?.system?.id ?? SYSTEM_ID;
 const ACTIVE_SPELLS_FLAG = "spellEffects";
 const PERIODIC_EFFECTS_FLAG = "spellPeriodicEffects";
+const PENDING_ROLL_TESTS_FLAG = "spellPendingRollTests";
 const CONCENTRATION_FLAG = "concentration";
 const activeAttempts = new Map();
 const areaHealingMutationQueues = new Map();
@@ -76,6 +77,7 @@ export function normalizeSpellMechanics(item) {
     defense: {
       type: defense.type || "none",
       skillKey: defense.skillKey || "",
+      testId: defense.testId || "",
       successOutcome: defense.successOutcome || "avoid",
       instructions: defense.instructions || ""
     },
@@ -86,6 +88,8 @@ export function normalizeSpellMechanics(item) {
     durationUnit: durationUnit || "instant",
     durationValue: Math.max(0, Math.trunc(number(mechanics.durationValue))),
     durationTurns: durationUnit && durationUnit !== "turns" ? 0 : Math.max(0, Math.trunc(number(mechanics.durationTurns))) || (item?.name?.toLocaleLowerCase?.() === "incendiar" ? 3 : 0),
+    rollTests: Array.isArray(mechanics.rollTests) ? mechanics.rollTests : [],
+    rolls: Array.isArray(mechanics.rolls) ? mechanics.rolls : [],
     effects: configuredEffects,
     upgrades: Array.isArray(mechanics.upgrades) ? mechanics.upgrades : []
   };
@@ -100,8 +104,8 @@ export function calculateSpellManaCost(item, selectedUpgrades = []) {
     const configured = upgrades.get(id);
     const applications = Math.max(0, Math.trunc(number(typeof selection === "object" ? selection.applications : 1, 1)));
     if (!configured || applications <= 0) return total;
-    const maxApplications = Math.max(1, Math.trunc(number(configured.maxApplications, 1)));
-    return total + Math.trunc(number(configured.manaCost)) * Math.min(applications, maxApplications);
+    const maxApplications = Math.max(0, Math.trunc(number(configured.maxApplications, 1)));
+    return total + Math.trunc(number(configured.manaCost)) * (maxApplications === 0 ? applications : Math.min(applications, maxApplications));
   }, 0));
 }
 
@@ -186,10 +190,9 @@ export function validateSpellConditionKeys(mechanics = {}, selectedUpgrades = []
     const id = typeof selection === "string" ? selection : selection?.id;
     const configured = byId.get(id);
     if (!configured) continue;
-    const applications = Math.min(
-      Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1))),
-      Math.max(1, Math.trunc(number(configured.upgrade.maxApplications, 1)))
-    );
+    const requested = Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1)));
+    const limit = Math.max(0, Math.trunc(number(configured.upgrade.maxApplications, 1)));
+    const applications = limit === 0 ? requested : Math.min(requested, limit);
     for (let application = 0; application < applications; application += 1) {
       for (const [effectIndex, effect] of (configured.upgrade.effects ?? []).entries()) {
         entries.push({ effect, path: `upgrades.${configured.index}.effects.${effectIndex}` });
@@ -299,7 +302,9 @@ function selectedUpgradeEffects(mechanics, selectedUpgrades) {
   return (Array.isArray(selectedUpgrades) ? selectedUpgrades : []).flatMap((selection) => {
     const configured = byId.get(typeof selection === "string" ? selection : selection?.id);
     if (!configured) return [];
-    const applications = Math.min(Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1))), Math.max(1, Math.trunc(number(configured.maxApplications, 1))));
+    const requested = Math.max(1, Math.trunc(number(typeof selection === "object" ? selection.applications : 1)));
+    const limit = Math.max(0, Math.trunc(number(configured.maxApplications, 1)));
+    const applications = limit === 0 ? requested : Math.min(requested, limit);
     return Array.from({ length: applications }, () => configured.effects ?? []).flat();
   });
 }
@@ -499,6 +504,17 @@ function validateModifierSelections(effects) {
 
 function periodicDuration(item, mechanics, selectedUpgrades) {
   const base = mechanics.durationTurns || (isIncendiar(item) ? 3 : 0);
+  const upgrades = new Map(mechanics.upgrades.map((upgrade) => [upgrade.id, upgrade]));
+  const configuredIncrease = (Array.isArray(selectedUpgrades) ? selectedUpgrades : []).reduce((total, selection) => {
+    const id = typeof selection === "string" ? selection : selection?.id;
+    const upgrade = upgrades.get(id);
+    if (!upgrade) return total;
+    const requested = Math.max(0, Math.trunc(number(typeof selection === "object" ? selection.applications : 1, 1)));
+    const limit = Math.max(0, Math.trunc(number(upgrade.maxApplications, 1)));
+    const applications = limit === 0 ? requested : Math.min(requested, limit);
+    return total + Math.max(0, Math.trunc(number(upgrade.durationTurnsIncrease))) * applications;
+  }, 0);
+  if (configuredIncrease > 0) return base + configuredIncrease;
   if (!isIncendiar(item)) return base;
   const extraMana = calculateSpellManaCost(item, selectedUpgrades) - number(item.system?.manaCost);
   return base + Math.floor(Math.max(0, extraMana) / 4);
@@ -519,7 +535,7 @@ function getTargetSkill(targetActor, key) {
   return resolveNpcAttribute(targetActor, key);
 }
 
-async function rollTargetDefense({ targetActor, skillKey, castingResult, targetName }) {
+async function rollTargetDefense({ targetActor, skillKey, castingResult, targetName, contextType = "defense", titleKey = "DefenseRoll" }) {
   const baseValue = getTargetSkill(targetActor, skillKey);
   if (!Number.isFinite(Number(baseValue))) return null;
   if (targetActor.type === "personagem" && findSkillDefinition(skillKey)) {
@@ -528,13 +544,13 @@ async function rollTargetDefense({ targetActor, skillKey, castingResult, targetN
       skillKey,
       skillLabel: SKILL_LABELS[skillKey] ?? skillKey,
       baseValue: Number(baseValue),
-      titleKey: "DefenseRoll",
-      context: { type: "defense", defenderName: targetName },
+      titleKey,
+      context: { type: contextType, defenderName: targetName },
       onResult: (result) => resolve(result),
       onCancel: () => resolve(null)
     }));
   }
-  const roll = await rollSimplifiedTest({ actor: targetActor, skillKey, baseValue: Number(baseValue), context: { type: "defense", defenderName: targetName } });
+  const roll = await rollSimplifiedTest({ actor: targetActor, skillKey, baseValue: Number(baseValue), context: { type: contextType, defenderName: targetName } });
   await sendSkillRollToChat(roll, { actor: targetActor, context: roll.context });
   return roll;
 }
@@ -549,6 +565,10 @@ export function resolveDefenseConsequence({ defenseResult, castingResult, outcom
   if (outcome === "partial" || outcome === "secondary") return { resolved: true, prevented: false, partial: true, multiplier: 1, defenseResult, defenseSucceeded: true };
   if (outcome === "manual") return { resolved: true, effect: "manual", defenseResult, defenseSucceeded: true };
   return { resolved: true, prevented: true, multiplier: 0, defenseResult, defenseSucceeded: true };
+}
+
+export function spellDefenseTestSuccess(defense) {
+  return defense?.defenseSucceeded ?? defense?.defenseResult?.success ?? null;
 }
 
 async function rollSimplifiedTest({ actor, skillKey, baseValue, context }) {
@@ -584,6 +604,7 @@ async function resolveTargetDefense({ target, mechanics, castingResult }) {
     const skillKey = reaction.choice === "dodge" ? "esquivar" : "bloquear";
     return {
       ...resolveDefenseConsequence({ defenseResult: { ...reaction.defense, skillKey }, castingResult, outcome: defense.successOutcome }),
+      testId: defense.testId || "",
       choice: reaction.choice,
       reason: "defense"
     };
@@ -591,7 +612,139 @@ async function resolveTargetDefense({ target, mechanics, castingResult }) {
   const key = defenseSkillKey(defense, target.actor);
   if (!key) return { resolved: false, effect: "manual", instructions: defense.instructions };
   const result = await rollTargetDefense({ targetActor: target.actor, skillKey: key, castingResult, targetName: target.name });
-  return { ...resolveDefenseConsequence({ defenseResult: result, castingResult, outcome: defense.successOutcome }), required: true, choice: "required" };
+  return { ...resolveDefenseConsequence({ defenseResult: result, castingResult, outcome: defense.successOutcome }), testId: defense.testId || "", required: true, choice: "required" };
+}
+
+async function runConfiguredCastTests({ actor, item, mechanics, outcomes }) {
+  for (const test of mechanics.rollTests) {
+    if (test.timing !== "onCast" || test.handledByDefense || test.handledByPeriodicEffect) continue;
+    let assigned = [];
+    if (test.roller === "caster") assigned = [{ actor, target: actor.name }];
+    else if (["target", "eachTarget"].includes(test.roller)) assigned = outcomes.map((outcome) => ({ actor: outcome.actor, target: outcome.target, outcome }));
+    if (test.kind !== "skill") continue;
+    for (const entry of assigned) {
+      const result = await rollTargetDefense({ targetActor: entry.actor, skillKey: test.skillKey, castingResult: null, targetName: entry.target, contextType: "spellEffect", titleKey: "SkillTest" });
+      entry.outcome?.testResults?.push({ id: test.id, result, success: result?.success ?? null });
+    }
+  }
+}
+
+function testMatchesRoll(testResult, roll) {
+  if (!roll.testId || roll.whenTest === "any") return true;
+  if (!testResult) return false;
+  return roll.whenTest === "success" ? testResult.success === true : testResult.success === false;
+}
+
+async function runConfiguredCastRolls({ actor, item, mechanics, selectedUpgrades, outcomes }) {
+  const selected = new Set((Array.isArray(selectedUpgrades) ? selectedUpgrades : []).map((entry) => typeof entry === "string" ? entry : entry?.id));
+  const rolled = [];
+  for (const spec of mechanics.rolls) {
+    if (spec.execution !== "automatic" || spec.timing !== "onCast" || (spec.upgradeId && !selected.has(spec.upgradeId))) continue;
+    const assignments = spec.roller === "caster" ? [{ actor, target: actor.name, outcome: null }] : outcomes.map((outcome) => ({ actor: outcome.actor, target: outcome.target, outcome }));
+    for (const assignment of assignments) {
+      const testResult = assignment.outcome?.testResults?.find(({ id }) => id === spec.testId)
+        ?? (assignment.outcome?.defense?.testId === spec.testId ? { success: assignment.outcome.defense.defenseResult?.success ?? assignment.outcome.defense.defenseSucceeded } : null);
+      if (!testMatchesRoll(testResult, spec)) continue;
+      const result = await evaluateFormula(spec.formula);
+      rolled.push({ spec, target: assignment.target, total: result.total });
+    }
+  }
+  if (rolled.length && globalThis.ChatMessage) {
+    const rows = rolled.map(({ spec, target, total }) => `<li>${foundry.utils.escapeHTML(target)} — ${foundry.utils.escapeHTML(spec.name || spec.formula)}: ${foundry.utils.escapeHTML(spec.formula)} = <strong>${total}</strong>. ${game.i18n.localize("CMET.Spell.Chat.ManualRollResult")}</li>`).join("");
+    await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content: `<article class="cmet-roll-card cmet-spell-roll-card"><h3>${foundry.utils.escapeHTML(item.name)}</h3><ul>${rows}</ul></article>` });
+  }
+  return rolled;
+}
+
+async function sendConfiguredRollInstructions({ actor, item, mechanics, selectedUpgrades = [] }) {
+  if (!globalThis.ChatMessage) return null;
+  const hasTurnDuration = mechanics.durationTurns > 0;
+  const selected = new Set((Array.isArray(selectedUpgrades) ? selectedUpgrades : []).map((entry) => typeof entry === "string" ? entry : entry?.id));
+  const tests = mechanics.rollTests.filter((test) => !test.handledByDefense && !test.handledByPeriodicEffect && (test.timing !== "onCast" && test.timing !== "turnStart" || test.timing === "turnStart" && !hasTurnDuration));
+  const rolls = mechanics.rolls.filter((roll) => (roll.execution === "manual" || roll.timing === "turnStart" && !hasTurnDuration) && (!roll.upgradeId || selected.has(roll.upgradeId)));
+  if (!tests.length && !rolls.length) return null;
+  const rows = [
+    ...tests.map((test) => `<li><strong>${foundry.utils.escapeHTML(test.skillLabel || SKILL_LABELS[test.skillKey] || test.name || "Teste")}</strong> — ${foundry.utils.escapeHTML(test.trigger || test.timing)} ${test.manualReason ? `(${foundry.utils.escapeHTML(test.manualReason)})` : hasTurnDuration ? "" : "(a magia não registra uma duração em turnos para agendar este teste)"}</li>`),
+    ...rolls.map((roll) => `<li><strong>${foundry.utils.escapeHTML(roll.formula)}</strong> — ${foundry.utils.escapeHTML(roll.trigger || roll.timing)} ${roll.manualReason ? `(${foundry.utils.escapeHTML(roll.manualReason)})` : hasTurnDuration ? "" : "(a magia não registra uma duração em turnos para agendar esta rolagem)"}</li>`)
+  ].join("");
+  return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content: `<article class="cmet-roll-card cmet-spell-roll-card"><h3>${foundry.utils.escapeHTML(item.name)} — ${game.i18n.localize("CMET.Spell.Chat.ManualRollInstructions")}</h3><ul>${rows}</ul></article>` });
+}
+
+async function scheduleSpellTurnTests({ item, mechanics, outcomes, instanceId, castTurnKey }) {
+  const tests = mechanics.rollTests.filter((test) => test.timing === "turnStart" && !test.handledByPeriodicEffect && test.kind === "skill");
+  const rolls = mechanics.rolls.filter((roll) => roll.timing === "turnStart" && roll.execution === "automatic");
+  if (!tests.length && !rolls.length) return false;
+  const durationTurns = Math.max(0, mechanics.durationTurns);
+  if (!durationTurns) return false;
+  for (const outcome of outcomes) {
+    const actor = outcome.actor;
+    if (!actor?.setFlag) continue;
+    const current = actor.getFlag?.(FLAG_SCOPE(), PENDING_ROLL_TESTS_FLAG) ?? [];
+    const pending = [];
+    for (const test of tests) {
+      const testRolls = rolls.filter((roll) => !roll.testId || roll.testId === test.id);
+      const id = `${instanceId}:${actor.id}:${test.id}`;
+      if (current.some((entry) => entry.id === id)) continue;
+      pending.push({
+        id, instanceId, itemId: item.id, itemUuid: item.uuid ?? "", itemName: item.name,
+        spellEffectText: item.system?.effect ?? "", remainingTurns: durationTurns,
+        appliedTurnKey: castTurnKey ?? null, lastProcessedTurnKey: null, test,
+        rolls: testRolls
+      });
+    }
+    for (const roll of rolls.filter((entry) => !entry.testId)) {
+      const id = `${instanceId}:${actor.id}:${roll.id}`;
+      if (current.some((entry) => entry.id === id)) continue;
+      pending.push({
+        id, instanceId, itemId: item.id, itemUuid: item.uuid ?? "", itemName: item.name,
+        spellEffectText: item.system?.effect ?? "", remainingTurns: durationTurns,
+        appliedTurnKey: castTurnKey ?? null, lastProcessedTurnKey: null, test: null,
+        rolls: [roll]
+      });
+    }
+    if (pending.length) await actor.setFlag(FLAG_SCOPE(), PENDING_ROLL_TESTS_FLAG, [...current, ...pending]);
+  }
+  return true;
+}
+
+async function processPendingSpellTurnTests(combatant, turnKey) {
+  const actor = combatant?.actor;
+  if (!actor?.getFlag || !actor?.setFlag || !turnKey) return false;
+  const current = actor.getFlag(FLAG_SCOPE(), PENDING_ROLL_TESTS_FLAG);
+  if (!Array.isArray(current) || !current.length) return false;
+  let changed = false;
+  const remaining = [];
+  for (const entry of current) {
+    if (entry.appliedTurnKey === turnKey || entry.lastProcessedTurnKey === turnKey || number(entry.remainingTurns) <= 0) {
+      remaining.push(entry);
+      continue;
+    }
+    const marked = { ...entry, lastProcessedTurnKey: turnKey };
+    await actor.setFlag(FLAG_SCOPE(), PENDING_ROLL_TESTS_FLAG, current.map((candidate) => candidate.id === entry.id ? marked : candidate));
+    let testResult = null;
+    if (entry.test?.kind === "skill") {
+      testResult = await rollTargetDefense({ targetActor: actor, skillKey: entry.test.skillKey, castingResult: null, targetName: actor.name, contextType: "spellEffect", titleKey: "SkillTest" });
+    }
+    const matchingRolls = (entry.rolls ?? []).filter((roll) => testMatchesRoll(testResult ? { success: testResult.success } : null, roll));
+    const rolled = [];
+    for (const roll of matchingRolls) {
+      const result = await evaluateFormula(roll.formula);
+      rolled.push({ formula: roll.formula, name: roll.name, total: result.total });
+    }
+    if (rolled.length && globalThis.ChatMessage) {
+      const rows = rolled.map((roll) => `<li>${foundry.utils.escapeHTML(roll.name || roll.formula)}: ${foundry.utils.escapeHTML(roll.formula)} = <strong>${roll.total}</strong>. ${game.i18n.localize("CMET.Spell.Chat.ManualRollResult")}</li>`).join("");
+      await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content: `<article class="cmet-roll-card cmet-spell-roll-card"><h3>${foundry.utils.escapeHTML(entry.itemName)} — ${actor.name}</h3><ul>${rows}</ul></article>` });
+    }
+    if ((testResult || rolled.length) && entry.spellEffectText && globalThis.ChatMessage) {
+      const description = foundry.utils.escapeHTML(entry.spellEffectText);
+      await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content: `<article class="cmet-roll-card cmet-spell-roll-card"><h3>${foundry.utils.escapeHTML(entry.itemName)} — ${game.i18n.localize("CMET.Spell.Chat.ManualResolution")}</h3><p>${description}</p></article>` });
+    }
+    const turnsLeft = Math.max(0, number(entry.remainingTurns) - 1);
+    if (turnsLeft > 0) remaining.push({ ...marked, remainingTurns: turnsLeft });
+    changed = true;
+  }
+  await actor.setFlag(FLAG_SCOPE(), PENDING_ROLL_TESTS_FLAG, remaining);
+  return changed;
 }
 
 async function evaluateFormula(formula) {
@@ -817,7 +970,7 @@ async function registerConcentration(actor, item, targets, mechanics, instanceId
 async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) {
   if (!globalThis.ChatMessage) return null;
   const targetResults = (effects ?? []).flatMap((outcome) => (outcome.effects ?? [])
-    .filter((effect) => effect.type !== "damage" && (!onlyFailures || effect.failed || effect.confirmed === false))
+    .filter((effect) => effect.type !== "damage" && (!onlyFailures || effect.failed || effect.confirmed === false || effect.type === "manual"))
     .map((effect) => ({ target: outcome.target, effect })));
   if (!targetResults.length) return null;
   const rows = targetResults.map(({ target, effect }) => {
@@ -840,6 +993,10 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
     if (effect.type === "armorReduction") return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.ArmorReductionApplied")}</p>`;
     if (effect.type === "evasion") return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EvasionApplied")}</p>`;
     if (effect.type === "summon") return `<p>${targetName} — ${game.i18n.format("CMET.Spell.Chat.SummonCreated", { quantity: effect.quantity, model: effect.modelName })}</p>`;
+    if (effect.type === "manual") {
+      const details = foundry.utils.escapeHTML(effect.description || game.i18n.localize("CMET.Spell.Chat.ManualResolutionFallback"));
+      return `<p>${targetName} — <strong>${game.i18n.localize("CMET.Spell.Chat.ManualResolution")}</strong> ${details}</p>`;
+    }
     if (effect.type === "conditionAdd" && effect.applied === false) return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EffectAlreadyActive")}</p>`;
     return `<p>${targetName} — ${game.i18n.localize("CMET.Spell.Chat.EffectApplied")}</p>`;
   }).join("");
@@ -855,8 +1012,8 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     return { success: false, effects: [], targets: [], concentration: null };
   }
   const selectedEffects = applySelectedModifierChoices(persistentSpellEffects(item, mechanics, selectedUpgrades), selectedModifiers, selectedArmorReductions);
-  validateModifierSelections(selectedEffects);
   const effects = aggregatePersistentEffects(selectedEffects, mechanics);
+  validateModifierSelections(effects);
   const summonEffects = SpellSummonService.resolveSummonEffects(effects);
   const instanceId = foundry.utils.randomID();
   let areaRegion = null;
@@ -901,8 +1058,14 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     const targetCombatant = combatantForSpellTarget(target);
     const defense = await resolveTargetDefense({ target: { ...target, combatant: targetCombatant, caster: actor, spell: item }, mechanics, castingResult });
     if (!defense.type) defense.type = defense.choice === "dodge" ? "esquivar" : defense.choice === "block" ? "bloquear" : mechanics.defense.type;
-    outcomes.push({ target: target.name, targetId: target.actor.id, actor: target.actor, token: target.token, combatant: targetCombatant, defense, effects: [] });
+    // For opposed dodge/block, success means winning against the casting roll,
+    // not merely rolling a successful percentile result in isolation.
+    const testResults = defense.testId ? [{ id: defense.testId, result: defense.defenseResult ?? null, success: spellDefenseTestSuccess(defense) }] : [];
+    outcomes.push({ target: target.name, targetId: target.actor.id, actor: target.actor, token: target.token, combatant: targetCombatant, defense, testResults, effects: [] });
   }
+
+  await runConfiguredCastTests({ actor, item, mechanics, outcomes });
+  await runConfiguredCastRolls({ actor, item, mechanics, selectedUpgrades, outcomes });
 
   // Uma instância de dano é rolada uma vez e compartilhada entre os alvos da mesma magia.
   const damageParts = buildSpellDamageParts(effects.filter((effect) => !effect.periodic));
@@ -1019,6 +1182,8 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
   }
   const current = actor.getFlag?.(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG) ?? [];
   if (actor.setFlag) await actor.setFlag(FLAG_SCOPE(), ACTIVE_SPELLS_FLAG, [...current, active]);
+  await scheduleSpellTurnTests({ item, mechanics, outcomes, instanceId, castTurnKey });
+  await sendConfiguredRollInstructions({ actor, item, mechanics, selectedUpgrades });
   if (rolledDamage) {
     await DamageRollService.sendDamageToChat({ ...rolledDamage, totalAppliedReduction: 0, totalFinalDamage: rolledDamage.totalRawDamage }, {
       actor,
@@ -1107,7 +1272,7 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
   const candidateTokens = mechanics.targeting.type === "self" || mechanics.targeting.type === "point" || isArea || hasSummon
     ? []
     : [...(globalThis.canvas?.tokens?.placeables ?? [])].filter((token) => spellTargetMatchesRelation({ actor, target: token, relation: mechanics.targeting.relation }));
-  const upgrades = mechanics.upgrades.map((upgrade) => `<label><input type="number" min="0" max="${Math.max(1, upgrade.maxApplications)}" value="0" data-spell-upgrade="${upgrade.id}" />${foundry.utils.escapeHTML(upgrade.name || upgrade.id)} (+${upgrade.manaCost} Mana)</label>`).join("");
+  const upgrades = mechanics.upgrades.map((upgrade) => `<label><input type="number" min="0" ${Number(upgrade.maxApplications) > 0 ? `max="${Math.max(1, upgrade.maxApplications)}"` : ""} value="0" data-spell-upgrade="${upgrade.id}" />${foundry.utils.escapeHTML(upgrade.name || upgrade.id)} (+${upgrade.manaCost} Mana)</label>`).join("");
   const modifierEffects = [...mechanics.effects, ...mechanics.upgrades.flatMap((upgrade) => upgrade.effects ?? [])].filter((effect) => effect.type === "modifier");
   const armorReductionEffects = [...mechanics.effects, ...mechanics.upgrades.flatMap((upgrade) => upgrade.effects ?? [])].filter((effect) => effect.type === "armorReduction");
   const modifierChoices = modifierEffects.map((effect, index) => {
@@ -1310,6 +1475,7 @@ export async function handleSpellTurnStart(combatant, { turnKey = targetTurnKey(
   const actor = combatant?.actor;
   if (!actor || !turnKey) return false;
   let changed = await SpellSummonService.processSummonTurnStart({ combatant, applyHeal, sendHeal: sendSummonAuraHeal });
+  if (await processPendingSpellTurnTests(combatant, turnKey)) changed = true;
   if (await processAreaPeriodicHealing({ combatant, turnKey })) changed = true;
   const stored = actor.getFlag?.(FLAG_SCOPE(), PERIODIC_EFFECTS_FLAG);
   const entries = Array.isArray(stored) ? stored : [];

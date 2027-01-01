@@ -82,6 +82,38 @@ export const SPELL_DEFENSE_OUTCOMES = Object.freeze([
   { key: "manual", label: "CMET.Spell.DefenseOutcomes.Manual" }
 ]);
 
+export const SPELL_TEST_TIMINGS = Object.freeze([
+  { key: "onCast", label: "CMET.Spell.TestTimings.OnCast" },
+  { key: "turnStart", label: "CMET.Spell.TestTimings.TurnStart" },
+  { key: "movementAttempt", label: "CMET.Spell.TestTimings.MovementAttempt" },
+  { key: "attack", label: "CMET.Spell.TestTimings.Attack" },
+  { key: "observation", label: "CMET.Spell.TestTimings.Observation" },
+  { key: "otherEvent", label: "CMET.Spell.TestTimings.OtherEvent" }
+]);
+
+export const SPELL_TEST_ROLLERS = Object.freeze([
+  { key: "caster", label: "CMET.Spell.TestRollers.Caster" },
+  { key: "target", label: "CMET.Spell.TestRollers.Target" },
+  { key: "eachTarget", label: "CMET.Spell.TestRollers.EachTarget" },
+  { key: "observer", label: "CMET.Spell.TestRollers.Observer" },
+  { key: "attacker", label: "CMET.Spell.TestRollers.Attacker" },
+  { key: "manual", label: "CMET.Spell.TestRollers.Manual" }
+]);
+
+export const SPELL_TEST_KINDS = Object.freeze([
+  { key: "skill", label: "CMET.Spell.TestKinds.Skill" },
+  { key: "attribute", label: "CMET.Spell.TestKinds.Attribute" },
+  { key: "fixedThreshold", label: "CMET.Spell.TestKinds.FixedThreshold" },
+  { key: "unmapped", label: "CMET.Spell.TestKinds.Unmapped" }
+]);
+
+export const SPELL_ROLL_KINDS = Object.freeze([
+  { key: "damage", label: "CMET.Spell.RollKinds.Damage" },
+  { key: "healing", label: "CMET.Spell.RollKinds.Healing" },
+  { key: "quantity", label: "CMET.Spell.RollKinds.Quantity" },
+  { key: "other", label: "CMET.Spell.RollKinds.Other" }
+]);
+
 export const SPELL_OPERATION_TYPES = Object.freeze([
   { key: "damage", label: "CMET.Spell.Operations.Damage" },
   { key: "heal", label: "CMET.Spell.Operations.Heal" },

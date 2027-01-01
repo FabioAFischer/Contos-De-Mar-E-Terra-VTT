@@ -7,6 +7,7 @@ import { createSpellDuration, advanceSpellDuration, currentWorldTime, isSpellDur
 const MODIFIER_FLAG = "spellModifiers";
 const SOCKET_CHANNEL = `system.${SYSTEM_ID}`;
 const pendingModifierRequests = new Map();
+const triggeredModifierLocks = new Map();
 let modifierHooksRegistered = false;
 
 function scope() { return globalThis.game?.system?.id ?? SYSTEM_ID; }
@@ -18,6 +19,19 @@ function storedModifiers(actor) {
 }
 function effectCollection(actor) { return actor?.effects?.contents ?? actor?.effects ?? []; }
 function propertyDefinition(propertyKey) { return SPELL_MODIFIER_PROPERTIES.find((entry) => entry.key === propertyKey) ?? null; }
+
+async function withTriggeredModifierLock(key, callback) {
+  const previous = triggeredModifierLocks.get(key) ?? Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  triggeredModifierLocks.set(key, current);
+  await previous;
+  try { return await callback(); }
+  finally {
+    release();
+    if (triggeredModifierLocks.get(key) === current) triggeredModifierLocks.delete(key);
+  }
+}
 
 export function normalizeModifierProperty(propertyKey, modifierTarget = "") {
   const key = String(propertyKey ?? "").trim();
@@ -107,6 +121,90 @@ async function createSpellModifierDirect({ targetActor, sourceActor, sourceItem,
   return { modifier, created: true };
 }
 
+async function incrementTemporarySkillModifierDirect({
+  targetActor, sourceActor, sourceItem, modifierSourceId, skillKey, increment, cap, eventId,
+  sourceKind = "commonAbility", expiryType = "ownerTurnStart", grantedTurnKey = null
+} = {}) {
+  const sourceId = String(modifierSourceId ?? "").trim();
+  const key = String(skillKey ?? "").trim();
+  const amount = number(increment, NaN);
+  const maximum = number(cap, NaN);
+  const eventKey = String(eventId ?? "").trim();
+  const property = normalizeModifierProperty(`skill.${key}`);
+  if (!targetActor?.setFlag || !property || property.characteristic !== "skill" || !sourceId || !eventKey
+    || !Number.isInteger(amount) || amount <= 0 || !Number.isInteger(maximum) || maximum < amount
+    || expiryType !== "ownerTurnStart" || !String(grantedTurnKey ?? "").trim()) {
+    return { modifier: null, created: false, incremented: 0, code: "invalidTriggeredModifier" };
+  }
+
+  const lockKey = `${targetActor.uuid ?? targetActor.id}:${sourceKind}:${sourceItem?.uuid ?? sourceItem?.id ?? ""}:${sourceId}`;
+  return withTriggeredModifierLock(lockKey, async () => {
+    const current = storedModifiers(targetActor);
+    const itemUuid = sourceItem?.uuid ?? null;
+    const itemId = sourceItem?.id ?? null;
+    const existing = current.find((entry) => entry.active !== false
+      && entry.sourceKind === sourceKind
+      && entry.modifierSourceId === sourceId
+      && entry.propertyKey === property.propertyKey
+      && ((itemUuid && entry.sourceItemUuid === itemUuid) || (!itemUuid && itemId && entry.sourceItemId === itemId)));
+    const eventIds = Array.isArray(existing?.appliedEventIds) ? existing.appliedEventIds : [];
+    if (eventIds.includes(eventKey)) return { modifier: existing, created: false, incremented: 0, duplicate: true };
+
+    const previousValue = existing ? Math.max(0, number(existing.value)) : 0;
+    const value = Math.min(maximum, previousValue + amount);
+    const modifier = existing
+      ? { ...existing, value, appliedEventIds: [...eventIds, eventKey].slice(-200) }
+      : {
+          id: randomId(),
+          spellInstanceId: `${itemUuid ?? itemId ?? "common-ability"}:${sourceId}`,
+          sourceKind,
+          modifierSourceId: sourceId,
+          appliedEventIds: [eventKey],
+          sourceEffectId: sourceId,
+          sourceItemId: itemId,
+          sourceItemUuid: itemUuid,
+          sourceItemName: sourceItem?.name ?? "",
+          casterUuid: sourceActor?.uuid ?? sourceActor?.id ?? null,
+          targetUuid: targetActor.uuid ?? targetActor.id ?? null,
+          propertyKey: property.propertyKey,
+          characteristic: property.characteristic,
+          operation: "add",
+          value,
+          target: property.target,
+          duration: { unit: "special", value: 0, createdAt: currentWorldTime(), expiresAt: null, remainingTurns: null, lastTurnKey: null },
+          eventExpiry: { type: expiryType, ownerActorUuid: targetActor.uuid ?? targetActor.id, grantedTurnKey: String(grantedTurnKey) },
+          active: true,
+          activeEffectId: null
+        };
+    const next = existing
+      ? current.map((entry) => entry.id === existing.id ? modifier : entry)
+      : [...current, modifier];
+    await targetActor.setFlag(scope(), MODIFIER_FLAG, next);
+
+    if (!modifier.activeEffectId && targetActor.createEmbeddedDocuments) {
+      try {
+        const created = await targetActor.createEmbeddedDocuments("ActiveEffect", [{
+          name: sourceItem?.name ?? "CMET Modifier",
+          label: sourceItem?.name ?? "CMET Modifier",
+          icon: sourceItem?.img ?? "icons/svg/shield.svg",
+          origin: sourceItem?.uuid ?? null,
+          disabled: false,
+          changes: [],
+          flags: { [scope()]: { cmetType: "spellModifier", modifierId: modifier.id, spellInstanceId: modifier.spellInstanceId, sourceKind, sourceItemUuid: itemUuid, modifierSourceId: sourceId } }
+        }]);
+        const activeEffectId = created?.[0]?.id ?? null;
+        if (activeEffectId) {
+          modifier.activeEffectId = activeEffectId;
+          await targetActor.setFlag(scope(), MODIFIER_FLAG, next.map((entry) => entry.id === modifier.id ? modifier : entry));
+        }
+      } catch (error) {
+        console.warn("CMET | Não foi possível criar o Active Effect visual do modificador temporário.", error);
+      }
+    }
+    return { modifier, created: !existing, incremented: value - previousValue, capped: value === maximum };
+  });
+}
+
 async function resolveActor(message) {
   const resolved = typeof globalThis.fromUuid === "function" && message.targetUuid ? await fromUuid(message.targetUuid) : null;
   return resolved
@@ -182,10 +280,69 @@ function requestRemoteModifierRemoval({ actor, sourceItem, sourceKind, reason },
   });
 }
 
+function requestRemoteTriggeredModifierIncrement(args, authority) {
+  const requestId = randomId();
+  return new Promise((resolve, reject) => {
+    const handler = (message) => {
+      if (message?.type !== "spell-modifier-response" || message.requestId !== requestId || message.requesterId !== game.user.id) return;
+      Hooks.off("cmetSpellModifierResponse", handler);
+      pendingModifierRequests.delete(requestId);
+      if (message.error) reject(new Error(message.error.message)); else resolve(message.result);
+    };
+    pendingModifierRequests.set(requestId, handler);
+    Hooks.on("cmetSpellModifierResponse", handler);
+    game.socket.emit(SOCKET_CHANNEL, {
+      type: "spell-modifier-triggered-increment",
+      requestId,
+      requesterId: game.user.id,
+      authorityId: authority.id,
+      targetId: args.targetActor?.id ?? null,
+      targetUuid: args.targetActor?.uuid ?? null,
+      sourceActor: { uuid: args.sourceActor?.uuid ?? args.sourceActor?.id ?? null },
+      sourceItem: { id: args.sourceItem?.id ?? null, uuid: args.sourceItem?.uuid ?? null, name: args.sourceItem?.name ?? "", img: args.sourceItem?.img ?? null },
+      modifierSourceId: args.modifierSourceId,
+      skillKey: args.skillKey,
+      increment: args.increment,
+      cap: args.cap,
+      eventId: args.eventId,
+      sourceKind: args.sourceKind ?? "commonAbility",
+      expiryType: args.expiryType ?? "ownerTurnStart",
+      grantedTurnKey: args.grantedTurnKey ?? null
+    });
+    setTimeout(() => {
+      if (!pendingModifierRequests.has(requestId)) return;
+      pendingModifierRequests.delete(requestId);
+      Hooks.off("cmetSpellModifierResponse", handler);
+      reject(new Error("CMET | A autoridade do Actor não respondeu ao modificador temporário."));
+    }, 30000);
+  });
+}
+
 export async function createSpellModifier(args = {}) {
   const authority = getActorUpdateAuthority(args.targetActor);
   if (authority && authority.id !== game.user?.id) return requestRemoteModifierCreation(args, authority);
   return createSpellModifierDirect(args);
+}
+
+export async function incrementTemporarySkillModifier(args = {}) {
+  const authority = getActorUpdateAuthority(args.targetActor);
+  if (authority && authority.id !== game.user?.id) return requestRemoteTriggeredModifierIncrement(args, authority);
+  return incrementTemporarySkillModifierDirect(args);
+}
+
+export async function expireTemporaryModifiersAtOwnerTurnStart(actor, turnKey) {
+  if (!actor || !String(turnKey ?? "").trim() || getActorUpdateAuthority(actor)?.id !== game.user?.id) return [];
+  const ownerUuid = actor.uuid ?? actor.id;
+  const expired = storedModifiers(actor).filter((modifier) => modifier.active !== false
+    && modifier.eventExpiry?.type === "ownerTurnStart"
+    && modifier.eventExpiry.ownerActorUuid === ownerUuid
+    && modifier.eventExpiry.grantedTurnKey !== String(turnKey));
+  const removed = [];
+  for (const modifier of expired) {
+    const result = await removeSpellModifier(actor, modifier.id, { reason: "owner-turn-start" });
+    if (result.removed) removed.push(result.modifier);
+  }
+  return removed;
 }
 
 export function registerSpellModifierSocket() {
@@ -210,7 +367,7 @@ export function registerSpellModifierSocket() {
   }
   if (!globalThis.game?.socket) return;
   game.socket.on(SOCKET_CHANNEL, async (message) => {
-    if (!["spell-modifier-create", "spell-modifier-remove-by-source"].includes(message?.type) || message.requesterId === game.user?.id || message.authorityId !== game.user?.id) return;
+    if (!["spell-modifier-create", "spell-modifier-remove-by-source", "spell-modifier-triggered-increment"].includes(message?.type) || message.requesterId === game.user?.id || message.authorityId !== game.user?.id) return;
     let result;
     let error;
     try {
@@ -218,6 +375,8 @@ export function registerSpellModifierSocket() {
       if (!targetActor || getActorUpdateAuthority(targetActor)?.id !== game.user.id) throw new Error("CMET | Autoridade inválida para criar o modificador.");
       if (message.type === "spell-modifier-remove-by-source") {
         result = await removeSpellModifiersBySourceItemDirect(targetActor, { id: message.sourceItemId, uuid: message.sourceItemUuid }, { sourceKind: message.sourceKind ?? null, reason: message.reason ?? "source-removed" });
+      } else if (message.type === "spell-modifier-triggered-increment") {
+        result = await incrementTemporarySkillModifierDirect({ targetActor, sourceActor: message.sourceActor, sourceItem: message.sourceItem, modifierSourceId: message.modifierSourceId, skillKey: message.skillKey, increment: message.increment, cap: message.cap, eventId: message.eventId, sourceKind: message.sourceKind ?? "commonAbility", expiryType: message.expiryType ?? "ownerTurnStart", grantedTurnKey: message.grantedTurnKey });
       } else {
         result = await createSpellModifierDirect({ targetActor, sourceActor: message.sourceActor, sourceItem: message.sourceItem, spellInstanceId: message.spellInstanceId, sourceEffectId: message.sourceEffectId, sourceKind: message.sourceKind ?? "spell", effect: message.effect, mechanics: message.mechanics, turnKey: message.turnKey });
       }
@@ -329,6 +488,8 @@ export const SpellModifierService = Object.freeze({
   getActiveSpellModifiers,
   expireSpellModifiers,
   createSpellModifier,
+  incrementTemporarySkillModifier,
+  expireTemporaryModifiersAtOwnerTurnStart,
   removeSpellModifier,
   removeSpellModifiersByInstance,
   removeSpellModifiersBySourceItem,
