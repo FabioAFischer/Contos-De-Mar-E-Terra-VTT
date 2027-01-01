@@ -92,6 +92,36 @@ test("campos literais são preservados, custos numéricos continuam compatíveis
   }
 });
 
+test("testes comuns explicitamente configurados chegam ao Item sem duplicar custo de aquisição", () => {
+  const configured = packItems.filter(({ system }) => system.testType !== "manual");
+  assert.equal(configured.length, 14);
+  for (const item of configured) {
+    const source = sourceItems.find(({ name }) => name === item.name);
+    assert.deepEqual({
+      testType: item.system.testType,
+      rollSkill: item.system.rollSkill,
+      testActorMode: item.system.testActorMode,
+      testResolutionMode: item.system.testResolutionMode,
+      testOpposedSkill: item.system.testOpposedSkill,
+      testSuccessGroup: item.system.testSuccessGroup,
+      testActionCost: item.system.testActionCost,
+      testActionCostMode: item.system.testActionCostMode
+    }, {
+      testType: source.testConfig.testType,
+      rollSkill: source.testConfig.rollSkill,
+      testActorMode: source.testConfig.testActorMode ?? "user",
+      testResolutionMode: source.testConfig.testResolutionMode ?? "fixed",
+      testOpposedSkill: source.testConfig.testOpposedSkill ?? "",
+      testSuccessGroup: source.testConfig.testSuccessGroup ?? "",
+      testActionCost: source.testConfig.testActionCost ?? 0,
+      testActionCostMode: source.testConfig.testActionCostMode ?? "current"
+    }, item.name);
+  }
+  assert.equal(byName.get("Usurpação de Vínculo").system.testOpposedSkill, "encantamento");
+  assert.equal(byName.get("Silêncio de Contenção").system.testOpposedSkill, "corpoACorpo");
+  assert.equal(byName.get("Compressão de Emergência").system.rollSkill, "medicina");
+});
+
 test("251 habilidades têm operações válidas, motivos manuais por resolução e nenhuma operação duplicada", () => {
   for (const source of sourceItems.filter(({ importable }) => importable)) {
     const item = byName.get(source.name);

@@ -16,19 +16,15 @@ test("o LevelDB do compêndio contém Hrodnar, Marco, Draumma e Noris", async ()
     valueEncoding: "utf8"
   });
   const items = [];
-  const ids = [
-    "hrodnar-empunhadura", "hrodnar-investida", "hrodnar-postura", "hrodnar-queda",
-    "hrodnar-rugido", "hrodnar-vitoria", "marco-filho-de-hel", "marco-manifestacao-de-hel",
-    "marco-conversao-profana", "marco-ultima-centelha", "draumma-as-na-manga",
-    "draumma-redistribuicao-de-magia", "draumma-sifao-de-mana", "draumma-truque-de-mestre",
-    "noris-frenesi-do-lutador", "noris-punhos-abrasivos", "noris-chutes-meia-lua", "noris-plumagem-pugilista", "noris-peso-pesado", "noris-armar-guarda"
-  ];
+  const ids = [];
 
   try {
     await database.open();
-    for (const id of ids) {
-      const item = JSON.parse(await database.get(`!items!${id}`));
-      if (item.type === "habilidadeDa") items.push(item);
+    for await (const [key, value] of database.iterator({ gte: "!items!", lt: "!items!~" })) {
+      const item = JSON.parse(value);
+      if (item.type !== "habilidadeDa") continue;
+      ids.push(key.slice("!items!".length));
+      items.push(item);
     }
   } finally {
     await database.close();
@@ -36,6 +32,8 @@ test("o LevelDB do compêndio contém Hrodnar, Marco, Draumma e Noris", async ()
   }
 
   assert.equal(items.length, 20);
+  assert.ok(ids.every((id) => /^[A-Za-z0-9]{16}$/.test(id)));
+  assert.equal(new Set(ids).size, 20);
   assert.equal(items.filter((item) => item._id && item.system.associatedCharacter === "Hrodnar").length, 6);
   assert.equal(items.filter((item) => item._id && item.system.associatedCharacter === "Marco").length, 4);
   assert.equal(items.filter((item) => item._id && item.system.associatedCharacter === "Draumma").length, 4);

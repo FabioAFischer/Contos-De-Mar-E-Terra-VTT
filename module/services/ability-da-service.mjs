@@ -95,6 +95,17 @@ function compareAbilityRolls(attack, defense) {
   return compareSkillRolls(attack, defense);
 }
 
+export function abilityDaRollMatches(rollDefinition, result, actorRoll = null) {
+  const resultValue = result?.result ?? result;
+  if (!resultValue || typeof resultValue.success !== "boolean") return false;
+  let succeeded = resultValue.success;
+  if (rollDefinition?.type === "resistance" && actorRoll) {
+    const attacker = actorRoll?.result ?? actorRoll;
+    succeeded = compareAbilityRolls(attacker, resultValue)?.winner === "defense";
+  }
+  return (rollDefinition?.resultMode ?? "success") === "failure" ? !succeeded : succeeded;
+}
+
 function getSkillBaseValue(actor, skillKey) {
   const definition = findSkillDefinition(skillKey);
   return definition ? Number(actor?.system?.attributes?.[definition.key]?.skills?.[skillKey]) : NaN;
@@ -398,7 +409,17 @@ async function activateDraummaOperation(actor, item, effect, operation, context)
   const operationContext = { ...context, targetActor: context.targetActor ?? target.actor, targetToken: context.targetToken ?? target.token };
   let result;
   if (operation.type === "draummaAce") result = await activateDraummaAce({ actor, spell: operationContext.spell, rollD6: operationContext.rollD6 });
-  else if (operation.type === "draummaManaSiphon") result = await activateDraummaManaSiphon({ actor, targetActor: operationContext.targetActor, actorToken: operationContext.originToken, targetToken: operationContext.targetToken, combat: operationContext.combat ?? game.combat, rollFortitude: operationContext.rollFortitude, rollD6: operationContext.rollD6 });
+  else if (operation.type === "draummaManaSiphon") {
+    const resistance = (effect.rolls ?? []).find((entry) => entry.type === "resistance" && entry.skillKey);
+    const rollResistance = operationContext.rollResistance ?? (async (targetActor, skillKey) => {
+      const resistanceContext = { type: "abilityDa", itemName: item.name, effectName: effect.name };
+      const authority = getActorUpdateAuthority(targetActor);
+      return authority?.id && authority.id !== game.user.id
+        ? requestRemoteResistance({ actor: targetActor, skillKey, context: resistanceContext })
+        : requestAbilitySkillRoll({ actor: targetActor, skillKey, context: resistanceContext });
+    });
+    result = await activateDraummaManaSiphon({ actor, targetActor: operationContext.targetActor, actorToken: operationContext.originToken, targetToken: operationContext.targetToken, combat: operationContext.combat ?? game.combat, resistanceSkillKey: resistance?.skillKey ?? "", rollResistance, rollD6: operationContext.rollD6 });
+  }
   else if (operation.type === "draummaMasterTrick") result = operationContext.targetActor
     ? await activateDraummaTrick({ actor, targetActor: operationContext.targetActor, combat: operationContext.combat ?? game.combat, selectedSkillKey: operationContext.selectedSkillKey, roll2d6: operationContext.roll2d6 })
     : { valid: false, reason: "missingTarget" };
@@ -510,30 +531,43 @@ export async function activateAbilityDaEffect({ actor, item, effectId, context =
   if (effect.targets?.relation === "enemy" && effect.rolls?.some((roll) => roll.type === "resistance")) {
     if (!(await confirmTargetReview(item, targets))) return { effect, applied, unsupported, cancelled: true };
   }
-  const rollDefinition = effect.rolls?.find((roll) => roll.type === "skill" && roll.skillKey);
-  if (rollDefinition) {
-    rollResult = await requestAbilitySkillRoll({ actor, skillKey: rollDefinition.skillKey, modifier: Number(rollDefinition.difficulty ?? 0), context: { type: "abilityDa", itemName: item.name, effectName: effect.name } });
-    if (!rollResult) return { effect, rollResult: null, applied, unsupported, cancelled: true };
+  const activationRolls = new Map();
+  const rollContext = { type: "abilityDa", itemName: item.name, effectName: effect.name };
+  for (const rollDefinition of effect.rolls ?? []) {
+    if (rollDefinition.type !== "skill" || !rollDefinition.skillKey) continue;
+    const result = await requestAbilitySkillRoll({ actor, skillKey: rollDefinition.skillKey, modifier: Number(rollDefinition.difficulty ?? 0), context: rollContext });
+    if (!result) return { effect, rollResult: null, applied, unsupported, cancelled: true };
+    activationRolls.set(rollDefinition.id, result);
+    rollResult ??= result;
+    if (!abilityDaRollMatches(rollDefinition, result)) return { effect, rollResult, applied, unsupported, failedTest: rollDefinition.id };
   }
-  const resistance = effect.rolls?.find((roll) => roll.type === "resistance" && roll.skillKey);
   const targetResolutions = [];
   for (const target of targets) {
-    let targetRoll = null;
-    if (resistance) {
-      const resistanceContext = { type: "abilityDa", itemName: item.name, effectName: effect.name };
+    const branch = selectBranch(effect, actor, target.actor);
+    const definitions = [
+      ...(effect.rolls ?? []).filter((roll) => roll.type === "resistance" && roll.skillKey),
+      ...(branch?.rolls ?? [])
+    ];
+    const targetRolls = [];
+    let passes = true;
+    for (const rollDefinition of definitions) {
+      if (!rollDefinition.skillKey) continue;
       const authority = getActorUpdateAuthority(target.actor);
-      targetRoll = authority?.id && authority.id !== game.user.id
-        ? await requestRemoteResistance({ actor: target.actor, skillKey: resistance.skillKey, modifier: Number(resistance.difficulty ?? 0), context: resistanceContext })
-        : await requestAbilitySkillRoll({ actor: target.actor, skillKey: resistance.skillKey, modifier: Number(resistance.difficulty ?? 0), context: resistanceContext });
-      if (!targetRoll) return { effect, rollResult, applied, unsupported, cancelled: true };
+      const result = authority?.id && authority.id !== game.user.id
+        ? await requestRemoteResistance({ actor: target.actor, skillKey: rollDefinition.skillKey, modifier: Number(rollDefinition.difficulty ?? 0), context: rollContext })
+        : await requestAbilitySkillRoll({ actor: target.actor, skillKey: rollDefinition.skillKey, modifier: Number(rollDefinition.difficulty ?? 0), context: rollContext });
+      if (!result) return { effect, rollResult, applied, unsupported, cancelled: true };
+      targetRolls.push({ definition: rollDefinition, result });
+      const pairedActorRoll = rollDefinition.targetSkillKey
+        ? [...activationRolls.values()].find((entry) => entry?.result?.skillKey === rollDefinition.targetSkillKey) ?? rollResult
+        : null;
+      if (!abilityDaRollMatches(rollDefinition, result, pairedActorRoll)) passes = false;
     }
-    targetResolutions.push({ target, targetRoll, outcome: resistance ? compareAbilityRolls(rollResult, targetRoll) : null });
+    targetResolutions.push({ target, branch, targetRoll: targetRolls.at(-1)?.result ?? null, passes });
   }
   for (const cost of activationCosts) await payAbilityDaCost(actor, cost);
-  if (rollResult && !rollResult.success) return { effect, rollResult, applied, unsupported };
-  for (const { target, targetRoll, outcome } of targetResolutions) {
-    if (outcome && outcome.winner !== "attack") continue;
-    const branch = selectBranch(effect, actor, target.actor);
+  for (const { target, targetRoll, branch, passes } of targetResolutions) {
+    if (!passes) continue;
     const operations = [...(effect.operations ?? []), ...(branch?.operations ?? [])];
     for (const operation of operations) {
       const result = await evaluateOperation(operation, target.actor, { actor, effect, item, rollResult: targetRoll ?? rollResult, targetToken: target.token });

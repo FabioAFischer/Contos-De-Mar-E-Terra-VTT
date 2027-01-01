@@ -1,0 +1,5 @@
+2026/12/31-21:01:36.590067 7d22cffff6c0 Recovering log #9
+2026/12/31-21:01:36.596072 7d22cffff6c0 Level-0 table #11: started
+2026/12/31-21:01:36.600957 7d22cffff6c0 Level-0 table #11: 559599 bytes OK
+2026/12/31-21:01:36.602275 7d22cffff6c0 Delete type=3 #8
+2026/12/31-21:01:36.602307 7d22cffff6c0 Delete type=0 #9
