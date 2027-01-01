@@ -23,6 +23,7 @@ import {
   COMMON_ABILITY_RESOURCE_KEYS,
   COMMON_ABILITY_RESOURCE_DIRECTIONS,
   COMMON_ABILITY_MODIFIER_MODES,
+  COMMON_ABILITY_MODIFIER_CONTEXTS,
   COMMON_ABILITY_MODIFIER_EXPIRIES,
   COMMON_ABILITY_DURATION_UNITS
 } from "../module/config/ability-config.mjs";
@@ -74,6 +75,7 @@ const movementTargetModeKeys = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(
 const resourceKeys = new Set(COMMON_ABILITY_RESOURCE_KEYS.map(({ key }) => key));
 const resourceDirectionKeys = new Set(COMMON_ABILITY_RESOURCE_DIRECTIONS.map(({ key }) => key));
 const modifierModeKeys = new Set(COMMON_ABILITY_MODIFIER_MODES.map(({ key }) => key));
+const modifierContextKeys = new Set(COMMON_ABILITY_MODIFIER_CONTEXTS.map(({ key }) => key));
 const modifierExpiryKeys = new Set(COMMON_ABILITY_MODIFIER_EXPIRIES.map(({ key }) => key));
 const durationUnitKeys = new Set(COMMON_ABILITY_DURATION_UNITS.map(({ key }) => key));
 const damageNatureKeys = new Set(DAMAGE_NATURES.map(({ key }) => key));
@@ -311,6 +313,7 @@ function validateStructuredResolution(item, resolution) {
   if (type === "modifier") {
     if (!skillKeys.has(resolution.modifierSkill)) fail("Perícia do modificador");
     if (!modifierModeKeys.has(resolution.modifierMode ?? "add")) fail("Modo do modificador");
+    if (!modifierContextKeys.has(resolution.modifierContext ?? "all")) fail("Contexto do modificador");
     if (resolution.modifierExpiry) {
       if (!modifierExpiryKeys.has(resolution.modifierExpiry)) fail("Expiração do modificador temporário");
       if (!String(resolution.modifierSourceId ?? "").trim()) fail("ID de origem do modificador temporário");

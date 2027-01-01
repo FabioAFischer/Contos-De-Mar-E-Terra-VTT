@@ -46,13 +46,26 @@ export function normalizeAttackTriggerContext(payload = {}) {
   return normalized({
     eventId: payload.attackId,
     trigger,
-    phase: "afterDamage",
+    phase: payload.phase ?? "afterResolution",
     actor: payload.actor,
     token: payload.attackerToken ?? null,
     targetTokens: trigger === "attackHit" ? targets : list(payload.targetTokens),
     result: { hit: trigger === "attackHit", attackRoll: attack, hitTargets: targets },
     source: "cmetAttackConfirmed",
-    details: { item: payload.item ?? null, attackId: payload.attackId, attackMode: payload.attackMode ?? "normal", physicalProjectile: payload.physicalProjectile === true, reaction: payload.reaction === true }
+    details: {
+      item: payload.item ?? null,
+      attackItem: payload.item ?? null,
+      attackItemUuid: payload.item?.uuid ?? payload.item?.id ?? null,
+      attackerTokenUuid: idOfToken(payload.attackerToken),
+      targetTokenUuids: list(payload.targetTokens).map(idOfToken).filter(Boolean),
+      hitTokenUuids: targets.map(idOfToken).filter(Boolean),
+      attackerAuthorityId: payload.attackerAuthorityId ?? getActorUpdateAuthority(payload.actor)?.id ?? null,
+      attackId: payload.attackId,
+      attackMode: payload.attackMode ?? "normal",
+      physicalProjectile: payload.physicalProjectile === true,
+      reaction: payload.reaction === true,
+      phase: payload.phase ?? "afterResolution"
+    }
   });
 }
 

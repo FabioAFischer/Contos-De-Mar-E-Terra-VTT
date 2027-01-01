@@ -1,6 +1,6 @@
 const CHOICE_FIELDS = new Set([
   "targetMode", "targetRelation", "targetRange", "areaRadius", "areaOrigin",
-  "attackMode", "attackItemId", "attackSkill", "modifierSkill", "modifierMode",
+  "attackMode", "attackItemId", "attackSkill", "modifierSkill", "modifierMode", "modifierContext",
   "modifierValue", "conditionKey", "stage", "region", "fearOrigin", "grappler",
   "uses", "durationTurns", "movementSpaces", "movementDirection", "movementKind",
   "resourceKey", "direction", "amount", "formula", "nature", "damageType",

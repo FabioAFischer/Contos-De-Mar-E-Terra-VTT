@@ -1338,6 +1338,11 @@
           "MovementInvalidDistance": "Informe uma distância fixa positiva ou uma fórmula que resulte em espaços inteiros positivos.",
           "MovementChooseDirection": "Escolha uma direção válida para o movimento.",
           "MovementChatFailed": "O movimento foi confirmado, mas não foi possível publicar o cartão no chat."
+        },
+        "ModifierContext": "Contexto do modificador",
+        "ModifierContexts": {
+          "AllRolls": "Todos os testes",
+          "Attacks": "Somente ataques"
         }
       }
     },

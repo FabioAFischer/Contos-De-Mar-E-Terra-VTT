@@ -91,6 +91,7 @@ async function createSpellModifierDirect({ targetActor, sourceActor, sourceItem,
     propertyKey: property.propertyKey,
     characteristic: property.characteristic,
     operation: effect.modifierOperation || "add",
+    modifierContext: effect.modifierContext === "attack" ? "attack" : "all",
     value,
     target: property.target,
     duration: createSpellDuration(mechanics, { turnKey }),
@@ -466,14 +467,16 @@ export function collectSpellReductionSources(actor) {
   });
 }
 
-export function collectSpellSkillModifiers(actor, skillKey) {
+export function collectSpellSkillModifiers(actor, skillKey, { context = "generic" } = {}) {
   const propertyKey = `skill.${String(skillKey ?? "").trim()}`;
   return getActiveSpellModifiers(actor).flatMap((modifier) => {
     if (modifier.propertyKey !== propertyKey || !["add", "advantage", "disadvantage"].includes(modifier.operation)) return [];
+    if (modifier.modifierContext === "attack" && context !== "attack") return [];
     return [{
       source: modifier.sourceItemName || modifier.sourceItemUuid || modifier.id,
       sourceItemId: modifier.sourceItemId ?? modifier.id,
       operation: modifier.operation,
+      modifierContext: modifier.modifierContext ?? "all",
       amount: number(modifier.value),
       sourceKind: modifier.sourceKind ?? "spell",
       sourceModifierId: modifier.id
