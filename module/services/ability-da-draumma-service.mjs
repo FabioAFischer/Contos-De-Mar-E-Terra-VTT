@@ -149,7 +149,7 @@ export async function resolveDraummaMagicRedistribution({ defender, attacker, co
   return { valid: true, result, outcome, redirected: outcome.winner === "attack", target: outcome.winner === "attack" ? attacker : defender, manaSpent: Math.min(mana, cost) };
 }
 
-export async function activateDraummaManaSiphon({ actor, targetActor, actorToken, targetToken, combat, resistanceSkillKey = "", rollResistance, rollD6 = () => new Roll("1d6").evaluate() } = {}) {
+export async function activateDraummaManaSiphon({ actor, targetActor, actorToken, targetToken, combat, resistanceSkillKey = "", rollResistance, rollCasterTest, rollD6 = () => new Roll("1d6").evaluate() } = {}) {
   if (!combat?.started || !actor || !targetActor) return { valid: false, reason: "missingCombat" };
   if (!resistanceSkillKey || typeof rollResistance !== "function") return { valid: false, reason: "missingResistanceRoll" };
   const cast = combatState(combat).casts[draummaActorKey(targetActor)];
@@ -157,6 +157,11 @@ export async function activateDraummaManaSiphon({ actor, targetActor, actorToken
   if (actorToken && targetToken && measureTokenReachDistance(actorToken, targetToken) > 1) return { valid: false, reason: "outOfRange" };
   const combatant = combatantFor(actor); if (!combatant || CombatActionService.getState(combatant).current < 1) return { valid: false, reason: "insufficientActions" };
   await CombatActionService.spendAction(combatant);
+  const casterTest = typeof rollCasterTest === "function" ? await rollCasterTest(actor) : null;
+  if (!casterTest?.success) return { valid: true, casterTest, casterPassed: false, transferred: false, amount: 0 };
+  const resistance = await rollResistance(targetActor, resistanceSkillKey);
+  if (!resistance) return { valid: false, reason: "missingResistanceResult", casterTest };
+  if (resistance.success) return { valid: true, casterTest, resistance, casterPassed: true, transferred: false, amount: 0 };
   const roll = await rollD6();
   const targetMana = Number(targetActor.system?.resources?.mana?.value ?? 0);
   const draummaMana = Number(actor.system?.resources?.mana?.value ?? 0);
@@ -164,9 +169,8 @@ export async function activateDraummaManaSiphon({ actor, targetActor, actorToken
   const transfer = calculateManaSiphonTransfer({ targetMana, draummaMana, draummaMaxMana: draummaMax, rolled: roll?.total ?? roll });
   await targetActor.update({ "system.resources.mana.value": transfer.targetMana });
   await actor.update({ "system.resources.mana.value": transfer.draummaMana });
-  const resistance = await rollResistance(targetActor, resistanceSkillKey);
-  if (resistance && !resistance.success) await applySilencedCondition(targetActor, 2, "draumma-sifao-de-mana");
-  return { valid: true, resistance, amount: transfer.amount, transfer };
+  await applySilencedCondition(targetActor, 2, "draumma-sifao-de-mana");
+  return { valid: true, casterTest, resistance, casterPassed: true, transferred: true, amount: transfer.amount, transfer };
 }
 
 export async function activateDraummaTrick({ actor, targetActor, combat, selectedSkillKey, roll2d6 = () => new Roll("2d6").evaluate() } = {}) {

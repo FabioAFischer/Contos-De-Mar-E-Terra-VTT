@@ -1,6 +1,7 @@
 import { DA_DEFAULT_EFFECT } from "../config/ability-da-config.mjs";
 import { canPayAbilityDaCost, payAbilityDaCost } from "./ability-da-resource-service.mjs";
 import { calculateCharacterDerivedData } from "./character-calculations.mjs";
+import { rollAttributeTest } from "./skill-roll-service.mjs";
 import { compareSkillRolls, findSkillDefinition } from "./skill-roll-service.mjs";
 import { openSkillRollDialog } from "../dialogs/skill-roll-dialog.mjs";
 import { SKILL_LABELS, SYSTEM_ID } from "../config/constants.mjs";
@@ -411,6 +412,12 @@ async function activateDraummaOperation(actor, item, effect, operation, context)
   if (operation.type === "draummaAce") result = await activateDraummaAce({ actor, spell: operationContext.spell, rollD6: operationContext.rollD6 });
   else if (operation.type === "draummaManaSiphon") {
     const resistance = (effect.rolls ?? []).find((entry) => entry.type === "resistance" && entry.skillKey);
+    const casterTest = (effect.rolls ?? []).find((entry) => entry.type === "attribute" && entry.attributeKey && entry.actorMode !== "target");
+    const rollCasterTest = operationContext.rollCasterTest ?? (casterTest ? async (testedActor) => {
+      const result = await rollAttributeTest({ actor: testedActor, attributeKey: casterTest.attributeKey, modifier: Number(casterTest.difficulty ?? 0), context: { type: "abilityDa", itemName: item.name, effectName: effect.name } });
+      await publishNativeRoll(result.roll, testedActor, `<p>${foundry.utils.escapeHTML(item.name)} — ${foundry.utils.escapeHTML(result.skillLabel)}: ${game.i18n.localize(result.success ? "CMET.Ability.Tests.Success" : "CMET.Ability.Tests.Failure")}</p>`);
+      return result;
+    } : null);
     const rollResistance = operationContext.rollResistance ?? (async (targetActor, skillKey) => {
       const resistanceContext = { type: "abilityDa", itemName: item.name, effectName: effect.name };
       const authority = getActorUpdateAuthority(targetActor);
@@ -418,7 +425,7 @@ async function activateDraummaOperation(actor, item, effect, operation, context)
         ? requestRemoteResistance({ actor: targetActor, skillKey, context: resistanceContext })
         : requestAbilitySkillRoll({ actor: targetActor, skillKey, context: resistanceContext });
     });
-    result = await activateDraummaManaSiphon({ actor, targetActor: operationContext.targetActor, actorToken: operationContext.originToken, targetToken: operationContext.targetToken, combat: operationContext.combat ?? game.combat, resistanceSkillKey: resistance?.skillKey ?? "", rollResistance, rollD6: operationContext.rollD6 });
+    result = await activateDraummaManaSiphon({ actor, targetActor: operationContext.targetActor, actorToken: operationContext.originToken, targetToken: operationContext.targetToken, combat: operationContext.combat ?? game.combat, resistanceSkillKey: resistance?.skillKey ?? "", rollResistance, rollCasterTest, rollD6: operationContext.rollD6 });
   }
   else if (operation.type === "draummaMasterTrick") result = operationContext.targetActor
     ? await activateDraummaTrick({ actor, targetActor: operationContext.targetActor, combat: operationContext.combat ?? game.combat, selectedSkillKey: operationContext.selectedSkillKey, roll2d6: operationContext.roll2d6 })
@@ -461,6 +468,7 @@ export async function applyConditionalAbilityDaEffects({ actor, targetActor, con
 }
 
 async function confirmActivation(item, effect) {
+  if ((effect.rolls ?? []).length && effect.activationType !== "reativa") return true;
   if (effect.activationType !== "reativa" && !effect.targets?.manualConfirmation && !effect.trigger?.confirmation) return true;
   const { DialogV2 } = foundry.applications.api;
   return DialogV2.wait({
@@ -531,26 +539,49 @@ export async function activateAbilityDaEffect({ actor, item, effectId, context =
   if (effect.targets?.relation === "enemy" && effect.rolls?.some((roll) => roll.type === "resistance")) {
     if (!(await confirmTargetReview(item, targets))) return { effect, applied, unsupported, cancelled: true };
   }
+  for (const cost of activationCosts) await payAbilityDaCost(actor, cost);
   const activationRolls = new Map();
+  const activationOutcomes = new Map();
   const rollContext = { type: "abilityDa", itemName: item.name, effectName: effect.name };
-  for (const rollDefinition of effect.rolls ?? []) {
-    if (rollDefinition.type !== "skill" || !rollDefinition.skillKey) continue;
-    const result = await requestAbilitySkillRoll({ actor, skillKey: rollDefinition.skillKey, modifier: Number(rollDefinition.difficulty ?? 0), context: rollContext });
+  const actorRolls = [...(effect.rolls ?? [])].filter((entry) => ["actor", "user", undefined, ""].includes(entry.actorMode) && ["skill", "attribute"].includes(entry.type)).sort((a, b) => Number(a.sequence ?? 1) - Number(b.sequence ?? 1));
+  for (const rollDefinition of actorRolls) {
+    if (rollDefinition.conditionRollId && activationOutcomes.get(rollDefinition.conditionRollId) !== (rollDefinition.conditionResult ?? "success")) continue;
+    const result = rollDefinition.type === "attribute"
+      ? await rollAttributeTest({ actor, attributeKey: rollDefinition.attributeKey, modifier: Number(rollDefinition.difficulty ?? 0), context: rollContext })
+      : await requestAbilitySkillRoll({ actor, skillKey: rollDefinition.skillKey, modifier: Number(rollDefinition.difficulty ?? 0), context: rollContext });
     if (!result) return { effect, rollResult: null, applied, unsupported, cancelled: true };
     activationRolls.set(rollDefinition.id, result);
     rollResult ??= result;
-    if (!abilityDaRollMatches(rollDefinition, result)) return { effect, rollResult, applied, unsupported, failedTest: rollDefinition.id };
+    if (rollDefinition.type === "attribute") await publishNativeRoll(result.roll, actor, `<p>${foundry.utils.escapeHTML(item.name)} — ${foundry.utils.escapeHTML(result.skillLabel)}: ${game.i18n.localize(result.success ? "CMET.Ability.Tests.Success" : "CMET.Ability.Tests.Failure")}</p>`);
+    const matches = abilityDaRollMatches(rollDefinition, result);
+    activationOutcomes.set(rollDefinition.id, matches ? "success" : "failure");
+    if (!matches) return { effect, rollResult, applied, unsupported, failedTest: rollDefinition.id };
   }
   const targetResolutions = [];
   for (const target of targets) {
     const branch = selectBranch(effect, actor, target.actor);
     const definitions = [
-      ...(effect.rolls ?? []).filter((roll) => roll.type === "resistance" && roll.skillKey),
+      ...(effect.rolls ?? []).filter((roll) => ["target", "eachTarget"].includes(roll.actorMode) || roll.type === "resistance"),
       ...(branch?.rolls ?? [])
-    ];
+    ].sort((a, b) => Number(a.sequence ?? 1) - Number(b.sequence ?? 1));
     const targetRolls = [];
+    const targetOutcomes = new Map();
     let passes = true;
     for (const rollDefinition of definitions) {
+      if (rollDefinition.conditionRollId) {
+        const priorOutcome = activationOutcomes.get(rollDefinition.conditionRollId) ?? targetOutcomes.get(rollDefinition.conditionRollId);
+        if (priorOutcome !== (rollDefinition.conditionResult ?? "success")) continue;
+      }
+      if (rollDefinition.type === "attribute") {
+        const result = await rollAttributeTest({ actor: target.actor, attributeKey: rollDefinition.attributeKey, modifier: Number(rollDefinition.difficulty ?? 0), context: rollContext });
+        if (!result) return { effect, rollResult, applied, unsupported, cancelled: true };
+        await publishNativeRoll(result.roll, target.actor, `<p>${foundry.utils.escapeHTML(item.name)} — ${foundry.utils.escapeHTML(result.skillLabel)}: ${game.i18n.localize(result.success ? "CMET.Ability.Tests.Success" : "CMET.Ability.Tests.Failure")}</p>`);
+        targetRolls.push({ definition: rollDefinition, result });
+        const matches = abilityDaRollMatches(rollDefinition, result);
+        targetOutcomes.set(rollDefinition.id, matches ? "success" : "failure");
+        if (!matches) passes = false;
+        continue;
+      }
       if (!rollDefinition.skillKey) continue;
       const authority = getActorUpdateAuthority(target.actor);
       const result = authority?.id && authority.id !== game.user.id
@@ -561,11 +592,12 @@ export async function activateAbilityDaEffect({ actor, item, effectId, context =
       const pairedActorRoll = rollDefinition.targetSkillKey
         ? [...activationRolls.values()].find((entry) => entry?.result?.skillKey === rollDefinition.targetSkillKey) ?? rollResult
         : null;
-      if (!abilityDaRollMatches(rollDefinition, result, pairedActorRoll)) passes = false;
+      const matches = abilityDaRollMatches(rollDefinition, result, pairedActorRoll);
+      targetOutcomes.set(rollDefinition.id, matches ? "success" : "failure");
+      if (!matches) passes = false;
     }
     targetResolutions.push({ target, branch, targetRoll: targetRolls.at(-1)?.result ?? null, passes });
   }
-  for (const cost of activationCosts) await payAbilityDaCost(actor, cost);
   for (const { target, targetRoll, branch, passes } of targetResolutions) {
     if (!passes) continue;
     const operations = [...(effect.operations ?? []), ...(branch?.operations ?? [])];

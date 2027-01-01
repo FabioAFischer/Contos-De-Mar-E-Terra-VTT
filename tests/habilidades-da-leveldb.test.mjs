@@ -42,4 +42,9 @@ test("o LevelDB do compêndio contém Hrodnar, Marco, Draumma e Noris", async ()
     items.filter((item) => item._id && item.system.associatedCharacter === "Marco").map(({ name }) => name).sort(),
     ["Conversão Profana", "Filho de Hel", "Manifestação de Hel", "Última Centelha"].sort()
   );
+  const sifao = items.find(({ name }) => name === "Sifão de Mana").system.effects[0];
+  assert.deepEqual(sifao.rolls.map(({ type, attributeKey, skillKey, sequence, conditionRollId }) => ({ type, attributeKey, skillKey, sequence, conditionRollId })), [
+    { type: "attribute", attributeKey: "magia", skillKey: undefined, sequence: 1, conditionRollId: undefined },
+    { type: "resistance", attributeKey: undefined, skillKey: "fortitude", sequence: 2, conditionRollId: "draumma-sifao-magia" }
+  ]);
 });

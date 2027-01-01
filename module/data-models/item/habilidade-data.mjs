@@ -106,6 +106,23 @@ const createUpgradeChoice = () => new SchemaField({
   value: text()
 });
 
+const createTestStep = () => new SchemaField({
+  id: id(),
+  name: text(),
+  sequence: new NumberField({ initial: 1, min: 1, integer: true }),
+  type: new StringField({ initial: "skill", choices: ["skill", "resistance", "opposed", "attribute"] }),
+  actorMode: new StringField({ initial: "user", choices: ["user", "target", "eachTarget"] }),
+  skillKey: new StringField({ initial: "", blank: true, choices: ["", ...SKILL_KEYS] }),
+  attributeKey: new StringField({ initial: "", blank: true, choices: ["", "fisico", "combate", "magia", "mental", "social"] }),
+  modifier: new NumberField({ initial: 0, integer: true }),
+  opposedSkill: new StringField({ initial: "", blank: true, choices: ["", ...SKILL_KEYS] }),
+  conditionStepId: text(),
+  conditionResult: new StringField({ initial: "success", choices: ["success", "failure"] }),
+  resultMode: new StringField({ initial: "success", choices: ["success", "failure"] }),
+  successGroup: text(),
+  failureGroup: text()
+});
+
 export class HabilidadeData extends TypeDataModel {
   static defineSchema() {
     return {
@@ -126,6 +143,7 @@ export class HabilidadeData extends TypeDataModel {
       testOpposedSkill: new StringField({ initial: "", blank: true, choices: ["", ...SKILL_KEYS] }),
       testSuccessGroup: text(),
       testFailureGroup: text(),
+      testSteps: new ArrayField(createTestStep(), { initial: [] }),
       path: new StringField({ initial: "", blank: true }),
       cost: new NumberField({ initial: 0, min: 0, integer: true }),
       requirements: new StringField({ initial: "", blank: true }),

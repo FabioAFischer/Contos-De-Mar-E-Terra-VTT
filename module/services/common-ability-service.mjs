@@ -1,7 +1,7 @@
 import { ABILITY_ACTIVATION_TYPES } from "../config/ability-config.mjs";
 import { ITEM_TYPES } from "../config/constants.mjs";
 import { resolveItemRollSkill, rollConfiguredItemSkill } from "./item-roll-service.mjs";
-import { compareSkillRolls, findSkillDefinition, resolveActorSkillValue } from "./skill-roll-service.mjs";
+import { compareSkillRolls, findSkillDefinition, resolveActorSkillValue, rollAttributeTest } from "./skill-roll-service.mjs";
 import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityOperationUseState, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 import { expireTemporaryModifiersAtOwnerTurnStart } from "./spell-modifier-service.mjs";
@@ -47,7 +47,8 @@ export function isCommonAbilityPassive(item) {
 }
 
 export function isCommonAbilityTestConfigured(item) {
-  return item?.type === ITEM_TYPES.HABILIDADE && ![undefined, null, "", "manual"].includes(item.system?.testType);
+  return item?.type === ITEM_TYPES.HABILIDADE && (Array.isArray(item.system?.testSteps) && item.system.testSteps.length > 0
+    || ![undefined, null, "", "manual"].includes(item.system?.testType));
 }
 
 function isReactionResolution(item, operation) {
@@ -450,7 +451,7 @@ async function configureMissingUpgradeChoices({ actor, item, resolutions } = {})
   return true;
 }
 
-function requestAuthoritySkillRoll({ actor, item, skillKey, modifier, role = "tester", context } = {}) {
+function requestAuthoritySkillRoll({ actor, item, skillKey, modifier, role = "tester", context, testStepId = "" } = {}) {
   if (actor?.isOwner === true || game.user?.isGM) return rollConfiguredItemSkill({ actor, item, skillKey, modifier, context });
   const authority = getActorUpdateAuthority(actor);
   if (!authority || !actor?.uuid || !item?.uuid || !globalThis.game?.socket) return Promise.resolve(null);
@@ -475,6 +476,7 @@ function requestAuthoritySkillRoll({ actor, item, skillKey, modifier, role = "te
       skillKey,
       modifier,
       role,
+      testStepId,
       context: { ...context, targetActorName: context?.targetActor?.name, targetActor: undefined }
     });
   });
@@ -501,15 +503,25 @@ function registerCommonAbilityTestSocket() {
       const requester = game.users?.get?.(message.requesterId);
       const authority = getActorUpdateAuthority(actor);
       const validation = configuredTestValidation(item);
-      const expectedSkill = message.role === "opponent" ? item?.system?.testOpposedSkill : item?.system?.rollSkill;
-      const expectedModifier = message.role === "opponent" ? 0 : Number(item?.system?.testModifier ?? 0);
-      const expectedSourceActor = message.role === "opponent"
+      const step = message.testStepId ? validation.sequence?.find((entry) => entry.id === message.testStepId) : null;
+      const expectedSkill = step
+        ? (message.role === "opponent" ? step.opposedSkill : step.skillKey)
+        : message.role === "opponent" ? item?.system?.testOpposedSkill : item?.system?.rollSkill;
+      const expectedModifier = step ? Number(step.modifier ?? 0) : message.role === "opponent" ? 0 : Number(item?.system?.testModifier ?? 0);
+      const expectedSourceActor = step
+        ? (step.actorMode === "user" ? item.parent : null)
+        : message.role === "opponent"
         ? (item?.system?.testActorMode === "target" ? item.parent : null)
         : (item?.system?.testActorMode === "target" ? null : item?.parent);
-      const isExpectedActor = message.role === "opponent"
+      const isExpectedActor = step
+        ? (message.role === "opponent"
+          ? (step.actorMode === "target" ? actor === item.parent : actor !== item.parent)
+          : (step.actorMode === "user" ? actor === item.parent : actor !== item.parent))
+        : message.role === "opponent"
         ? (expectedSourceActor ? actor === expectedSourceActor : actor !== item?.parent)
         : (expectedSourceActor ? actor === expectedSourceActor : true);
       const validRole = ["tester", "opponent"].includes(message.role)
+        && (!message.testStepId || Boolean(step) && step.type !== "attribute" && (message.role !== "opponent" || step.type === "opposed"))
         && (message.role !== "opponent" || validation.resolutionMode === "opposed")
         && message.skillKey === expectedSkill
         && Number(message.modifier) === expectedModifier
@@ -543,6 +555,21 @@ function registerCommonAbilityTestSocket() {
 
 function configuredTestValidation(item) {
   const system = item?.system ?? {};
+  if (Array.isArray(system.testSteps) && system.testSteps.length) {
+    const steps = [...system.testSteps].sort((a, b) => Number(a.sequence) - Number(b.sequence));
+    const ids = new Set();
+    for (const step of steps) {
+      if (!step?.id || ids.has(step.id)) return { valid: false, field: "testSteps" };
+      ids.add(step.id);
+      if (!["skill", "resistance", "opposed", "attribute"].includes(step.type)
+        || !["user", "target", "eachTarget"].includes(step.actorMode)) return { valid: false, field: "testSteps" };
+      if (step.type === "attribute" ? !["fisico", "combate", "magia", "mental", "social"].includes(step.attributeKey) : !findSkillDefinition(step.skillKey)) return { valid: false, field: "testSteps" };
+      if (step.type === "opposed" && !findSkillDefinition(step.opposedSkill)) return { valid: false, field: "testSteps" };
+      if (step.conditionStepId && !steps.slice(0, steps.indexOf(step)).some((entry) => entry.id === step.conditionStepId)) return { valid: false, field: "testSteps" };
+    }
+    if (!Number.isInteger(Number(system.testActionCost ?? 0)) || Number(system.testActionCost ?? 0) < 0) return { valid: false, field: "testActionCost" };
+    return { valid: true, automatic: true, sequence: steps };
+  }
   const testType = system.testType ?? "manual";
   if (testType === "manual") return { valid: true, automatic: false };
   if (!findSkillDefinition(system.rollSkill)) return { valid: false, field: "rollSkill" };
@@ -558,6 +585,100 @@ function configuredTestValidation(item) {
   if (!["fixed", "opposed"].includes(resolutionMode)) return { valid: false, field: "testResolutionMode" };
   if (resolutionMode === "opposed" && !findSkillDefinition(system.testOpposedSkill)) return { valid: false, field: "testOpposedSkill" };
   return { valid: true, automatic: true, testType, resolutionMode };
+}
+
+async function executeConfiguredAbilitySequence({ actor, item, beforeExecute = null } = {}) {
+  const validation = configuredTestValidation(item);
+  if (!validation.valid || !validation.sequence?.length) return null;
+  const needsTarget = validation.sequence.some((step) => ["target", "eachTarget"].includes(step.actorMode));
+  const needsSingleTarget = validation.sequence.some((step) => step.actorMode === "target");
+  let selectedTargets = [...(game.user?.targets ?? [])].filter((token) => token.actor).map((token) => ({ actor: token.actor, token }));
+  let selectedTarget = selectedTargets[0] ?? null;
+  if (needsTarget && (!selectedTargets.length || needsSingleTarget && selectedTargets.length > 1)) {
+    const candidates = selectedTargets.length
+      ? selectedTargets.map(({ token }) => token)
+      : [...(globalThis.canvas?.tokens?.placeables ?? [])].filter((token) => token.actor);
+    if (!candidates.length) {
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Tests.Notifications.TargetRequired"));
+      return null;
+    }
+    const { DialogV2 } = foundry.applications.api;
+    const choices = candidates.map((token) => `<option value="${escape(token.document?.id ?? token.id)}">${escape(token.name ?? token.actor.name)}</option>`).join("");
+    const targetId = await DialogV2.wait({
+      window: { title: `${item.name} — ${localize("CMET.Ability.Tests.Target")}` },
+      content: `<label>${escape(localize("CMET.Ability.Tests.Target"))}<select name="targetId">${choices}</select></label>`,
+      buttons: [
+        { action: "cancel", label: localize("CMET.Ability.Actions.Cancel"), type: "button", callback: () => "" },
+        { action: "confirm", label: localize("CMET.Ability.Actions.Confirm"), type: "button", default: true, callback: (_event, button) => button.form.elements.targetId?.value ?? "" }
+      ]
+    });
+    if (!targetId) return null;
+    const selected = candidates.find((token) => (token.document?.id ?? token.id) === targetId);
+    if (!selected) return null;
+    selectedTarget = { actor: selected.actor, token: selected };
+    if (!selectedTargets.length) selectedTargets = [selectedTarget];
+  }
+  if (beforeExecute && !(await beforeExecute())) return null;
+  const actionCost = Number(item.system.testActionCost ?? 0);
+  const costMode = item.system.testActionCostMode ?? "current";
+  const combatant = actionCost > 0 ? commonAbilityCombatant(actor) : null;
+  if (actionCost > 0) {
+    if (!combatant) {
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Tests.Notifications.ActionCostRequiresCombat"));
+      return null;
+    }
+    const state = CombatActionService.getState(combatant);
+    if ((costMode === "reserved" ? state.reserved : state.current) < actionCost) {
+      globalThis.ui?.notifications?.warn?.(localize("CMET.Ability.Tests.Notifications.ActionCostUnavailable"));
+      return null;
+    }
+    if (costMode === "reserved") await CombatActionService.spendReservedAction(combatant, actionCost);
+    else await CombatActionService.spendAction(combatant, actionCost);
+  }
+  const outcomes = new Map();
+  const results = [];
+  const targetsForStep = (step) => step.actorMode === "user" ? [{ actor, token: null }] : step.actorMode === "target" ? [selectedTarget] : selectedTargets;
+  for (const step of validation.sequence) {
+    const targetResults = [];
+    for (const targetEntry of targetsForStep(step)) {
+      if (step.conditionStepId) {
+        const prior = outcomes.get(`${step.conditionStepId}:${step.actorMode === "eachTarget" ? targetEntry.actor.id : "global"}`)
+          ?? outcomes.get(`${step.conditionStepId}:global`);
+        if (prior !== step.conditionResult) continue;
+      }
+      const tester = step.actorMode === "user" ? actor : targetEntry.actor;
+      let roll;
+      if (step.type === "attribute") {
+        const result = await rollAttributeTest({ actor: tester, attributeKey: step.attributeKey, modifier: Number(step.modifier ?? 0), context: { ...getCommonAbilityRollContext(actor, item), actorName: tester.name, testType: "attribute" } });
+        const message = await result.roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor: tester }), content: `<p>${escape(item.name)} — ${escape(result.skillLabel)}: ${escape(localize(result.success ? "CMET.Ability.Tests.Success" : "CMET.Ability.Tests.Failure"))}</p>` }, { create: false });
+        await ChatMessage.create(message);
+        roll = { result };
+      } else {
+        roll = await requestAuthoritySkillRoll({ actor: tester, item, skillKey: step.skillKey, modifier: Number(step.modifier ?? 0), testStepId: step.id, context: { ...getCommonAbilityRollContext(actor, item), actorName: tester.name, targetActor: actor === tester ? targetEntry.actor : actor, testType: step.type } });
+      }
+      if (!roll?.result) return null;
+      let passed = roll.result.success;
+      if (step.type === "opposed") {
+        const opponent = step.actorMode === "user" ? targetEntry.actor : actor;
+        const opposingRoll = await requestAuthoritySkillRoll({ actor: opponent, item, skillKey: step.opposedSkill, modifier: 0, role: "opponent", testStepId: step.id, context: { ...getCommonAbilityRollContext(actor, item), actorName: opponent.name, targetActor: tester } });
+        if (!opposingRoll?.result) return null;
+        passed = compareSkillRolls(roll.result, opposingRoll.result).winner === "attack";
+        targetResults.push({ stepId: step.id, actor: tester, roll, opposingRoll, passed });
+      } else targetResults.push({ stepId: step.id, actor: tester, roll, passed });
+    }
+    const normalized = step.resultMode === "failure" ? "failure" : "success";
+    if (step.actorMode === "eachTarget") {
+      for (const entry of targetResults) outcomes.set(`${step.id}:${entry.actor.id}`, entry.passed === (normalized === "success") ? "success" : "failure");
+    } else if (targetResults.length) outcomes.set(`${step.id}:global`, targetResults[0].passed === (normalized === "success") ? "success" : "failure");
+    results.push(...targetResults);
+  }
+  const finalStep = validation.sequence.at(-1);
+  const globalOutcome = outcomes.get(`${finalStep.id}:global`);
+  const perTargetOutcomes = [...outcomes.entries()].filter(([key]) => key.startsWith(`${finalStep.id}:`)).map(([, value]) => value);
+  const finalOutcome = globalOutcome ?? (perTargetOutcomes.length && perTargetOutcomes.every((value) => value === "success") ? "success" : "failure");
+  const groupName = text(finalOutcome === "success" ? finalStep.successGroup : finalStep.failureGroup);
+  const groupResult = groupName ? await executeCommonAbilityGroup({ actor, item, groupName, confirmOtherActors: false }) : null;
+  return { configured: true, sequence: results, outcome: finalOutcome, outcomeGroup: groupName, groupResult };
 }
 
 async function executeConfiguredAbilityTest({ actor, item, selectedTarget = null } = {}) {
@@ -686,6 +807,10 @@ export async function executeCommonAbility({ actor, item, mode = "activation", b
   }
   if (mode === "passiveManual" && (!isCommonAbilityPassive(item) || !getCommonAbilityPassiveUnsupportedOperations(item).length)) return null;
   const executionItem = makeCommonAbilityExecutionItem(item, mode, reactionAvailability?.operations ?? []);
+
+  if (mode === "activation" && Array.isArray(executionItem.system?.testSteps) && executionItem.system.testSteps.length) {
+    return executeConfiguredAbilitySequence({ actor, item: executionItem, beforeExecute });
+  }
 
   const activation = mode === "reaction" ? ACTIVATION_TYPES.get("reativa") : getCommonAbilityActivationDefinition(item);
   const validation = configuredTestValidation(executionItem);

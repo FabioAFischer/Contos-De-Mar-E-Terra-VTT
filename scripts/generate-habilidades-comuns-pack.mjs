@@ -406,6 +406,27 @@ function validateSourceResolutions(item) {
   }
 
   const test = item.testConfig;
+  if (Array.isArray(item.testSteps) && item.testSteps.length) {
+    const ids = new Set();
+    const sequences = new Set();
+    const groupNames = new Set(resolutions.map(({ executionGroup }) => executionGroup));
+    for (const step of [...item.testSteps].sort((a, b) => Number(a.sequence) - Number(b.sequence))) {
+      if (!step.id || ids.has(step.id)) throw new Error(`ID de etapa ausente ou duplicado em ${item.name}.`);
+      if (!Number.isInteger(Number(step.sequence)) || Number(step.sequence) < 1 || sequences.has(Number(step.sequence))) throw new Error(`Ordem de etapas inválida ou duplicada em ${item.name}.`);
+      if (!["skill", "resistance", "opposed", "attribute"].includes(step.type)) throw new Error(`Tipo de etapa inválido em ${item.name}.`);
+      if (!["user", "target", "eachTarget"].includes(step.actorMode)) throw new Error(`Responsável pela etapa inválido em ${item.name}.`);
+      if (step.type === "attribute") {
+        if (!ATTRIBUTE_DEFINITIONS.some(({ key }) => key === step.attributeKey)) throw new Error(`Atributo de etapa inválido em ${item.name}.`);
+      } else if (!skillKeys.has(step.skillKey)) throw new Error(`Perícia de etapa inválida em ${item.name}.`);
+      if (step.type === "opposed" && !skillKeys.has(step.opposedSkill)) throw new Error(`Oposição inválida em ${item.name}.`);
+      if (!Number.isInteger(Number(step.modifier ?? 0))) throw new Error(`Modificador de etapa inválido em ${item.name}.`);
+      if (step.conditionStepId && !ids.has(step.conditionStepId)) throw new Error(`A condição de etapa deve referenciar uma etapa anterior em ${item.name}.`);
+      if (!["success", "failure"].includes(step.conditionResult ?? "success") || !["success", "failure"].includes(step.resultMode ?? "success")) throw new Error(`Resultado de etapa inválido em ${item.name}.`);
+      for (const group of [step.successGroup, step.failureGroup].filter(Boolean)) if (!groupNames.has(group)) throw new Error(`Grupo de etapa ausente em ${item.name}: ${group}.`);
+      ids.add(step.id);
+      sequences.add(Number(step.sequence));
+    }
+  }
   if (test) {
     if (!testTypeKeys.has(test.testType) || test.testType === "manual") throw new Error(`Tipo de teste inválido em ${item.name}.`);
     if (!skillKeys.has(test.rollSkill)) throw new Error(`Perícia de teste inválida em ${item.name}: ${test.rollSkill ?? "(ausente)"}.`);
@@ -427,6 +448,10 @@ function validateSourceResolutions(item) {
     for (const groupName of [test.testSuccessGroup, test.testFailureGroup].filter(Boolean)) {
       if (!groups.has(groupName)) throw new Error(`Grupo de resultado de teste ausente em ${item.name}: ${groupName}.`);
     }
+  }
+  if (Array.isArray(item.testSteps) && item.testSteps.length) {
+    if (!Number.isInteger(Number(item.testActionCost ?? 0)) || Number(item.testActionCost ?? 0) < 0) throw new Error(`Custo de ações da sequência inválido em ${item.name}.`);
+    if (![undefined, "current", "reserved"].includes(item.testActionCostMode)) throw new Error(`Origem do custo de ações da sequência inválida em ${item.name}.`);
   }
 
   if (resolutions.some(({ type }) => type === "manual")
@@ -484,11 +509,12 @@ export function createCommonAbilityPackItems(items, manifest) {
       testActorMode: item.testConfig?.testActorMode ?? "user",
       testResolutionMode: item.testConfig?.testResolutionMode ?? "fixed",
       testModifier: item.testConfig?.testModifier ?? 0,
-      testActionCost: item.testConfig?.testActionCost ?? 0,
-      testActionCostMode: item.testConfig?.testActionCostMode ?? "current",
+      testActionCost: item.testConfig?.testActionCost ?? item.testActionCost ?? 0,
+      testActionCostMode: item.testConfig?.testActionCostMode ?? item.testActionCostMode ?? "current",
       testOpposedSkill: item.testConfig?.testOpposedSkill ?? "",
       testSuccessGroup: item.testConfig?.testSuccessGroup ?? "",
       testFailureGroup: item.testConfig?.testFailureGroup ?? "",
+      testSteps: item.testSteps ?? [],
       path: item.path ?? "",
       cost: sourceCostValue(item.costText, item.name),
       requirements: item.requirements,
