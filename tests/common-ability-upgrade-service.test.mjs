@@ -63,3 +63,27 @@ test("base ability choices are persisted and reused without an upgrade purchase"
   assert.equal(operation.configuredChoice.value, "golpeDeRetaguarda");
   assert.equal(isCommonAbilityUpgradeAcquired(ability, "shared"), false);
 });
+
+test("acquired upgrade replaces its linked operation once and unacquired option leaves the base unchanged", () => {
+  const ability = item({
+    upgradeDefinitions: [{ id: "shared", name: "Inspiração Compartilhada" }],
+    manualResolutions: [
+      { id: "confirm", type: "manual", executionGroup: "success" },
+      { id: "inspired", type: "conditionAdd", executionGroup: "success", conditionKey: "inspirado", targetMode: "manual", targetRelation: "any", targetCount: 0 },
+      { id: "shared-inspiration", type: "conditionAdd", executionGroup: "success", conditionKey: "inspirado", targetMode: "multiple", targetRelation: "ally", targetCount: 2, requiresAcquiredUpgrade: true, upgradeId: "shared", replacesOperationId: "inspired" }
+    ]
+  });
+
+  const unavailable = getCommonAbilityExecutionResolutions(ability);
+  assert.deepEqual(unavailable.map(({ id }) => id), ["confirm", "inspired"]);
+  assert.equal(unavailable[1].targetMode, "manual");
+
+  ability.system.acquiredUpgradeIds = ["shared"];
+  const available = getCommonAbilityExecutionResolutions(ability);
+  assert.deepEqual(available.map(({ id }) => id), ["confirm", "inspired"]);
+  assert.equal(available[1].targetMode, "multiple");
+  assert.equal(available[1].targetRelation, "ally");
+  assert.equal(available[1].targetCount, 2);
+  assert.equal(available[1].upgradeId, "shared");
+  assert.equal(available.filter(({ id }) => id === "shared-inspiration").length, 0);
+});

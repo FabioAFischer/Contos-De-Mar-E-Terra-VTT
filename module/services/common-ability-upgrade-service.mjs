@@ -35,7 +35,7 @@ export function getCommonAbilityUpgradeChoiceFields() {
 export function getCommonAbilityExecutionResolutions(item, resolutions = list(item?.system?.manualResolutions)) {
   const acquired = getAcquiredCommonAbilityUpgradeIds(item);
   const definitions = new Set(getCommonAbilityUpgradeDefinitions(item).map(({ id }) => id));
-  return resolutions
+  const available = resolutions
     .filter((operation) => {
       if (operation?.requiresAcquiredUpgrade === true && !operation?.upgradeId) return false;
       if (!operation?.upgradeId) return true;
@@ -53,6 +53,26 @@ export function getCommonAbilityExecutionResolutions(item, resolutions = list(it
         ? { ...operation, [operation.choiceField]: value, configuredChoice }
         : { ...operation, configuredChoice };
     });
+  const replacements = new Map();
+  const standalone = [];
+  for (const operation of available) {
+    const targetId = String(operation?.replacesOperationId ?? "").trim();
+    if (!targetId) {
+      standalone.push(operation);
+      continue;
+    }
+    const candidates = replacements.get(targetId) ?? [];
+    candidates.push(operation);
+    replacements.set(targetId, candidates);
+  }
+
+  return standalone.flatMap((operation) => {
+    const candidates = replacements.get(operation.id) ?? [];
+    if (candidates.length !== 1) return [operation];
+    const [replacement] = candidates;
+    replacements.delete(operation.id);
+    return [{ ...operation, ...replacement, id: operation.id, replacesOperationId: "" }];
+  });
 }
 
 export function getMissingCommonAbilityUpgradeChoices(item, resolutions = getCommonAbilityExecutionResolutions(item)) {
