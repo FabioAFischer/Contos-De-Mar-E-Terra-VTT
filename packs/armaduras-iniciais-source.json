@@ -1,0 +1,16 @@
+{
+  "source": {
+    "title": "Contos de Mar e Terra — Livro V2 — Regras Universais",
+    "url": "https://docs.google.com/document/d/1eG58mo1uIkdnOZI5vvQUbDCyfccbO4tU2W1pljWuF54/edit",
+    "sections": ["Armaduras e Trajes", "Qualidade dos itens"]
+  },
+  "armors": [
+    { "name": "Túnica", "category": "armadura", "characteristics": { "discreto": { "bonus": 5 } } },
+    { "name": "Jaqueta de Couro", "category": "armadura", "characteristics": { "carapaca": { "reduction": 5 } } },
+    { "name": "Hobbie arcano", "category": "armadura", "characteristics": { "selo": { "reduction": 4 } } },
+    { "name": "Gibão", "category": "armadura", "characteristics": { "encouracado": { "reduction": 5 } } },
+    { "name": "Cota acolchoada", "category": "armadura", "characteristics": { "absorcao": { "reduction": 2 }, "carapaca": { "reduction": 3 } } },
+    { "name": "Placas", "category": "armadura", "characteristics": { "encouracado": { "reduction": 3 }, "absorcao": { "reduction": 2 } } },
+    { "name": "Lorinca de guerra", "category": "armadura", "characteristics": { "encouracado": { "reduction": 2 }, "carapaca": { "reduction": 2 }, "absorcao": { "reduction": 2 } } }
+  ]
+}

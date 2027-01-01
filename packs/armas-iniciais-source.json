@@ -1,0 +1,36 @@
+{
+  "source": {
+    "title": "Contos de Mar e Terra — Livro V2 — Regras Universais",
+    "url": "https://docs.google.com/document/d/1eG58mo1uIkdnOZI5vvQUbDCyfccbO4tU2W1pljWuF54/edit",
+    "sections": ["Tabela de Dano das armas iniciais", "Qualidade dos itens"]
+  },
+  "weapons": [
+    { "name": "Espada Bastarda", "sourceCategory": "Espadas", "combatSkill": "espadas", "damageFormula": "2d8", "damageTypes": ["cortante", "perfurante"], "characteristics": { "umaMao": {}, "versatil": {} } },
+    { "name": "Claymore", "sourceCategory": "Espadas", "combatSkill": "espadas", "damageFormula": "2d12", "damageTypes": ["cortante"], "characteristics": { "duasMaos": {}, "executar": { "damageFormula": "1d10" } } },
+    { "name": "Cimitarra", "sourceCategory": "Espadas", "combatSkill": "espadas", "damageFormula": "2d8", "damageTypes": ["cortante"], "characteristics": { "umaMao": {}, "retaliar": {} } },
+    { "name": "Katana", "sourceCategory": "Espadas", "combatSkill": "espadas", "damageFormula": "2d10", "damageTypes": ["cortante", "perfurante"], "characteristics": { "duasMaos": {}, "cortarProjeteis": {}, "versatil": {} } },
+    { "name": "Florete", "sourceCategory": "Espadas", "combatSkill": "espadas", "damageFormula": "1d8", "damageTypes": ["perfurante"], "characteristics": { "pontoFraco": { "damageFormula": "1d8" }, "umaMao": {}, "armaDeManobra": { "damageFormula": "1d10", "damagePartIndex": 0 } } },
+    { "name": "Lança", "sourceCategory": "Armas De Haste", "combatSkill": "armasDeHaste", "damageFormula": "1d10", "damageTypes": ["perfurante"], "characteristics": { "armaDeHaste": { "damageFormula": "1d10" }, "pontoFraco": { "damageFormula": "1d8" } } },
+    { "name": "Alabarda", "sourceCategory": "Armas De Haste", "combatSkill": "armasDeHaste", "damageFormula": "1d12", "damageTypes": ["cortante", "perfurante"], "characteristics": { "armaDeHaste": { "damageFormula": "2d6" }, "versatil": {} } },
+    { "name": "Naginata", "sourceCategory": "Armas De Haste", "combatSkill": "armasDeHaste", "damageFormula": "1d10", "damageTypes": ["cortante"], "characteristics": { "armaDeHaste": { "damageFormula": "2d6" }, "duasMaos": {} } },
+    { "name": "Tridente", "sourceCategory": "Armas De Haste", "combatSkill": "armasDeHaste", "damageFormula": "2d8", "damageTypes": ["perfurante"], "characteristics": { "armaDeHaste": { "damageFormula": "1d8" }, "arremessavel": {} } },
+    { "name": "Bastão", "sourceCategory": "Armas De Haste", "combatSkill": "armasDeHaste", "damageFormula": "2d6", "damageTypes": ["impacto"], "characteristics": { "armaDeHaste": { "damageFormula": "2d6" }, "impacto": {} } },
+    { "name": "Martelo de guerra", "sourceCategory": "Armas De Impacto", "combatSkill": "armasDeImpacto", "damageFormula": "2d10", "damageTypes": ["impacto"], "characteristics": { "impacto": {}, "duasMaos": {}, "executar": { "damageFormula": "1d12" } } },
+    { "name": "Picareta", "sourceCategory": "Armas De Impacto", "combatSkill": "armasDeImpacto", "damageFormula": "2d6", "damageTypes": ["impacto", "perfurante"], "characteristics": { "impacto": {}, "umaMao": {}, "versatil": {} } },
+    { "name": "Maça", "sourceCategory": "Armas De Impacto", "combatSkill": "armasDeImpacto", "damageFormula": "2d6", "damageTypes": ["impacto"], "characteristics": { "impacto": {}, "retaliar": {}, "umaMao": {} } },
+    { "name": "Nunchaku", "sourceCategory": "Armas De Impacto", "combatSkill": "armasDeImpacto", "damageFormula": "2d10", "damageTypes": ["impacto"], "characteristics": { "impacto": {}, "golpeDeRetaguarda": {} } },
+    { "name": "Machado de guerra", "sourceCategory": "Lâminas", "combatSkill": "laminas", "damageFormula": "2d12", "damageTypes": ["cortante"], "characteristics": { "duasMaos": {}, "retaliar": {} } },
+    { "name": "Machadinha", "sourceCategory": "Lâminas", "combatSkill": "laminas", "damageFormula": "2d10", "damageTypes": ["cortante"], "characteristics": { "umaMao": {}, "arremessavel": {}, "retaliar": {} } },
+    { "name": "Adaga", "sourceCategory": "Lâminas", "combatSkill": "laminas", "damageFormula": "2d6", "damageTypes": ["cortante"], "characteristics": { "umaMao": {}, "arremessavel": {}, "sequencial": { "damageFormula": "+2", "damagePartIndex": 0 } } },
+    { "name": "Punhal", "sourceCategory": "Lâminas", "combatSkill": "laminas", "damageFormula": "1d6", "damageTypes": ["cortante"], "characteristics": { "apunhalhar": { "damageFormula": "1d8", "damagePartIndex": 0 }, "sequencial": { "damageFormula": "+2", "damagePartIndex": 0 }, "umaMao": {} } },
+    { "name": "Katar", "sourceCategory": "Lâminas", "combatSkill": "laminas", "damageFormula": "1d10", "damageTypes": ["cortante"], "characteristics": { "sequencial": { "damageFormula": "+3", "damagePartIndex": 0 }, "retaliar": {}, "umaMao": {} } },
+    { "name": "Foice", "sourceCategory": "Lâminas", "combatSkill": "laminas", "damageFormula": "2d10", "damageTypes": ["cortante"], "characteristics": { "duasMaos": {}, "sequencial": { "damageFormula": "+3", "damagePartIndex": 0 } } },
+    { "name": "Açoite", "sourceCategory": "Chicotes", "combatSkill": "chicotes", "damageFormula": "2d8", "damageTypes": ["cortante"], "characteristics": { "puxar": {}, "alcance": { "spaces": 2, "damageFormula": "+2", "damagePartIndex": 0 }, "umaMao": {} }, "manualCharacteristics": ["Prender"] },
+    { "name": "Kusarigama", "sourceCategory": "Chicotes", "combatSkill": "chicotes", "damageFormula": "2d10", "damageTypes": ["cortante", "impacto"], "characteristics": { "versatil": {}, "duasMaos": {}, "impacto": {} } },
+    { "name": "Kusarifundo", "sourceCategory": "Chicotes", "combatSkill": "chicotes", "damageFormula": "1d10", "damageTypes": ["cortante", "perfurante"], "characteristics": { "impacto": {}, "puxar": {} }, "manualCharacteristics": ["Prender"] },
+    { "name": "Arco curto", "sourceCategory": "A distancia", "combatSkill": "", "damageFormula": "2d8", "damageTypes": ["perfurante"], "characteristics": { "alcance": { "spaces": 6, "damageFormula": "+1", "damagePartIndex": 0 }, "sequencial": { "damageFormula": "1d8", "damagePartIndex": 0 }, "executar": { "damageFormula": "1d12" } } },
+    { "name": "Arco longo", "sourceCategory": "A distancia", "combatSkill": "", "damageFormula": "1d10", "damageTypes": ["perfurante", "impacto"], "characteristics": { "alcance": { "spaces": 10, "damageFormula": "+1", "damagePartIndex": 0 }, "sequencial": { "damageFormula": "1d6", "damagePartIndex": 0 } }, "manualCharacteristics": ["Pancada"] },
+    { "name": "Besta de mão", "sourceCategory": "A distancia", "combatSkill": "", "damageFormula": "1d6", "damageTypes": ["perfurante"], "characteristics": { "alcance": { "spaces": 3, "damageFormula": "+1", "damagePartIndex": 0 }, "retaliar": {}, "umaMao": {} } },
+    { "name": "Besta pesada", "sourceCategory": "A distancia", "combatSkill": "", "damageFormula": "1d12", "damageTypes": ["perfurante"], "characteristics": { "alcance": { "spaces": 14, "damageFormula": "+1", "damagePartIndex": 0 }, "retaliar": {}, "recarregar": {} } }
+  ]
+}
