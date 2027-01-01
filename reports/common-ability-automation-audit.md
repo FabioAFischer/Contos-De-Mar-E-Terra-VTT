@@ -9,6 +9,40 @@ Estado recalculado a partir de packs/habilidades-comuns.db e do manifesto. As li
 - Por tipo: conditionAdd 3; damage 2; damageReduction 1; manual 485; modifier 1; movement 6; resource 5.
 - Classificação por habilidade: totalmente estruturadas 0; mistas 12; totalmente manuais 239.
 - Testes automáticos configurados: 14 configurações anteriores e 3 etapas sequenciais novas em Sifão de Mana e Última Centelha; custos explícitos anteriores: 12, mais 1 ação para cada uma das duas sequências novas. A auditoria de momento, responsável e lacunas está em [ability-roll-audit.md](ability-roll-audit.md).
+- Limites de uso controlados pelo executor: 26 resoluções em 16 habilidades, incluindo 2 resoluções adicionadas nesta revisão. As 26 debitam e bloqueiam pelo Item do Actor e restauram no reset configurado; 24 são resoluções manuais cujo efeito continua manual.
+
+## Inventário de usos, cargas e limites
+
+A varredura dos textos `effect` e `upgrade` da fonte encontrou 92 habilidades com menções relacionadas a usos ou limites. As classes abaixo se sobrepõem: uma habilidade pode mencionar, por exemplo, frequência por rodada e uma restrição por alvo. Os números são habilidades com a menção, não opções de compra nem operações automaticamente cobertas.
+
+| Classe de menção | Habilidades | Leitura para automação |
+|---|---:|---|
+| Uma vez por cena | 10 | O pedido final desta tarefa define o mapeamento para uma vez por combate. Pode usar `combatStart` quando a resolução representa toda a utilização e não divide o mesmo limite com outra resolução. |
+| Uma vez por combate | 5 | O reset é compatível, mas limites por criatura continuam exigindo contador por alvo. |
+| Uma vez por rodada | 12 | Compatível com `roundStart` quando o limite pertence à habilidade inteira e a resolução é executável nesse fluxo. |
+| Uma vez por turno | 17 | Compatível com `turnStart` quando o texto indica o turno do dono. Gatilhos de ataque/dano ausentes deixam a consequência manual. |
+| Por alvo/criatura/tentativa | 18 | Manual: os usos atuais são por operação e Actor; não registram um conjunto persistente de alvos já afetados por habilidade. |
+| Limite de recurso ou condição | 10 | Só é estruturável quando o recurso/condição e o momento da mudança pertencem aos campos atuais. Limites de Fúria, vida temporária, concentração e grau de resultado podem exigir estado não disponível. |
+| Aquisição múltipla, sem limite de ativação | 6 | A repetição é de compra/aprendizado, não de uso; `maxUses` não deve ser aplicado. |
+| Outras menções sem contador de uso direto | 29 | Não descrevem uma quantidade de ativações com reset simples; incluem estoque/inscrição, custo, sequência, duração, condições, eventos e exceções narrativas. |
+
+As menções das sete primeiras linhas formam 63 habilidades únicas; com as 29 da última linha, o inventário cobre as 92. As 29 menções sem contador direto são: Inscrição Rúnica, Reconfiguração Defensiva, Extração de Aflição, Presságio Deliberado, Bifurcação Cerimonial, Ritmo Cronal, Kawadash, Ishidokan, Ritmo Marcial, Controle de Distância, Varredura Marcial, Enlace Direcionado, Colosso, Último Esforço, Passo de Parede, Retaliação Protetora, Reserva Ofensiva, Dois de Uma Vez, Salto Predatório, Guarda Alimentada — aprimoramento de Fúria, Discurso Inspirador, Truque de Mestre, Desviar de Multidões, Repulsão, Brilho de Estrelas, Falsa Ameaça, Comunhão Divina, Sacrifício Divino e Intercessão Absoluta.
+
+Relação por classe (com sobreposição entre as classes):
+
+- Cena: Sobreposição Rúnica, Concentração Arcana, Conjuração Paralela, Fingir de Morto, Rei dos Ladrões, Jogo de Cintura, Tomar Fôlego, Aceleração de Espaço-Tempo, Chuva de Meteoros, Intervenção Divina.
+- Combate: Kenomotsu, Destinado à Glória, Leitura de Guarda, Mestre Executor, Colapso de Estrelas.
+- Rodada: Conjuração Paralela, Jikoei — Postura da Resposta, Dakyukato, Shiseikan, Hazumei, Titã Imparável, Carrasco, Brecha de Atenção, O Que os Olhos Não Veem, o Coração Não Sente, Oportunista, Controle Gravitacional de Corpos, Aceleração de Espaço-Tempo.
+- Turno: Shinsei, Oshie Ichido, Chiamari, Fúria, Ímpeto Sangrento, Sangue por Força, Morte em Batalha, Disciplina em Fúria — aprimoramento de Fúria, Desafiar o Mais Forte, Exército de um Homem, Leitura de Guarda, Ponto Fraco, Abrir Ferida, Força das Estrelas, Manifestação Devocional, Avatar Parcial, Intervenção do Panteão.
+- Alvo, criatura ou tentativa: Trajetória Quebrada, Decomposição Dirigida, Kenomotsu, Combinação de Golpes, Impacto Devastador, Trocação Crescente, Exército de um Homem, Leitura de Guarda, Bolso de Truques, Mestre Executor, Controle Gravitacional de Corpos, Chuva de Meteoros, Falsificador, Contra-Intimidação, Mandato Sagrado, Convergência Divina, Concílio Divino, Intervenção do Panteão.
+- Recurso ou condição: Sobrecarga Arcana, Remanejamento de Integridade, Dissipação Tardia, Conversão Profana, Cicatrização Progressiva, Chiamari, Fúria, Sede de Sangue, Exército de um Homem, Encarnação Divina.
+- Aquisição repetida, sem limite de ativação: Magia I, Transmutação Rúnica, Eficiência Arcana, Vínculo Divino, Convergência Divina, Intervenção do Panteão.
+
+As 92 são menções identificadas em texto, não 92 limites estruturáveis. A fonte não fornece um campo comum de uso por alvo/identidade, e regras que combinam limites (por exemplo, frequência por cena mais uma interação) não cabem em um único `maxUses`/reset sem perder a condição adicional.
+
+Antes desta revisão, 24 resoluções de 14 habilidades já tinham `maxUses` e reset. Foram acrescentados limites a Rei dos Ladrões e Tomar Fôlego: uma utilização por combate, cobrindo a janela “uma vez por cena” conforme a instrução específica desta tarefa. O executor persiste o ID do combate no contador, mostra o uso como disponível em outro combate e não debita nem bloqueia esse contador fora de combate. O reset é verificado sob demanda pelo ID do combate, então alcança todos os Actors sem depender de o dono ser o primeiro Combatant.
+
+Permanecem manuais os limites por criatura/tentativa (como Kenomotsu, Leitura de Guarda e Mestre Executor), os limites que combinam frequência com uma segunda restrição não persistida (como “duas vezes por cena, nunca na mesma interação” e “duas vezes por cena, nunca mais de uma vez por rodada”) e os usos que dependem de dano, ataque, condição ou resultado que o evento atual não correlaciona. Custo de aquisição não foi convertido em uso. Os campos `maxUses` em resoluções manuais controlam somente a frequência da instrução manual; não automatizam sua consequência.
 
 ## Comparação com os mecanismos do sistema
 

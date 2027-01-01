@@ -93,6 +93,19 @@ test("campos literais são preservados, custos numéricos continuam compatíveis
   }
 });
 
+test("limites por cena mapeados para combate são transferidos da fonte ao Item", () => {
+  for (const name of ["Rei dos Ladrões", "Tomar Fôlego"]) {
+    const source = sourceItems.find((item) => item.name === name);
+    const item = byName.get(name);
+    assert.ok(source);
+    assert.ok(item);
+    assert.match(source.effect, /uma vez por cena/i);
+    assert.equal(source.manualResolutions.filter(({ maxUses, usesReset }) => maxUses === 1 && usesReset === "combatStart").length, 1);
+    assert.deepEqual(item.system.manualResolutions, source.manualResolutions);
+    assert.equal(item.system.manualResolutions.find(({ maxUses }) => maxUses === 1)?.usesReset, "combatStart");
+  }
+});
+
 test("Sifão e Última Centelha transferem etapas explícitas de atributo e condicionamento", () => {
   const sifao = byName.get("Sifão de Mana").system.testSteps;
   assert.equal(byName.get("Sifão de Mana").system.testActionCost, 1);

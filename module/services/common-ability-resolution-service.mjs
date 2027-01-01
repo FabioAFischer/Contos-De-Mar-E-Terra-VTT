@@ -553,14 +553,22 @@ export const syncCommonAbilityPassiveEffects = syncCommonAbilityPassiveReduction
 export function getCommonAbilityOperationUseState({ actor, item, operation } = {}) {
   const maximum = Number(operation?.maxUses);
   if (!Number.isInteger(maximum) || maximum <= 0) return { available: true, unlimited: true, maximum: 0, remaining: null };
+  const combatId = operation?.usesReset === "combatStart"
+    ? (globalThis.game?.combat?.started && globalThis.game?.combat?.id ? String(globalThis.game.combat.id) : null)
+    : null;
+  if (operation?.usesReset === "combatStart" && !combatId) {
+    return { available: true, unlimited: true, outsideCombat: true, maximum, remaining: maximum };
+  }
   const key = operationSource(item, operation);
   const entry = actor?.getFlag?.(globalThis.game?.system?.id, "commonAbilityUses")?.[key];
-  const remaining = entry?.max === maximum ? Number(entry.remaining) : maximum;
+  const staleCombatEntry = Boolean(combatId && entry && entry.combatId !== combatId);
+  const remaining = entry?.max === maximum && !staleCombatEntry ? Number(entry.remaining) : maximum;
   return {
     available: Number.isInteger(remaining) && remaining > 0,
     unlimited: false,
     maximum,
-    remaining: Number.isInteger(remaining) ? remaining : 0
+    remaining: Number.isInteger(remaining) ? remaining : 0,
+    ...(combatId ? { combatId } : {})
   };
 }
 
@@ -837,14 +845,20 @@ async function reserveOperationUse(actor, item, operation) {
     const flagKey = "commonAbilityUses";
     const current = actor.getFlag(globalThis.game?.system?.id, flagKey) ?? {};
     const entry = current[key];
-    const remaining = entry?.max === maximum ? Number(entry.remaining) : maximum;
+    const combatId = operation.usesReset === "combatStart"
+      ? (globalThis.game?.combat?.started && globalThis.game?.combat?.id ? String(globalThis.game.combat.id) : null)
+      : null;
+    if (operation.usesReset === "combatStart" && !combatId) return { key: null, unlimited: true, outsideCombat: true };
+    const staleCombatEntry = Boolean(combatId && entry && entry.combatId !== combatId);
+    const remaining = entry?.max === maximum && !staleCombatEntry ? Number(entry.remaining) : maximum;
     if (!Number.isInteger(remaining) || remaining <= 0) {
       notify("NoUsesRemaining", { operation: operationLabel(operation) });
       return null;
     }
-    const next = { ...current, [key]: { max: maximum, remaining: remaining - 1 } };
+    const nextEntry = { max: maximum, remaining: remaining - 1, ...(combatId ? { combatId } : {}) };
+    const next = { ...current, [key]: nextEntry };
     await actor.setFlag(globalThis.game?.system?.id, flagKey, next);
-    return { key, flagKey, previous: { max: maximum, remaining }, actor };
+    return { key, flagKey, previous: { max: maximum, remaining, ...(combatId ? { combatId } : {}) }, actor };
   });
 }
 
@@ -870,8 +884,14 @@ export async function resetCommonAbilityOperationUses({ actor, trigger } = {}) {
       const maximum = Number(operation.maxUses);
       if (!Number.isInteger(maximum) || maximum <= 0 || operation.usesReset !== trigger) continue;
       const key = operationSource(item, operation);
-      if (next[key]?.max === maximum && Number(next[key]?.remaining) === maximum) continue;
-      next[key] = { max: maximum, remaining: maximum };
+      const combatId = trigger === "combatStart" && globalThis.game?.combat?.started && globalThis.game?.combat?.id
+        ? String(globalThis.game.combat.id)
+        : null;
+      const sameResetState = next[key]?.max === maximum
+        && Number(next[key]?.remaining) === maximum
+        && (trigger !== "combatStart" || next[key]?.combatId === combatId);
+      if (sameResetState) continue;
+      next[key] = { max: maximum, remaining: maximum, ...(combatId ? { combatId } : {}) };
       resetCount++;
     }
   }

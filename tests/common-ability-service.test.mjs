@@ -56,6 +56,7 @@ const {
   toggleCommonAbility
 } = await import("../module/services/common-ability-service.mjs");
 const { rollItemSkill } = await import("../module/services/item-roll-service.mjs");
+const { executeCommonAbilityOperation, getCommonAbilityOperationUseState } = await import("../module/services/common-ability-resolution-service.mjs");
 const habilidadeData = fs.readFileSync(new URL("../module/data-models/item/habilidade-data.mjs", import.meta.url), "utf8");
 const habilidadeSheet = fs.readFileSync(new URL("../module/sheets/item/habilidade-sheet.mjs", import.meta.url), "utf8");
 
@@ -887,6 +888,42 @@ test("roundStart restaura usos para todos os Combatants, não apenas quem começ
     const item = actor.items.contents[0];
     assert.equal(actor.flags.commonAbilityUses[`common-ability:${item.uuid}:per-round`].remaining, 1);
   }
+});
+
+test("uso por combate bloqueia no combate atual, restaura em outro e não conta fora de combate", async () => {
+  const { actor, item } = commonAbility({
+    manualResolutions: [{ id: "scene-limit", name: "Uso de cena", type: "manual", trigger: "activation", maxUses: 1, usesReset: "combatStart", description: "Confirmar o uso." }]
+  });
+  actor.items = { contents: [item] };
+  item.uuid = `${actor.uuid}.Item.${item.id}`;
+  const operation = item.system.manualResolutions[0];
+  globalThis.ChatMessage = { getSpeaker: () => ({ actor: actor.id }), create: async () => ({}) };
+  globalThis.game.combat = { id: "combat-one", started: true };
+
+  assert.equal(getCommonAbilityOperationUseState({ actor, item, operation }).remaining, 1);
+  const first = await executeCommonAbilityOperation({ actor, item, operation });
+  assert.equal(first.manual, true);
+  assert.equal(getCommonAbilityOperationUseState({ actor, item, operation }).remaining, 0);
+  assert.equal(await executeCommonAbilityOperation({ actor, item, operation }), null);
+
+  globalThis.game.combat = { id: "combat-two", started: true };
+  assert.equal(getCommonAbilityOperationUseState({ actor, item, operation }).remaining, 1);
+  const second = await executeCommonAbilityOperation({ actor, item, operation });
+  assert.equal(second.manual, true);
+  assert.equal(actor.flags.commonAbilityUses[`common-ability:${item.uuid}:scene-limit`].combatId, "combat-two");
+
+  actor.flags.commonAbilityUses[`common-ability:${item.uuid}:scene-limit`] = { max: 1, remaining: 0 };
+  globalThis.game.combat = { id: "combat-three", started: true };
+  assert.equal(getCommonAbilityOperationUseState({ actor, item, operation }).remaining, 1);
+  const third = await executeCommonAbilityOperation({ actor, item, operation });
+  assert.equal(third.manual, true);
+  assert.equal(actor.flags.commonAbilityUses[`common-ability:${item.uuid}:scene-limit`].combatId, "combat-three");
+
+  globalThis.game.combat = { id: "combat-two", started: false };
+  assert.equal(getCommonAbilityOperationUseState({ actor, item, operation }).outsideCombat, true);
+  const outsideUse = await executeCommonAbilityOperation({ actor, item, operation });
+  assert.equal(outsideUse.manual, true);
+  assert.equal(actor.flags.commonAbilityUses[`common-ability:${item.uuid}:scene-limit`].remaining, 0);
 });
 
 test("turnStart não expira bônus de outro Actor e remove o modificador quando o dono volta a agir", async () => {
