@@ -114,7 +114,8 @@ export const COMMON_ABILITY_RELATIONS = Object.freeze([
 
 export const COMMON_ABILITY_AREA_ORIGINS = Object.freeze([
   { key: "user", label: "CMET.Ability.Resolutions.AreaOrigins.User" },
-  { key: "selected", label: "CMET.Ability.Resolutions.AreaOrigins.Selected" }
+  { key: "selected", label: "CMET.Ability.Resolutions.AreaOrigins.Selected" },
+  { key: "eventTarget", label: "CMET.Ability.Resolutions.AreaOrigins.EventTarget" }
 ]);
 
 export const COMMON_ABILITY_DURATION_UNITS = Object.freeze([

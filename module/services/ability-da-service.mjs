@@ -1,5 +1,6 @@
 import { DA_DEFAULT_EFFECT } from "../config/ability-da-config.mjs";
 import { canPayAbilityDaCost, payAbilityDaCost } from "./ability-da-resource-service.mjs";
+import { resolveAbilityTargets, selectAbilityTargets } from "./ability-target-service.mjs";
 import { calculateCharacterDerivedData } from "./character-calculations.mjs";
 import { rollAttributeTest } from "./skill-roll-service.mjs";
 import { compareSkillRolls, findSkillDefinition } from "./skill-roll-service.mjs";
@@ -8,8 +9,6 @@ import { SKILL_LABELS, SYSTEM_ID } from "../config/constants.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 import { compareCreatureSizes, getBaseCreatureSize, getCreatureSize, nextCreatureSize } from "./creature-size-service.mjs";
 import { applyNamedCondition, clearNamedCondition } from "./combat-condition-service.mjs";
-import { measureTokenDistance } from "./weapon-combat-state-service.mjs";
-import { arePotentialAdversaries } from "./weapon-combat-state-service.mjs";
 import { activateChildOfHel, activateLastSpark, activateManifestation, activateProfaneConversion, registerMarcoDeathChoice } from "./ability-da-marco-service.mjs";
 import { activateDraummaAce, activateDraummaManaSiphon, activateDraummaTrick } from "./ability-da-draumma-service.mjs";
 import { activateNorisAbility } from "./ability-da-noris-service.mjs";
@@ -73,23 +72,39 @@ function notifyCostFailure(check, item) {
   notify(key, data);
 }
 
-function tokenActor(entry) { return entry?.actor ?? entry?.document?.actor ?? null; }
-
-function resolveTargets(actor, effect, context = {}) {
-  if (effect.targets?.relation === "self") return [{ actor, token: null }];
-  const originToken = context.originToken
-    ?? globalThis.canvas?.tokens?.controlled?.find((token) => token.actor?.id === actor.id)
-    ?? null;
-  const candidates = context.targets
-    ?? (effect.targets?.relation === "enemy"
-      ? Array.from(globalThis.canvas?.tokens?.placeables ?? []).filter((token) => token !== originToken && (!originToken || arePotentialAdversaries(originToken, token)))
-      : Array.from(globalThis.game?.user?.targets ?? []));
-  const range = Number(effect.targets?.range ?? 0);
-  return candidates
-    .map((token) => ({ token, actor: tokenActor(token) }))
-    .filter(({ actor: targetActor, token }) => targetActor && targetActor !== actor
-      && (!range || !originToken || measureTokenDistance(originToken, token) <= range))
-    .slice(0, Number(effect.targets?.count) > 0 ? Number(effect.targets.count) : undefined);
+export async function resolveAbilityDaTargets(actor, effect, context = {}) {
+  const target = effect.targets ?? {};
+  const relation = target.relation ?? "self";
+  const configured = {
+    targetMode: context.eventTriggered ? "eventTargets" : Number(target.areaRadius) > 0 ? "area" : relation === "self" ? "self" : "selected",
+    targetRelation: relation,
+    targetRange: Number(target.range ?? 0),
+    targetCount: Number(target.count ?? 0),
+    targetActorTypes: target.actorTypes ?? "",
+    targetExcludeSelf: target.excludeSelf === true,
+    areaRadius: Number(target.areaRadius ?? 0),
+    areaOrigin: target.areaOrigin ?? "user",
+    trigger: effect.trigger?.event ?? ""
+  };
+  const selected = context.targetTokens ?? context.targets ?? globalThis.game?.user?.targets ?? [];
+  const sceneTokens = Array.from(globalThis.canvas?.tokens?.placeables ?? []);
+  const hasSelection = Array.from(selected).length > 0;
+  const baseContext = {
+    ...context,
+    selectedTokens: hasSelection ? selected : target.requiresSelection || relation !== "self" ? sceneTokens : selected,
+    sceneTokens
+  };
+  let resolved = resolveAbilityTargets({ actor, config: { ...configured, targetCount: 0, targetFilterCandidates: true }, context: baseContext });
+  const selectionRequired = target.requiresSelection === true
+    || (!hasSelection && relation !== "self" && resolved.targets.length > 0)
+    || resolved.reason === "tooManyTargets"
+    || (!hasSelection && relation !== "self" && resolved.targets.length > Math.max(Number(target.count) || 1, 0));
+  if (!context.eventTriggered && selectionRequired) {
+    resolved = await selectAbilityTargets({ actor, config: configured, context: { ...baseContext, selectedTokens: sceneTokens }, title: effect.name, allowMultiple: Number(target.count) !== 1 });
+  } else if (resolved.targets.length && Number(target.count) > 0 && resolved.targets.length > Number(target.count)) {
+    return { ...resolved, targets: [], reason: "tooManyTargets" };
+  }
+  return resolved;
 }
 
 function compareAbilityRolls(attack, defense) {
@@ -537,7 +552,17 @@ export async function activateAbilityDaEffect({ actor, item, effectId, context =
   const applied = [];
   let nativeRollPublished = false;
   const unsupported = (effect.operations ?? []).filter((operation) => operation.manual || !["resource", "heal", "conditionAdd", "conditionRemove", "skillModifier", "weaponGrip", "armorBonus", "sizeIncrease", "damage"].includes(operation.type));
-  const targets = resolveTargets(actor, effect, context);
+  const targetResolution = await resolveAbilityDaTargets(actor, effect, context);
+  const targets = targetResolution.targets;
+  if (targetResolution.reason && targetResolution.reason !== "manualChoice") {
+    const key = targetResolution.reason === "outOfRange"
+      ? "TargetOutOfRange"
+      : targetResolution.reason === "tooManyTargets"
+        ? "TargetCountExceeded"
+        : "NoEligibleTargets";
+    ui.notifications.warn(game.i18n.localize(`CMET.AbilityDa.Notifications.${key}`));
+    return { effect, applied, unsupported, targetResolution };
+  }
   if (effect.targets?.relation === "enemy" && effect.rolls?.some((roll) => roll.type === "resistance")) {
     if (!(await confirmTargetReview(item, targets))) return { effect, applied, unsupported, cancelled: true };
   }

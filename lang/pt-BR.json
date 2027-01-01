@@ -1151,6 +1151,9 @@
         "AttackHint": "O serviço de combate existente valida alcance, alvo, armas e consome as ações normalmente.",
         "TargetRelation": "Relação",
         "TargetRange": "Alcance máximo (espaços; 0 = sem limite)",
+        "TargetCount": "Máximo de alvos (0 = sem limite)",
+        "TargetActorTypes": "Tipos de Actor permitidos (chaves separadas por vírgula)",
+        "TargetExcludeSelf": "Excluir o próprio usuário",
         "AreaOrigin": "Origem da área",
         "AreaRadius": "Raio (espaços)",
         "AreaRadiusOnly": "A seleção automática de área usa somente raio circular; outras geometrias exigem resolução manual.",
@@ -1209,7 +1212,8 @@
         },
         "AreaOrigins": {
           "User": "Token do usuário",
-          "Selected": "Token selecionado"
+          "Selected": "Token selecionado",
+          "EventTarget": "Alvo do evento"
         },
         "AttackTypes": {
           "Weapon": "Arma embedded",
@@ -1297,8 +1301,11 @@
           "MissingResource": "O recurso {resource} não está disponível no alvo.",
           "InvalidCondition": "A condição de {operation} é inválida.",
           "MissingConditionParameters": "Configure todos os parâmetros exigidos para {condition}.",
-          "MissingTarget": "Selecione exatamente um token para esta resolução.",
+          "MissingTarget": "Selecione um conjunto válido de alvos para esta resolução.",
+          "InvalidTarget": "Um ou mais tokens selecionados não são mais válidos. Selecione os alvos novamente.",
           "MultipleTargets": "Há mais de um token selecionado; selecione somente um.",
+          "TargetCountExceeded": "A seleção ultrapassa a quantidade máxima de alvos configurada.",
+          "TargetIneligible": "Um ou mais tokens não atendem à relação ou aos filtros configurados.",
           "NoTargetPermission": "Você não possui autoridade para atualizar {target}.",
           "OperationFailed": "Não foi possível executar {operation}.",
           "UpdateFailed": "Não foi possível salvar a resolução.",
@@ -1505,7 +1512,14 @@
         "Relation": "Relação",
         "Count": "Quantidade",
         "Range": "Alcance",
-        "RequiresSelection": "Exige seleção"
+        "RequiresSelection": "Exige seleção",
+        "ActorTypes": "Tipos de Actor permitidos (chaves separadas por vírgula)",
+        "ExcludeSelf": "Excluir o próprio usuário",
+        "AreaRadius": "Raio da área (espaços)",
+        "AreaOrigin": "Origem da área",
+        "EventTarget": "Alvo do evento",
+        "User": "Token do usuário",
+        "SelectedToken": "Token selecionado"
       },
       "Actions": {
         "Create": "+ Nova habilidade DA",
@@ -1615,7 +1629,10 @@
         "InsufficientResource": "Recurso insuficiente para {ability}. Necessário: {amount}. Disponível: {available}.",
         "MissingResource": "O recurso exigido por {ability} não foi encontrado.",
         "InvalidCost": "O custo de {ability} está configurado incorretamente.",
-        "NoPermission": "Você não possui permissão para editar esta habilidade."
+        "NoPermission": "Você não possui permissão para editar esta habilidade.",
+        "NoEligibleTargets": "Nenhum alvo atende à relação, alcance e filtros configurados.",
+        "TargetOutOfRange": "Um ou mais alvos estão além do alcance configurado.",
+        "TargetCountExceeded": "A seleção ultrapassa a quantidade máxima de alvos configurada."
       }
     },
     "Navigation": {
