@@ -1,5 +1,6 @@
 import { ATTRIBUTE_DEFINITIONS, ITEM_TYPES, SKILL_LABELS } from "../../config/constants.mjs";
 import { DAMAGE_TYPES, WEAPON_COMBAT_SKILLS, WEAPON_QUALITIES } from "../../config/weapon-config.mjs";
+import { FOCUS_CHARACTERISTICS, FOCUS_CORES } from "../../config/focus-config.mjs";
 import { ARMOR_CATEGORIES, ARMOR_CHARACTERISTICS, ARMOR_ELEMENTS, ARMOR_REDUCTION_RULES } from "../../config/armor-config.mjs";
 import { ABILITY_CATEGORIES } from "../../config/ability-config.mjs";
 import { calculateCharacterDerivedData, calculateSkillTotals, validateSkillChange } from "../../services/character-calculations.mjs";
@@ -28,6 +29,41 @@ function getSheetCombatant(actor) {
   const tokenId = actor.token?.document?.id ?? actor.token?.id ?? null;
   if (tokenId) return combat.combatants.find((entry) => entry.tokenId === tokenId) ?? null;
   return combat.combatants.find((entry) => entry.actor === actor || entry.actor?.uuid === actor.uuid) ?? null;
+}
+
+function prepareFocusItemContext(actor, item, hands) {
+  const system = item.system;
+  const use = hands.mainHand === item.id && hands.offHand === item.id
+    ? "duasMaos"
+    : system.equipped === true ? "equipped" : "unequipped";
+  const useOptions = ["unequipped", "equipped", "duasMaos"].map((key) => ({
+    key,
+    label: game.i18n.localize(`CMET.Inventory.FocusUse.${key === "duasMaos" ? "TwoHands" : key === "equipped" ? "Equipped" : "Unequipped"}`),
+    selected: use === key
+  }));
+  const core = FOCUS_CORES.find(({ key }) => key === system.core);
+  const detailLabel = FOCUS_CHARACTERISTICS.filter(({ key }) => system.characteristics?.[key]?.enabled === true).map(({ key, label, parameters }) => {
+    const values = parameters.map(({ key: parameter }) => {
+      const value = system.characteristics?.[key]?.[parameter];
+      if (parameter === "spellId") return actor.items.get(value)?.name ?? "";
+      if (value === "" || value === null || value === undefined || Number(value) === 0) return "";
+      if (parameter === "spaces") return `${value} ${game.i18n.localize("CMET.Weapon.Fields.Spaces")}`;
+      if (parameter === "durationTurns") return `${value} ${game.i18n.localize("CMET.Focus.Fields.Turns")}`;
+      return String(value);
+    }).filter(Boolean);
+    return `${game.i18n.localize(label)}${values.length ? ` (${values.join(", ")})` : ""}`;
+  });
+  return {
+    id: item.id,
+    name: item.name,
+    img: item.img,
+    firstMeta: core ? game.i18n.localize(core.label) : system.core,
+    secondMeta: system.core === "gematico" && system.gemAffinity ? system.gemAffinity : "",
+    detailLabel: detailLabel.join(" • "),
+    equipped: system.equipped === true,
+    focusUse: use,
+    focusUseOptions: useOptions
+  };
 }
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -147,6 +183,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
           sideLabel: ""
         };
       }),
+      focos: items.filter((item) => item.type === ITEM_TYPES.FOCO_CONJURACAO).map((item) => prepareFocusItemContext(this.actor, item, hands)),
       habilidades: items.filter((item) => item.type === ITEM_TYPES.HABILIDADE).map((item) => {
         const category = ABILITY_CATEGORIES.find(({ key }) => key === item.system.category);
         const roll = resolveItemRollSkill(item);
@@ -364,6 +401,14 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       this.#saveScrollPosition();
       return item.update({ "system.equipped": equippedInput.checked });
     }
+    const focusUseInput = event.target.closest("[data-focus-use]");
+    if (focusUseInput) {
+      const item = this.actor.items.get(focusUseInput.closest("[data-item-id]")?.dataset.itemId);
+      if (item?.type !== ITEM_TYPES.FOCO_CONJURACAO) return;
+      event.preventDefault();
+      this.#saveScrollPosition();
+      return this.#setFocusUse(item, focusUseInput.value);
+    }
     const weaponUseInput = event.target.closest("[data-weapon-use]");
     if (weaponUseInput) {
       const item = this.actor.items.get(weaponUseInput.closest("[data-item-id]")?.dataset.itemId);
@@ -528,6 +573,41 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       "system.hands.offHand": nextHands.offHand,
       "system.hands.mainHandGrip": nextHands.mainHandGrip,
       "system.hands.offHandGrip": nextHands.offHandGrip
+    });
+  }
+
+  async #setFocusUse(item, use) {
+    if (!["unequipped", "equipped", "duasMaos"].includes(use)) return this.render();
+    const hands = this.actor.system.hands ?? { mainHand: "", offHand: "" };
+    const nextHands = {
+      ...hands,
+      mainHand: hands.mainHand === item.id ? "" : hands.mainHand,
+      offHand: hands.offHand === item.id ? "" : hands.offHand
+    };
+    if (use === "duasMaos") {
+      if ((nextHands.mainHand && nextHands.mainHand !== item.id) || (nextHands.offHand && nextHands.offHand !== item.id)) {
+        ui.notifications.warn(game.i18n.localize("CMET.Focus.Notifications.HandsOccupied"));
+        return this.render();
+      }
+      nextHands.mainHand = item.id;
+      nextHands.offHand = item.id;
+    }
+    const handChanged = hands.mainHand !== nextHands.mainHand || hands.offHand !== nextHands.offHand;
+    if (game.combat?.started && handChanged) {
+      const combatant = getSheetCombatant(this.actor);
+      if (!combatant || game.combat.combatant?.id !== combatant.id) {
+        ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.Notifications.NotActiveTurn"));
+        return this.render();
+      }
+      try { await CombatActionService.spendAction(combatant); } catch {
+        ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.Notifications.ActionInsufficient"));
+        return this.render();
+      }
+    }
+    await item.update({ "system.equipped": use !== "unequipped" });
+    return this.actor.update({
+      "system.hands.mainHand": nextHands.mainHand,
+      "system.hands.offHand": nextHands.offHand
     });
   }
 

@@ -287,6 +287,50 @@ test("Eletrocutar importada aplica dano de toque e a operação de dano mantém 
   assert.equal(chatMessages.some(({ rolls }) => rolls?.length), true);
 });
 
+test("Trajetória acrescenta a fórmula escalada só quando o fluxo fornece espaços percorridos", async () => {
+  reset();
+  rollTotals.push(9, 3);
+  const caster = actor({ id: "trajectory-caster" });
+  const focus = {
+    id: "trajectory-wand",
+    type: "focoConjuracao",
+    system: { equipped: true, characteristics: { trajetoria: { enabled: true, damageFormula: "+1" } } }
+  };
+  caster.items.contents.push(focus);
+  const target = actor({ id: "trajectory-target" });
+  const item = spell([{ id: "trajectory-fire", type: "damage", formula: "1d10", nature: "magical", damageType: "fogo" }]);
+  item.system.mechanics.targeting = { type: "single", relation: "enemy", range: 0 };
+  const targetToken = { id: "target-token", actor: target };
+  const result = await resolveSpellCast({
+    actor: caster,
+    item,
+    targetTokens: [targetToken],
+    trajectoryDistances: { "target-token": 3 },
+    castingResult: { success: true }
+  });
+  assert.deepEqual(rollFormulas, ["(1d10)", "+3"]);
+  assert.equal(target.system.resources.vida.value, 18);
+  assert.equal(result.effects[0].effects[0].trajectoryDistance, 3);
+  assert.equal(chatMessages.some((message) => message.rolls?.length === 2), true);
+});
+
+test("Trajetória não infere distância a partir dos tokens no fluxo de conjuração", async () => {
+  reset();
+  rollTotals.push(9);
+  const caster = actor({ id: "trajectory-caster-no-distance" });
+  caster.items.contents.push({
+    id: "trajectory-wand-no-distance",
+    type: "focoConjuracao",
+    system: { equipped: true, characteristics: { trajetoria: { enabled: true, damageFormula: "+1" } } }
+  });
+  const target = actor({ id: "trajectory-target-no-distance" });
+  const item = spell([{ id: "trajectory-fire", type: "damage", formula: "1d10", nature: "magical", damageType: "fogo" }]);
+  item.system.mechanics.targeting = { type: "single", relation: "enemy", range: 0 };
+  await resolveSpellCast({ actor: caster, item, targetTokens: [{ id: "target-token", actor: target }], castingResult: { success: true } });
+  assert.deepEqual(rollFormulas, ["(1d10)"]);
+  assert.equal(target.system.resources.vida.value, 21);
+});
+
 test("Toque restaurador importada aplica cura e mantém o aprimoramento como dado selecionável", async () => {
   reset();
   const target = actor({ id: "restaurador-target", hp: 10 });

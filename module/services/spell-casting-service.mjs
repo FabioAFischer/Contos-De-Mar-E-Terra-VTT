@@ -19,6 +19,7 @@ import { SpellSummonService } from "./spell-summon-service.mjs";
 import { SpellAbjurationService } from "./spell-abjuration-service.mjs";
 import { createSpellDuration, currentWorldTime } from "./spell-effect-duration-service.mjs";
 import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-state-service.mjs";
+import { applyFocusPersistence, calculateFocusAdjustedManaCost, getExplicitTrajectoryDistance, resolveFocusTrajectoryDamagePart } from "./spellcasting-focus-service.mjs";
 
 const FLAG_SCOPE = () => globalThis.game?.system?.id ?? SYSTEM_ID;
 const ACTIVE_SPELLS_FLAG = "spellEffects";
@@ -224,12 +225,12 @@ function resolveNpcAttribute(actor, key) {
 
 export function validateSpellCast({ actor, item, selectedUpgrades = [], targetTokens = [], combat = globalThis.game?.combat, validateTargets = true } = {}) {
   if (!actor || !item || item.type !== ITEM_TYPES.MAGIA) return { valid: false, code: "invalidSpell" };
-  const mechanics = normalizeSpellMechanics(item);
+  const mechanics = applyFocusPersistence(normalizeSpellMechanics(item), actor);
   const conditionValidation = validateSpellConditionKeys(mechanics, selectedUpgrades);
   if (!conditionValidation.valid) return { valid: false, code: "invalidCondition", invalidConditions: conditionValidation.invalid, mechanics };
   const casting = resolveSpellCastingSkill(actor, item);
   if (!casting) return { valid: false, code: "invalidSchool" };
-  const cost = calculateSpellManaCost(item, selectedUpgrades);
+  const cost = calculateFocusAdjustedManaCost(calculateSpellManaCost(item, selectedUpgrades), actor);
   if (!Number.isFinite(actorMana(actor)) || actorMana(actor) < cost) return { valid: false, code: "insufficientMana", cost };
   if (hasActiveConcentration(actor) && mechanics.concentration.required) return { valid: false, code: "alreadyConcentrating", cost, casting };
   const targetValidation = validateTargets ? validateSpellTargets({ actor, mechanics, targetTokens }) : { valid: true, targets: targetTokens };
@@ -1006,8 +1007,8 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
   return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content });
 }
 
-export async function resolveSpellCast({ actor, item, selectedUpgrades = [], selectedModifiers = {}, selectedArmorReductions = {}, targetTokens = [], areaPlacement = null, summonPlacement = null, castingResult, validation } = {}) {
-  const mechanics = validation?.mechanics ?? normalizeSpellMechanics(item);
+export async function resolveSpellCast({ actor, item, selectedUpgrades = [], selectedModifiers = {}, selectedArmorReductions = {}, targetTokens = [], areaPlacement = null, summonPlacement = null, trajectoryDistances = null, castingResult, validation } = {}) {
+  const mechanics = validation?.mechanics ?? applyFocusPersistence(normalizeSpellMechanics(item), actor);
   if (!castingResult?.success) {
     return { success: false, effects: [], targets: [], concentration: null };
   }
@@ -1034,7 +1035,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
           const result = await SpellBarrierService.createAreaBarrier({ actor, sourceActor: actor, sourceItem: item, spellInstanceId: instanceId, effect: areaBarrierEffect, mechanics, center: areaCenter });
           if (!result.barrier) throw new SpellCastingError("barrierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.barrierApplyFailed"));
           areaRegion = result.region;
-          areaEffects.push({ type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created, area: true, position: areaCenter, radius: mechanics.targeting.areaSize, durationUnit: mechanics.durationUnit, durationValue: mechanics.durationValue, manaCost: calculateSpellManaCost(item, selectedUpgrades) });
+          areaEffects.push({ type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created, area: true, position: areaCenter, radius: mechanics.targeting.areaSize, durationUnit: mechanics.durationUnit, durationValue: mechanics.durationValue, manaCost: calculateFocusAdjustedManaCost(calculateSpellManaCost(item, selectedUpgrades), actor) });
         } catch (cause) {
           console.error("CMET | Falha ao aplicar barreira de área.", cause);
           throw cause;
@@ -1072,6 +1073,17 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
   const rolledDamage = damageParts.length && targets.length
     ? await DamageRollService.rollConfiguredDamage(damageParts)
     : null;
+  const trajectoryRolls = new Map();
+  if (rolledDamage) {
+    for (const outcome of outcomes) {
+      if (outcome.defense.effect === "manual" || outcome.defense.prevented) continue;
+      const distanceSpaces = getExplicitTrajectoryDistance(outcome, trajectoryDistances);
+      const trajectory = resolveFocusTrajectoryDamagePart({ actor, mechanics, distanceSpaces, damageParts });
+      if (!trajectory.part) continue;
+      const rolledTrajectory = await DamageRollService.rollConfiguredDamage([trajectory.part]);
+      if (rolledTrajectory) trajectoryRolls.set(outcome, rolledTrajectory);
+    }
+  }
   const castTurnKey = currentTurnKey(validation?.combatant) ?? (game.combat?.id ? `${game.combat.id}:${game.combat.round}:${game.combat.turn}:${game.combat.combatantId ?? ""}` : null);
   for (const outcome of outcomes) {
     if (outcome.defense.effect === "manual") continue;
@@ -1111,7 +1123,18 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
       }
     }
     if (rolledDamage) {
-      const scaledGroups = rolledDamage.groups.map((group) => ({ ...group, rawDamage: group.rawDamage * multiplier }));
+      const trajectoryRoll = trajectoryRolls.get(outcome);
+      const damageGroups = rolledDamage.groups.map((group) => ({ ...group, components: [...group.components] }));
+      for (const extraGroup of trajectoryRoll?.groups ?? []) {
+        const matching = damageGroups.find((group) => group.nature === extraGroup.nature && group.type === extraGroup.type);
+        if (matching) {
+          matching.rawDamage += extraGroup.rawDamage;
+          matching.components.push(...extraGroup.components);
+        } else {
+          damageGroups.push({ ...extraGroup, components: [...extraGroup.components] });
+        }
+      }
+      const scaledGroups = damageGroups.map((group) => ({ ...group, rawDamage: group.rawDamage * multiplier }));
       const resolved = DamageReductionService.resolveDamageReduction({ groups: scaledGroups, actor: outcome.actor });
       const application = await applyDamage({ actor: outcome.actor, combatant: outcome.combatant, token: outcome.token, sourceToken: SpellRegionService.getActorToken(actor), amount: resolved.totalFinalDamage, damageGroups: resolved.groups });
       // The barrier is part of the same damage resolution. Do not leave the
@@ -1119,7 +1142,8 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
       // different final damage than the value actually written to Health.
       outcome.effects.push({
         type: "damage",
-        formula: rolledDamage.components.map(({ formula }) => formula).join(" + "),
+        formula: [...rolledDamage.components, ...(trajectoryRoll?.components ?? [])].map(({ formula }) => formula).join(" + "),
+        trajectoryDistance: trajectoryRoll?.components?.[0]?.distanceSpaces ?? null,
         ...resolved,
         totalFinalDamage: application.damageFinal,
         application
@@ -1207,7 +1231,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
   return { success: true, instanceId, effects: outcomes, summons: summonResult.summons, concentration };
 }
 
-async function runCastingRoll({ actor, item, validation, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement = null, summonPlacement = null }) {
+async function runCastingRoll({ actor, item, validation, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement = null, summonPlacement = null, trajectoryDistances = null }) {
   const { casting } = validation;
   if (casting.kind === "skill") {
     let started = false;
@@ -1235,7 +1259,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
         catch (error) { ui.notifications.warn(error.message); return false; }
       },
       onResult: async (result) => {
-        try { resolve({ result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement, summonPlacement, castingResult: result, validation }) }); }
+          try { resolve({ result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement, summonPlacement, trajectoryDistances, castingResult: result, validation }) }); }
         finally { finishSpellAttempt({ actor, item }); }
       },
       onCancel: () => { if (started) finishSpellAttempt({ actor, item }); resolve(cancelled ? { cancelled: true } : null); }
@@ -1251,7 +1275,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
     const context = { type: "spell", itemName: item.name, schoolLabel: game.i18n.localize(`CMET.Spell.Schools.${item.system.school}`) };
     const result = await rollSimplifiedTest({ actor, skillKey: casting.skillKey, baseValue: casting.baseValue, context });
     await sendSkillRollToChat(result, { actor, context });
-    try { return { result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement, summonPlacement, castingResult: result, validation }) }; }
+    try { return { result, outcome: await resolveSpellCast({ actor, item, selectedUpgrades, selectedModifiers, selectedArmorReductions, targetTokens, areaPlacement, summonPlacement, trajectoryDistances, castingResult: result, validation }) }; }
     finally { finishSpellAttempt({ actor, item }); }
   } catch (error) {
     ui.notifications.warn(error.message);
@@ -1259,7 +1283,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
   }
 }
 
-export async function openSpellCastingDialog({ actor, item } = {}) {
+export async function openSpellCastingDialog({ actor, item, trajectoryDistances = null } = {}) {
   const targets = [...(game.user?.targets ?? [])];
   const initial = validateSpellCast({ actor, item, targetTokens: targets, validateTargets: false });
   if (!initial.valid) {
@@ -1338,7 +1362,7 @@ export async function openSpellCastingDialog({ actor, item } = {}) {
     }
     if (!summonPlacement) return null;
   }
-  return runCastingRoll({ actor, item, validation: targetValidation, selectedUpgrades: selection.selectedUpgrades, selectedModifiers: selection.selectedModifiers, selectedArmorReductions: selection.selectedArmorReductions, targetTokens: selectedTargets, areaPlacement, summonPlacement });
+  return runCastingRoll({ actor, item, validation: targetValidation, selectedUpgrades: selection.selectedUpgrades, selectedModifiers: selection.selectedModifiers, selectedArmorReductions: selection.selectedArmorReductions, targetTokens: selectedTargets, areaPlacement, summonPlacement, trajectoryDistances });
 }
 
 export async function maintainConcentration({ actor } = {}) {

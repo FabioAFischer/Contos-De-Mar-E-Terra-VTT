@@ -10,7 +10,8 @@
       "equipamento": "Equipment",
       "habilidade": "Ability",
       "habilidadeDa": "DA Ability",
-      "magia": "Spell"
+      "magia": "Spell",
+      "focoConjuracao": "Spellcasting Focus"
     }
   },
   "CMET": {
@@ -370,6 +371,7 @@
       "habilidade": "Ability",
       "habilidadeDa": "DA Ability",
       "magia": "Spell",
+      "focoConjuracao": "Spellcasting Focus",
       "arma": "Weapon",
       "armadura": "Armor"
     },
@@ -378,6 +380,9 @@
       "MainHand": "Main hand",
       "OffHand": "Off hand",
       "Weapons": "Weapons",
+      "Focuses": "Spellcasting Foci",
+      "CreateFocus": "+ New Focus",
+      "NoFocuses": "No spellcasting foci added.",
       "CreateWeapon": "+ New Weapon",
       "NoWeapons": "No weapons added.",
       "ArmorsAndClothing": "Armor and Clothing",
@@ -390,6 +395,11 @@
         "MainHand": "Main hand",
         "OffHand": "Off hand",
         "TwoHands": "Two hands"
+      },
+      "FocusUse": {
+        "Unequipped": "Unequipped",
+        "Equipped": "Equipped, grip not recorded",
+        "TwoHands": "Wielded with both hands"
       }
     },
     "CharacterResources": {
@@ -467,6 +477,7 @@
       "Sources": {
         "Base": "Base damage",
         "Spell": "Spell damage",
+        "Trajectory": "Trajectory",
         "Alcance": "Range",
         "Sequencial": "Sequential",
         "ArmaDeHaste": "Polearm",
@@ -482,6 +493,41 @@
         "EmptyFormula": "Weapon \"{weapon}\" has a damage part without a formula.",
         "MissingDamage": "Weapon \"{weapon}\" has no configured damage."
       }
+    },
+    "Focus": {
+      "Cores": {
+        "Immaculate": "Immaculate",
+        "Gemstone": "Gemstone"
+      },
+      "CoreDescriptions": {
+        "Immaculate": "Distributes arcane energy through the focus and accumulates magical residue that can be used in attacks or abilities without directly consuming the caster's energy.",
+        "Gemstone": "Uses a gemstone as a concentrator. Each gemstone has an affinity for an element or type of magic and facilitates evocative spells related to that affinity."
+      },
+      "Characteristics": {
+        "Efficiency": "Efficiency",
+        "Anchor": "Anchor",
+        "Projection": "Projection",
+        "Deflection": "Deflection",
+        "FreeHands": "Free Hands",
+        "Trick": "Trick",
+        "Trajectory": "Trajectory",
+        "Persistence": "Persistence"
+      },
+      "Fields": {
+        "Core": "Core",
+        "GemAffinity": "Gem affinity",
+        "ManaReduction": "Mana cost reduction",
+        "ProjectionSpaces": "Reposition distance",
+        "DamagePerSpace": "Additional damage per space",
+        "DurationIncrease": "Duration increase",
+        "Turns": "turns",
+        "TrickSpell": "Spell indicated in the focus",
+        "NoSpell": "No spell selected",
+        "UnavailableSpell": "Unavailable reference ({id})"
+      },
+      "Sections": { "Characteristics": "Characteristics" },
+      "Notifications": { "HandsOccupied": "Both hands must be free to wield this focus with both hands." },
+      "Tabs": { "Configuration": "Configuration" }
     },
     "WeaponQualities": {
       "Inicial": "Basic",
@@ -1695,6 +1741,7 @@
       "Armadura": "Armor sheet",
       "HabilidadeDa": "DA Ability sheet",
       "Magia": "Spell sheet",
+      "FocoConjuracao": "Spellcasting Focus sheet",
       "Personagem": "Character sheet",
       "NPC": "NPC sheet",
       "Spells": "Spells"

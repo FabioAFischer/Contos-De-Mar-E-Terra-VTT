@@ -6,6 +6,7 @@ import { MagiaSheet } from "./item/magia-sheet.mjs";
 import { HabilidadeSheet } from "./item/habilidade-sheet.mjs";
 import { HabilidadeDaSheet } from "./item/habilidade-da-sheet.mjs";
 import { NpcSheet } from "./actor/npc-sheet.mjs";
+import { FocoConjuracaoSheet } from "./item/foco-conjuracao-sheet.mjs";
 
 export function registerSheets() {
   const { DocumentSheetConfig } = foundry.applications.apps;
@@ -57,5 +58,11 @@ export function registerSheets() {
     game.system.id,
     MagiaSheet,
     { types: ["magia"], makeDefault: true, label: "CMET.Sheets.Magia" }
+  );
+  DocumentSheetConfig.registerSheet(
+    Item,
+    game.system.id,
+    FocoConjuracaoSheet,
+    { types: ["focoConjuracao"], makeDefault: true, label: "CMET.Sheets.FocoConjuracao" }
   );
 }

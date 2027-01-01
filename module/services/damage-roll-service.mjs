@@ -7,6 +7,7 @@ const VALID_TYPES = new Set(DAMAGE_TYPES.map(({ key }) => key));
 const DAMAGE_SOURCE_LABELS = Object.freeze({
   base: "CMET.Damage.Sources.Base",
   spell: "CMET.Damage.Sources.Spell",
+  trajectory: "CMET.Damage.Sources.Trajectory",
   alcance: "CMET.Damage.Sources.Alcance",
   sequencial: "CMET.Damage.Sources.Sequencial",
   armaDeHaste: "CMET.Damage.Sources.ArmaDeHaste",
@@ -227,7 +228,13 @@ export async function sendDamageToChat(result, { attackerName, defenderName, ite
     totalAppliedReduction: result.totalAppliedReduction ?? 0,
     totalFinalDamage: effectiveFinalDamage
   });
-  const rolls = result.components.map(({ roll }) => roll);
+  const rolls = [
+    ...result.components.map(({ roll }) => roll),
+    ...(targets ?? []).flatMap((target) => (target.damage?.groups ?? [])
+      .flatMap((group) => group.components ?? [])
+      .filter((component) => component.source === "trajectory")
+      .map(({ roll }) => roll))
+  ].filter((roll, index, all) => roll && all.indexOf(roll) === index);
   const speaker = ChatMessage.getSpeaker({ actor: actor ?? item?.parent?.actor ?? item?.parent });
   return ChatMessage.create({ speaker, content, rolls: rolls.map((roll) => roll.toJSON()) });
 }

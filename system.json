@@ -54,6 +54,14 @@
       "path": "packs/magias",
       "type": "Item",
       "private": false
+    },
+    {
+      "name": "focos",
+      "label": "Focos de Conjuração",
+      "system": "contos-de-mar-e-terra",
+      "path": "packs/focos",
+      "type": "Item",
+      "private": false
     }
   ],
   "documentTypes": {
@@ -67,7 +75,8 @@
       "habilidadeDa": {},
       "magia": {},
       "arma": {},
-      "armadura": {}
+      "armadura": {},
+      "focoConjuracao": {}
     }
   }
 }
