@@ -188,6 +188,43 @@ export async function rollSkill({ actor, skillKey, modifier = 0, rollMode = SKIL
   };
 }
 
+/** Performs an explicitly configured attribute test using the Actor's attribute value as the d100 target. */
+export async function rollAttributeTest({ actor, attributeKey, modifier = 0, rollClass = Roll, context = {} } = {}) {
+  const definition = ATTRIBUTE_DEFINITIONS.find(({ key }) => key === attributeKey);
+  const baseValue = Number(actor?.system?.attributes?.[attributeKey]?.value);
+  const adjustment = Number(modifier ?? 0);
+  if (!actor || !definition || !Number.isFinite(baseValue) || !Number.isInteger(adjustment)) throw new TypeError("CMET | Atributo inválido para rolagem.");
+  const { rawTarget, effectiveTarget } = calculateEffectiveTarget(baseValue, adjustment);
+  const roll = new rollClass("1d100");
+  await roll.evaluate();
+  const rollData = extractRollData(roll);
+  const selectedRoll = rollData.selectedRoll;
+  const degree = classifySkillRoll(selectedRoll, effectiveTarget);
+  return {
+    actorId: actor.id,
+    actorName: actor.name,
+    attributeKey,
+    skillKey: attributeKey,
+    skillLabel: game.i18n.localize(definition.label),
+    baseValue,
+    modifier: adjustment,
+    rawTarget,
+    effectiveTarget,
+    rollMode: SKILL_ROLL_MODES.NORMAL,
+    formula: "1d100",
+    rolls: rollData.rolls,
+    rollResults: rollData.rollResults,
+    selectedRoll,
+    thresholds: calculateThresholds(effectiveTarget),
+    degree,
+    success: SUCCESS_DEGREES.has(degree),
+    conditionAdvantages: [],
+    conditionDisadvantages: [],
+    context,
+    roll
+  };
+}
+
 function getContextTitle(context) {
   if (context?.type === "abilityDa") {
     return [context.itemName, context.effectName].filter(Boolean).join(" — ");

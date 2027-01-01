@@ -94,15 +94,18 @@ test("testes DA são configurados uma vez, inclusive resistências condicionais 
     ...effect.rolls.map((roll) => ({ item, effect, roll, branch: null })),
     ...effect.branches.flatMap((branch) => branch.rolls.map((roll) => ({ item, effect, roll, branch })))
   ]));
-  assert.equal(entries.length, 7);
-  assert.equal(new Set(entries.map(({ item, roll }) => `${item.name}:${roll.id}`)).size, 7);
+  assert.equal(entries.length, 8);
+  assert.equal(new Set(entries.map(({ item, roll }) => `${item.name}:${roll.id}`)).size, 8);
   const investida = items.find(({ name }) => name === "Investida Brutal").system.effects[0];
   assert.deepEqual(investida.rolls.map(({ skillKey }) => skillKey), ["empurrar"]);
   assert.deepEqual(investida.branches[1].rolls.map(({ skillKey, resultMode }) => ({ skillKey, resultMode })), [{ skillKey: "fortitude", resultMode: "failure" }]);
   const queda = items.find(({ name }) => name === "Queda do Predador").system.effects[0];
   assert.deepEqual(queda.branches[0].rolls.map(({ skillKey, resultMode }) => ({ skillKey, resultMode })), [{ skillKey: "fortitude", resultMode: "failure" }]);
   const sifao = items.find(({ name }) => name === "Sifão de Mana").system.effects[0];
-  assert.deepEqual(sifao.rolls.map(({ type, skillKey, resultMode }) => ({ type, skillKey, resultMode })), [{ type: "resistance", skillKey: "fortitude", resultMode: "failure" }]);
+  assert.deepEqual(sifao.rolls.map(({ type, skillKey, attributeKey, actorMode, sequence, conditionRollId, resultMode }) => ({ type, skillKey: skillKey ?? "", attributeKey: attributeKey ?? "", actorMode, sequence, conditionRollId: conditionRollId ?? "", resultMode })), [
+    { type: "attribute", skillKey: "", attributeKey: "magia", actorMode: "actor", sequence: 1, conditionRollId: "", resultMode: "success" },
+    { type: "resistance", skillKey: "fortitude", attributeKey: "", actorMode: "target", sequence: 2, conditionRollId: "draumma-sifao-magia", resultMode: "failure" }
+  ]);
 });
 
 test("Postura de Jotun possui custo de ação e cura 2d6 estruturados", () => {

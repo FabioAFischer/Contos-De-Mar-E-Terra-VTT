@@ -58,6 +58,17 @@ export function readSourceItems() {
   if (JSON.stringify(items.map(({ name }) => name)) !== JSON.stringify(expectedNames)) {
     throw new Error("A ordem ou os nomes dos Items não correspondem ao compêndio esperado.");
   }
+  for (const item of items) for (const effect of item.system?.effects ?? []) {
+    const rollIds = new Set();
+    for (const roll of effect.rolls ?? []) {
+      if (!roll.id || rollIds.has(roll.id) || !Number.isInteger(Number(roll.sequence ?? 1)) || Number(roll.sequence ?? 1) < 1) throw new Error(`Etapa de teste inválida em ${item.name} — ${effect.name}.`);
+      if (roll.conditionRollId && !rollIds.has(roll.conditionRollId)) throw new Error(`Condição deve referenciar rolagem anterior em ${item.name} — ${effect.name}.`);
+      rollIds.add(roll.id);
+      if (roll.type === "attribute") {
+        if (!['fisico', 'combate', 'magia', 'mental', 'social'].includes(roll.attributeKey)) throw new Error(`Atributo inválido em ${item.name} — ${effect.name}.`);
+      } else if (["skill", "resistance"].includes(roll.type) && !roll.skillKey) throw new Error(`Perícia ausente em ${item.name} — ${effect.name}.`);
+    }
+  }
   return items;
 }
 

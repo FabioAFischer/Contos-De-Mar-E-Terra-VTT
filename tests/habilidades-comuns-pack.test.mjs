@@ -85,11 +85,26 @@ test("campos literais são preservados, custos numéricos continuam compatíveis
     assert.equal(item.system.testType, source.testConfig?.testType ?? "manual");
     assert.equal(item.system.rollSkill, source.testConfig?.rollSkill ?? "");
     assert.equal(item.system.testSuccessGroup, source.testConfig?.testSuccessGroup ?? "");
-    assert.equal(item.system.testActionCost, source.testConfig?.testActionCost ?? 0);
-    assert.equal(item.system.testActionCostMode, source.testConfig?.testActionCostMode ?? "current");
+    assert.equal(item.system.testActionCost, source.testConfig?.testActionCost ?? source.testActionCost ?? 0);
+    assert.equal(item.system.testActionCostMode, source.testConfig?.testActionCostMode ?? source.testActionCostMode ?? "current");
+    assert.deepEqual(item.system.testSteps ?? [], source.testSteps ?? []);
     assert.ok(item.system.manualResolutions.length > 0);
     assert.ok(item.flags["contos-de-mar-e-terra"]?.commonAbilityResolutionReview);
   }
+});
+
+test("Sifão e Última Centelha transferem etapas explícitas de atributo e condicionamento", () => {
+  const sifao = byName.get("Sifão de Mana").system.testSteps;
+  assert.equal(byName.get("Sifão de Mana").system.testActionCost, 1);
+  assert.deepEqual(sifao.map(({ type, actorMode, attributeKey, skillKey, sequence, conditionStepId, resultMode, successGroup }) => ({ type, actorMode, attributeKey: attributeKey ?? "", skillKey: skillKey ?? "", sequence, conditionStepId: conditionStepId ?? "", resultMode, successGroup: successGroup ?? "" })), [
+    { type: "attribute", actorMode: "user", attributeKey: "magia", skillKey: "", sequence: 1, conditionStepId: "", resultMode: "success", successGroup: "" },
+    { type: "resistance", actorMode: "target", attributeKey: "", skillKey: "fortitude", sequence: 2, conditionStepId: "sifao-magia", resultMode: "failure", successGroup: "Efeito" }
+  ]);
+  const centelha = byName.get("Última Centelha").system.testSteps;
+  assert.equal(byName.get("Última Centelha").system.testActionCost, 1);
+  assert.deepEqual(centelha.map(({ type, actorMode, attributeKey, sequence, successGroup }) => ({ type, actorMode, attributeKey, sequence, successGroup })), [
+    { type: "attribute", actorMode: "user", attributeKey: "magia", sequence: 1, successGroup: "Dano após sucesso — base" }
+  ]);
 });
 
 test("testes comuns explicitamente configurados chegam ao Item sem duplicar custo de aquisição", () => {

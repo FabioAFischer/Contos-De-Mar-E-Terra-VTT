@@ -38,7 +38,8 @@ export function resolveActorItemRollSkill(actor, item) {
 }
 
 export function rollItemSkill({ actor, item, context = {} } = {}) {
-  if (item?.type === ITEM_TYPES.HABILIDADE && ![undefined, null, "", "manual"].includes(item.system?.testType)) {
+  if (item?.type === ITEM_TYPES.HABILIDADE && (Array.isArray(item.system?.testSteps) && item.system.testSteps.length > 0
+    || ![undefined, null, "", "manual"].includes(item.system?.testType))) {
     globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.localize?.("CMET.Ability.Tests.Notifications.UseActivation") ?? "CMET.Ability.Tests.Notifications.UseActivation");
     return null;
   }

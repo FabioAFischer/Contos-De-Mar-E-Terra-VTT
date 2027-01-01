@@ -581,8 +581,91 @@ test("resistência oposta compara a perícia configurada com a do oponente", asy
   delete game.user.targets;
 });
 
+test("sequência comum rola atributo e resistência na ordem e só libera a consequência no resultado combinado", async () => {
+  const rolls = [12, 80];
+  let rollIndex = 0;
+  globalThis.Roll = class SequenceRoll {
+    constructor(formula) { this.formula = formula; this.total = rolls[rollIndex++]; this.dice = [{ results: [{ result: this.total, active: true }] }]; }
+    async evaluate() { return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  const messages = [];
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async (data) => { messages.push(data); return data; } };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async () => "skill-card" };
+  const { actor, item } = commonAbility({
+    testSteps: [
+      { id: "magia", name: "Magia", sequence: 1, type: "attribute", actorMode: "user", attributeKey: "magia", resultMode: "success" },
+      { id: "fortitude", name: "Fortitude", sequence: 2, type: "resistance", actorMode: "target", skillKey: "fortitude", conditionStepId: "magia", conditionResult: "success", resultMode: "failure", successGroup: "Efeito" }
+    ],
+    manualResolutions: [{ id: "manual-effect", name: "Efeito manual", type: "manual", executionGroup: "Efeito", trigger: "activation", description: "Aplique apenas após a sequência." }]
+  });
+  actor.system = { attributes: { magia: { value: 40, skills: {} } } };
+  const target = { id: "sequence-target", name: "Alvo", isOwner: true, system: { attributes: { fisico: { value: 0, skills: { fortitude: 40 } } } } };
+  game.user.targets = new Set([{ actor: target }]);
+  const result = await executeCommonAbility({ actor, item });
+  assert.equal(result.sequence.length, 2);
+  assert.equal(result.outcome, "success");
+  assert.equal(result.outcomeGroup, "Efeito");
+  assert.equal(result.sequence[0].roll.result.attributeKey, "magia");
+  assert.equal(result.sequence[1].actor, target);
+  assert.equal(messages.length, 4);
+  delete game.user.targets;
+});
+
+test("falha na primeira etapa comum não rola a etapa condicional nem aplica grupo", async () => {
+  let rollCount = 0;
+  globalThis.Roll = class FailedSequenceRoll {
+    constructor(formula) { this.formula = formula; this.total = 90; this.dice = [{ results: [{ result: 90, active: true }] }]; rollCount += 1; }
+    async evaluate() { return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async (data) => data };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async () => "skill-card" };
+  const { actor, item } = commonAbility({ testSteps: [
+    { id: "magia", sequence: 1, type: "attribute", actorMode: "user", attributeKey: "magia", resultMode: "success" },
+    { id: "fortitude", sequence: 2, type: "resistance", actorMode: "target", skillKey: "fortitude", conditionStepId: "magia", conditionResult: "success", resultMode: "failure", successGroup: "Efeito" }
+  ] });
+  actor.system = { attributes: { magia: { value: 40, skills: {} } } };
+  game.user.targets = new Set([{ actor: { id: "unused-target", isOwner: true, system: { attributes: { fisico: { skills: { fortitude: 50 } } } } } }]);
+  const result = await executeCommonAbility({ actor, item });
+  assert.equal(result.sequence.length, 1);
+  assert.equal(result.outcome, "failure");
+  assert.equal(result.outcomeGroup, "");
+  assert.equal(rollCount, 1);
+  delete game.user.targets;
+});
+
+test("etapa por cada alvo mantém resultados independentes", async () => {
+  const values = [12, 90];
+  let index = 0;
+  globalThis.Roll = class PerTargetSequenceRoll {
+    constructor(formula) { this.formula = formula; this.total = values[index++]; this.dice = [{ results: [{ result: this.total, active: true }] }]; }
+    async evaluate() { return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async (data) => data };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async () => "skill-card" };
+  const { actor, item } = commonAbility({ testSteps: [{ id: "por-alvo", sequence: 1, type: "resistance", actorMode: "eachTarget", skillKey: "fortitude", resultMode: "success" }] });
+  const first = { id: "target-one", name: "Alvo um", isOwner: true, system: { attributes: { fisico: { skills: { fortitude: 40 } } } } };
+  const second = { id: "target-two", name: "Alvo dois", isOwner: true, system: { attributes: { fisico: { skills: { fortitude: 40 } } } } };
+  game.user.targets = new Set([{ actor: first }, { actor: second }]);
+  const result = await executeCommonAbility({ actor, item });
+  assert.deepEqual(result.sequence.map(({ actor: testedActor, passed }) => ({ actor: testedActor.id, passed })), [
+    { actor: "target-one", passed: true },
+    { actor: "target-two", passed: false }
+  ]);
+  delete game.user.targets;
+});
+
 test("rolagem avulsa não repete um teste que já é automático na ativação", () => {
   const { actor, item } = commonAbility({ rollSkill: "fortitude", testType: "resistance" });
+  assert.equal(rollItemSkill({ actor, item }), null);
+  item.system.testType = "manual";
+  item.system.testSteps = [{ id: "sequence-step", type: "attribute", attributeKey: "magia" }];
+  assert.equal(isCommonAbilityTestConfigured(item), true);
   assert.equal(rollItemSkill({ actor, item }), null);
 });
 

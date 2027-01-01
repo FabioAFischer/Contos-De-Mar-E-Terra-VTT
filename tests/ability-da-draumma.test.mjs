@@ -2,7 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { damageTypeFromD6, rewriteSpellDamageType, calculateManaSiphonTransfer, nextTrickModifier, recordDraummaAttackHit, getDraummaHitSkills, draummaActorKey, activateDraummaTrick, activateDraummaManaSiphon, getDraummaSkillModifier, getDraummaModifierSources } from "../module/services/ability-da-draumma-service.mjs";
 import { activateAbilityDaEffect } from "../module/services/ability-da-service.mjs";
-import { rollSkill, sendSkillRollToChat } from "../module/services/skill-roll-service.mjs";
+import { rollAttributeTest, rollSkill, sendSkillRollToChat } from "../module/services/skill-roll-service.mjs";
+
+test("teste explícito de atributo usa o valor do Actor sem substituí-lo por perícia", async () => {
+  globalThis.game = { i18n: { localize: (key) => key } };
+  class AttributeRoll {
+    constructor(formula) { this.formula = formula; this.total = 34; this.dice = [{ results: [{ result: 34, active: true }] }]; }
+    async evaluate() { return this; }
+  }
+  const actor = { id: "attribute-actor", name: "Devoto", system: { attributes: { magia: { value: 35, skills: { evocacao: 99 } } } } };
+  const result = await rollAttributeTest({ actor, attributeKey: "magia", rollClass: AttributeRoll });
+  assert.equal(result.attributeKey, "magia");
+  assert.equal(result.baseValue, 35);
+  assert.equal(result.effectiveTarget, 35);
+  assert.equal(result.success, true);
+});
 
 test("Ás na Manga mapeia todos os resultados e preserva a magia original", () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(damageTypeFromD6), ["fogo", "frio", "raio", "veneno", "radiante", "necrotico"]);
@@ -19,7 +33,7 @@ test("Sifão de Mana limita o roubo pela Mana do alvo e pelo máximo de Draumma"
   assert.deepEqual(calculateManaSiphonTransfer({ targetMana: 8, draummaMana: 0, draummaMaxMana: 20, rolled: 4 }), { amount: 4, targetMana: 4, draummaMana: 4 });
 });
 
-test("Sifão de Mana rola somente a resistência de Fortitude do alvo indicada pela configuração", async () => {
+test("Sifão de Mana rola Magia e depois a resistência, transferindo Mana só após as duas condições", async () => {
   const state = { current: 2, reserved: 0, turnKey: null };
   const actor = {
     id: "draumma", system: { actions: { max: 2 }, resources: { mana: { value: 3, max: 10 } } },
@@ -36,18 +50,35 @@ test("Sifão de Mana rola somente a resistência de Fortitude do alvo indicada p
     getFlag: () => ({ casts: { [draummaActorKey(targetActor)]: { turnKey: "combat-siphon:4:0" } } })
   };
   globalThis.game = { system: { id: "contos-de-mar-e-terra" }, combat };
-  const resistanceTargets = [];
+  const calls = [];
   const result = await activateDraummaManaSiphon({
     actor, targetActor, combat, resistanceSkillKey: "fortitude",
-    rollResistance: async (testedActor, skillKey) => { resistanceTargets.push([testedActor.id, skillKey]); return { success: true }; },
+    rollCasterTest: async () => { calls.push("magia"); return { success: true }; },
+    rollResistance: async (testedActor, skillKey) => { calls.push([testedActor.id, skillKey]); return { success: false }; },
     rollD6: async () => ({ total: 3 })
   });
   assert.equal(result.valid, true);
-  assert.deepEqual(resistanceTargets, [["caster", "fortitude"]]);
+  assert.deepEqual(calls, ["magia", ["caster", "fortitude"]]);
   assert.equal(result.amount, 3);
   assert.equal(actor.system.resources.mana.value, 6);
   assert.equal(targetActor.system.resources.mana.value, 2);
   assert.equal(state.current, 1);
+});
+
+test("falha em Magia encerra Sifão antes da resistência e da transferência", async () => {
+  const state = { current: 1, reserved: 0, turnKey: null };
+  const actor = { id: "draumma-fail", system: { actions: { max: 1 }, resources: { mana: { value: 0, max: 10 } } }, async update() {} };
+  const targetActor = { id: "caster-fail", system: { resources: { mana: { value: 5, max: 10 } } }, async update() {} };
+  const combatant = { id: "combatant-draumma-fail", actor, getFlag: () => state, async setFlag(_scope, _key, next) { Object.assign(state, next); } };
+  const combat = { id: "combat-siphon-fail", round: 2, turn: 0, started: true, combatants: { find: (predicate) => predicate(combatant) ? combatant : null }, getFlag: () => ({ casts: { [draummaActorKey(targetActor)]: { turnKey: "combat-siphon-fail:2:0" } } }) };
+  globalThis.game.combat = combat;
+  let resistanceCalls = 0;
+  const result = await activateDraummaManaSiphon({ actor, targetActor, combat, resistanceSkillKey: "fortitude", rollCasterTest: async () => ({ success: false }), rollResistance: async () => { resistanceCalls += 1; return { success: false }; } });
+  assert.equal(result.valid, true, result.reason);
+  assert.equal(result.casterPassed, false);
+  assert.equal(resistanceCalls, 0);
+  assert.equal(targetActor.system.resources.mana.value, 5);
+  assert.equal(state.current, 0);
 });
 
 test("Truque de Mestre substitui o modificador anterior", () => {
