@@ -172,8 +172,11 @@ test("Kawadash separa Yokei estruturada por Bloqueio vencido e mantém Aikuei ma
 
 test("resoluções identificadas como aprimoramentos exigem vínculo e aquisição explícitos", () => {
   const gated = packItems.flatMap((item) => item.system.manualResolutions.filter(({ requiresAcquiredUpgrade }) => requiresAcquiredUpgrade === true));
-  assert.equal(gated.length, 223);
-  assert.ok(gated.every(({ name }) => name === "Aprimoramento (se adquirido)" || name === "Aplicar Inspirado a até dois aliados"));
+  assert.equal(gated.length, 224);
+  assert.ok(gated.every(({ name }) => name === "Aprimoramento (se adquirido)"
+    || name === "Aplicar Inspirado a até dois aliados"
+    || name === "Amplitude Sagrada — Convocação"
+    || name === "Amplitude Sagrada — Repulsão"));
   assert.ok(packItems.every((item) => !Object.hasOwn(item.system, "acquiredUpgradeIds")));
 });
 
@@ -195,6 +198,25 @@ test("Inspiração Compartilhada substitui o alvo de condição só quando a op�
   assert.equal(item.system.effect, source.effect);
   assert.equal(item.system.upgrade, source.upgrade);
   assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.manualOperations.length, 1);
+});
+
+test("Amplitude Sagrada amplia o alcance validado dos dois deslocamentos de Clamor Divino", () => {
+  const source = sourceItems.find(({ name }) => name === "Clamor Divino");
+  const item = byName.get("Clamor Divino");
+  const definition = item.system.upgradeDefinitions.find(({ id }) => id === "clamor-divino-amplitude-sagrada");
+  const operations = item.system.manualResolutions.filter(({ upgradeId }) => upgradeId === definition.id);
+  assert.deepEqual(item.system.upgradeDefinitions, source.upgradeDefinitions);
+  assert.equal(definition.name, "Amplitude Sagrada");
+  assert.equal(definition.costText, "5 pontos");
+  assert.deepEqual(operations.map(({ type, targetRange, executionGroup, replacesOperationId, requiresAcquiredUpgrade }) => ({ type, targetRange, executionGroup, replacesOperationId, requiresAcquiredUpgrade })), [
+    { type: "movement", targetRange: 3, executionGroup: "Convocação — após falha em Potência", replacesOperationId: "1b296dab6d1c07f5", requiresAcquiredUpgrade: true },
+    { type: "movement", targetRange: 3, executionGroup: "Repulsão — após falha em Potência", replacesOperationId: "b299abbc76746cc7", requiresAcquiredUpgrade: true }
+  ]);
+  assert.equal(item.system.manualResolutions.find(({ id }) => id === "1b296dab6d1c07f5").targetRange, 2);
+  assert.equal(item.system.manualResolutions.find(({ id }) => id === "b299abbc76746cc7").targetRange, 2);
+  assert.equal(item.system.effect, source.effect);
+  assert.equal(item.system.upgrade, source.upgrade);
+  assert.equal(item.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.manualOperations.length, 3);
 });
 
 test("Dakyukato estrutura só a recuperação explícita após Bloqueio vencido e vincula o +1 ao aprimoramento adquirido", () => {

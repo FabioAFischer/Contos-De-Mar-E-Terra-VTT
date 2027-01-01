@@ -87,3 +87,30 @@ test("acquired upgrade replaces its linked operation once and unacquired option 
   assert.equal(available[1].upgradeId, "shared");
   assert.equal(available.filter(({ id }) => id === "shared-inspiration").length, 0);
 });
+
+test("acquired area upgrade changes only the linked operations' validated range", () => {
+  const ability = item({
+    upgradeDefinitions: [{ id: "area", name: "Amplitude Sagrada" }],
+    manualResolutions: [
+      { id: "confirm-call", type: "manual", executionGroup: "Convocação" },
+      { id: "call", type: "movement", executionGroup: "Convocação", targetMode: "selected", targetRange: 2, movementDirection: "toward" },
+      { id: "area-call", type: "movement", executionGroup: "Convocação", targetMode: "selected", targetRange: 3, movementDirection: "toward", requiresAcquiredUpgrade: true, upgradeId: "area", replacesOperationId: "call" },
+      { id: "confirm-repel", type: "manual", executionGroup: "Repulsão" },
+      { id: "repel", type: "movement", executionGroup: "Repulsão", targetMode: "selected", targetRange: 2, movementDirection: "away" },
+      { id: "area-repel", type: "movement", executionGroup: "Repulsão", targetMode: "selected", targetRange: 3, movementDirection: "away", requiresAcquiredUpgrade: true, upgradeId: "area", replacesOperationId: "repel" }
+    ]
+  });
+
+  const base = getCommonAbilityExecutionResolutions(ability);
+  assert.equal(base.find(({ id }) => id === "call").targetRange, 2);
+  assert.equal(base.find(({ id }) => id === "repel").targetRange, 2);
+  assert.equal(base.some(({ id }) => id === "area-call" || id === "area-repel"), false);
+
+  ability.system.acquiredUpgradeIds = ["area"];
+  const upgraded = getCommonAbilityExecutionResolutions(ability);
+  assert.equal(upgraded.find(({ id }) => id === "call").targetRange, 3);
+  assert.equal(upgraded.find(({ id }) => id === "repel").targetRange, 3);
+  assert.equal(upgraded.find(({ id }) => id === "call").movementDirection, "toward");
+  assert.equal(upgraded.find(({ id }) => id === "repel").movementDirection, "away");
+  assert.equal(upgraded.filter(({ id }) => id === "call" || id === "repel").length, 2);
+});
