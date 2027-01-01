@@ -13,6 +13,13 @@ export const DA_TRIGGER_EVENTS = Object.freeze([
   { key: "resourceChanged", label: "CMET.AbilityDa.Triggers.ResourceChanged" },
   { key: "turnStart", label: "CMET.AbilityDa.Triggers.TurnStart" },
   { key: "turnEnd", label: "CMET.AbilityDa.Triggers.TurnEnd" },
+  { key: "combatStart", label: "CMET.AbilityDa.Triggers.CombatStart" },
+  { key: "roundStart", label: "CMET.AbilityDa.Triggers.RoundStart" },
+  { key: "defenseBlockWon", label: "CMET.AbilityDa.Triggers.DefenseBlockWon" },
+  { key: "defenseBlockLost", label: "CMET.AbilityDa.Triggers.DefenseBlockLost" },
+  { key: "defenseDodgeWon", label: "CMET.AbilityDa.Triggers.DefenseDodgeWon" },
+  { key: "defenseDodgeLost", label: "CMET.AbilityDa.Triggers.DefenseDodgeLost" },
+  { key: "tokenMoved", label: "CMET.AbilityDa.Triggers.TokenMoved" },
   { key: "combatEnd", label: "CMET.AbilityDa.Triggers.CombatEnd" }
 ]);
 

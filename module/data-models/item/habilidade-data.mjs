@@ -110,6 +110,7 @@ const createTestStep = () => new SchemaField({
   id: id(),
   name: text(),
   sequence: new NumberField({ initial: 1, min: 1, integer: true }),
+  trigger: new StringField({ initial: "activation", choices: COMMON_ABILITY_TRIGGERS.map(({ key }) => key) }),
   type: new StringField({ initial: "skill", choices: ["skill", "resistance", "opposed", "attribute"] }),
   actorMode: new StringField({ initial: "user", choices: ["user", "target", "eachTarget"] }),
   skillKey: new StringField({ initial: "", blank: true, choices: ["", ...SKILL_KEYS] }),

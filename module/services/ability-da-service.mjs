@@ -508,17 +508,19 @@ export async function toggleAbilityDaEffect({ actor, item, effectId, token = nul
   return { effect, active };
 }
 
-export async function activateAbilityDaEffect({ actor, item, effectId, context = {} } = {}) {
+export async function activateAbilityDaEffect({ actor, item, effectId, context = {}, eventTriggered = false } = {}) {
   const effect = getAbilityDaEffect(item, effectId);
   if (!actor || !item || item.type !== "habilidadeDa" || !effect || effect.enabled === false) {
     notify("EffectUnavailable");
     return null;
   }
-  if (!["ativa", "reativa"].includes(effect.activationType)) {
+  const triggeredActivePassive = eventTriggered && effect.activationType === "passiva" && effect.active === true;
+  if (!["ativa", "reativa"].includes(effect.activationType) && !triggeredActivePassive) {
     notify("PassiveManual");
     return null;
   }
-  if (!(await confirmActivation(item, effect))) return null;
+  if (!(eventTriggered && triggeredActivePassive && effect.trigger?.confirmation !== true)
+    && !(await confirmActivation(item, effect))) return null;
   const marcoOperation = effect.operations?.find((operation) => ["marcoChildOfHel", "marcoManifestation", "marcoProfaneConversion", "marcoLastSpark"].includes(operation.type));
   if (marcoOperation) return activateMarcoOperation(actor, item, effect, marcoOperation, context);
   const draummaOperation = effect.operations?.find((operation) => ["draummaAce", "draummaMagicRedistribution", "draummaManaSiphon", "draummaMasterTrick"].includes(operation.type));

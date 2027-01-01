@@ -111,6 +111,72 @@ test("resoluções gated ficam visíveis na configuração e só entram na execu
   assert.deepEqual(getCommonAbilityResolutions(ability, { availableOnly: true }).map(({ id }) => id), ["base", "locked"]);
 });
 
+test("gatilho executa o grupo uma vez, ignora repetição, passiva desligada e aprimoramento não adquirido", async () => {
+  const source = actor(4);
+  const base = ability(source, [
+    { id: "base-a", name: "Recuperação A", type: "resource", resourceKey: "vida", direction: "recover", amount: 1, targetMode: "self", trigger: "attackHit", executionGroup: "combo" },
+    { id: "base-b", name: "Recuperação B", type: "resource", resourceKey: "vida", direction: "recover", amount: 1, targetMode: "self", trigger: "attackHit", executionGroup: "combo" },
+    { id: "upgrade", name: "Opção bloqueada", type: "resource", resourceKey: "vida", direction: "recover", amount: 5, targetMode: "self", trigger: "attackHit", executionGroup: "combo", requiresAcquiredUpgrade: true, upgradeId: "upgrade-1" }
+  ]);
+  base.system.acquiredUpgradeIds = [];
+  const passive = ability(source, [
+    { id: "passive", name: "Passiva desligada", type: "resource", resourceKey: "vida", direction: "recover", amount: 4, targetMode: "self", trigger: "attackHit" }
+  ]);
+  passive.system.activationType = "passiva";
+  passive.system.active = false;
+  source.items = [base, passive];
+  globalThis.ChatMessage = { getSpeaker: () => ({}), create: async () => ({}) };
+
+  const first = await executeCommonAbilityTrigger({ actor: source, trigger: "attackHit", eventId: "attack-unique", context: { eventId: "attack-unique", targetTokens: [] } });
+  assert.equal(source.system.resources.vida.value, 6);
+  assert.equal(first.length, 1);
+  assert.equal(first[0].status, "completed");
+
+  const repeated = await executeCommonAbilityTrigger({ actor: source, trigger: "attackHit", eventId: "attack-unique", context: { eventId: "attack-unique", targetTokens: [] } });
+  assert.deepEqual(repeated, []);
+  assert.equal(source.system.resources.vida.value, 6);
+});
+
+test("gatilho com alvos do evento preserva resultados separados para cada alvo", async () => {
+  const source = actor(10);
+  const firstTarget = actor(10);
+  const secondTarget = actor(10);
+  const firstToken = { id: "target-1", actor: firstTarget };
+  const secondToken = { id: "target-2", actor: secondTarget };
+  const item = ability(source, [{
+    id: "condition-event", name: "Condição nos atingidos", type: "conditionAdd", conditionKey: "queimado",
+    targetMode: "eventTargets", trigger: "attackHit", executionGroup: "impacto"
+  }]);
+  source.items = [item];
+  globalThis.ChatMessage = { getSpeaker: () => ({}), create: async () => ({}) };
+  const result = await executeCommonAbilityTrigger({ actor: source, trigger: "attackHit", eventId: "multi-target-1", context: { eventId: "multi-target-1", targetTokens: [firstToken, secondToken] } });
+  assert.equal(result.length, 1);
+  assert.equal(firstTarget.getFlag(game.system.id, "conditions").queimado.active, true);
+  assert.equal(secondTarget.getFlag(game.system.id, "conditions").queimado.active, true);
+});
+
+test("recuo de passiva usa atacante do Bloqueio como referência e move o dono para longe", async () => {
+  const source = actor(10);
+  const attacker = actor(10);
+  const sourceToken = movementToken("retreat-owner", source, 400, 100);
+  const attackerToken = movementToken("retreat-attacker", attacker, 700, 100);
+  globalThis.canvas = { scene: { id: "scene-movement", dimensions: { rect: { left: 0, top: 0, right: 1000, bottom: 1000 } } }, grid: { size: 100 }, tokens: { placeables: [sourceToken, attackerToken] } };
+  const item = ability(source, [{
+    id: "retreat", name: "Recuo", type: "movement", targetMode: "self", trigger: "defenseBlockWon", executionGroup: "recuo",
+    movementDirection: "away", movementKind: "voluntary", movementSpaces: 2
+  }]);
+  item.system.activationType = "passiva";
+  item.system.active = true;
+  source.items = [item];
+  globalThis.ChatMessage = { getSpeaker: () => ({}), create: async () => ({}) };
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  const result = await executeCommonAbilityTrigger({ actor: source, trigger: "defenseBlockWon", eventId: "block-retreat-1", context: { eventId: "block-retreat-1", targetTokens: [attackerToken] } });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].applied[0].result.result.moved, true);
+  assert.equal(sourceToken.document.x, 200);
+  assert.equal(attackerToken.document.x, 700);
+});
+
 function ability(parent, resolutions) {
   return { id: "ability-1", uuid: "Item.ability-1", name: "Investida", type: "habilidade", parent, system: { manualResolutions: resolutions } };
 }

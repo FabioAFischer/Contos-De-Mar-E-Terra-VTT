@@ -1183,8 +1183,13 @@
           "RoundStart": "Round start",
           "TurnEnd": "Turn end",
           "AttackHit": "After a hit",
+          "AttackMiss": "After a missed attack",
           "DefenseBlockWon": "After winning a Block contest",
+          "DefenseBlockLost": "After losing a Block contest",
           "DefenseDodgeWon": "After winning a Dodge contest",
+          "DefenseDodgeLost": "After losing a Dodge contest",
+          "TokenMoved": "After token movement",
+          "TargetSelected": "After target selection (manual)",
           "Reaction": "Reaction (manual trigger)"
         },
         "UseResets": {
@@ -1375,6 +1380,13 @@
         "ResourceChanged": "Resource changed",
         "TurnStart": "Turn start",
         "TurnEnd": "Turn end",
+        "CombatStart": "Combat start",
+        "RoundStart": "Round start",
+        "DefenseBlockWon": "Block won the contest",
+        "DefenseBlockLost": "Block lost the contest",
+        "DefenseDodgeWon": "Dodge won the contest",
+        "DefenseDodgeLost": "Dodge lost the contest",
+        "TokenMoved": "Voluntary movement completed",
         "CombatEnd": "Combat end"
       },
       "Costs": {
