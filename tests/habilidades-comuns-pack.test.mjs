@@ -144,7 +144,7 @@ test("251 habilidades têm operações válidas, motivos manuais por resolução
     const names = item.system.manualResolutions.map(({ name }) => name);
     assert.equal(new Set(ids).size, ids.length, `${item.name}: IDs repetidos`);
     assert.equal(new Set(names).size, names.length, `${item.name}: nomes repetidos`);
-    assert.ok(item.system.manualResolutions.every(({ executionGroup, trigger }) => executionGroup && ["activation", "reaction", "combatStart", "turnStart", "roundStart", "turnEnd", "attackHit", "defenseBlockWon", "defenseDodgeWon"].includes(trigger)));
+    assert.ok(item.system.manualResolutions.every(({ executionGroup, trigger }) => executionGroup && ["activation", "reaction", "combatStart", "turnStart", "roundStart", "turnEnd", "attackHit", "attackMiss", "defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost", "tokenMoved", "targetSelected"].includes(trigger)));
     assert.ok(item.system.manualResolutions.every(({ type, description }) => type !== "manual" || description.trim()), `${item.name}: resolução manual vazia`);
     assert.ok(item.system.manualResolutions.every(({ confirmBeforeExecution }) => confirmBeforeExecution === undefined || typeof confirmBeforeExecution === "boolean"), item.name);
     const structured = item.system.manualResolutions.filter(({ type }) => type !== "manual");
@@ -157,6 +157,17 @@ test("251 habilidades têm operações válidas, motivos manuais por resolução
     assert.deepEqual(new Set(reasons.map(({ id }) => id)), new Set(manual.map(({ id }) => id)), `${item.name}: IDs dos motivos manuais`);
     assert.ok(reasons.every(({ reason }) => reason.length >= 50 && !/efeito complexo|precisa ser resolvido manualmente/i.test(reason)), `${item.name}: motivo genérico`);
   }
+});
+
+test("Kawadash separa Yokei estruturada por Bloqueio vencido e mantém Aikuei manual", () => {
+  const kawadash = byName.get("Kawadash");
+  const retreat = kawadash.system.manualResolutions.find(({ id }) => id === "kawadash-yokei-block-retreat");
+  assert.deepEqual({ type: retreat.type, trigger: retreat.trigger, targetMode: retreat.targetMode, movementDirection: retreat.movementDirection, movementSpaces: retreat.movementSpaces }, {
+    type: "movement", trigger: "defenseBlockWon", targetMode: "self", movementDirection: "away", movementSpaces: 2
+  });
+  assert.equal(kawadash.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.status, "mixed");
+  assert.deepEqual(kawadash.flags["contos-de-mar-e-terra"].commonAbilityResolutionReview.manualOperations.map(({ id }) => id), ["34fe51b5a02877b9", "8367da0df2de9f12"]);
+  assert.match(kawadash.system.effect, /Aikuei: quando se deslocar em direção ao alvo imediatamente antes de atacá-lo/);
 });
 
 test("resoluções identificadas como aprimoramentos exigem vínculo e aquisição explícitos", () => {
@@ -206,10 +217,11 @@ test("as operações persistentes de passivas usam apenas o checkmark compatíve
   assert.equal(body.system.manualResolutions[0].targetMode, "self");
   assert.ok(body.system.manualResolutions.some(({ type }) => type === "manual"));
   for (const item of packItems.filter(({ system }) => system.activationType === "passiva")) {
-    assert.ok(item.system.manualResolutions.filter(({ type }) => type !== "manual").every(({ type, trigger, targetMode, maxUses }) =>
+    assert.ok(item.system.manualResolutions.filter(({ type }) => type !== "manual").every(({ type, trigger, targetMode, maxUses, movementDirection }) =>
       (["modifier", "damageReduction"].includes(type) && trigger === "activation" && [undefined, "", "self"].includes(targetMode) && !(Number(maxUses) > 0))
       || (["defenseBlockWon", "defenseDodgeWon"].includes(trigger) && type === "resource" && targetMode === "self" && Number(maxUses) > 0)
-      || (trigger === "defenseBlockWon" && type === "modifier" && targetMode === "self" && item.system.manualResolutions.some(({ modifierExpiry }) => modifierExpiry === "ownerTurnStart"))), item.name);
+      || (trigger === "defenseBlockWon" && type === "modifier" && targetMode === "self" && item.system.manualResolutions.some(({ modifierExpiry }) => modifierExpiry === "ownerTurnStart"))
+      || (trigger === "defenseBlockWon" && type === "movement" && targetMode === "self" && movementDirection === "away")), item.name);
   }
 });
 

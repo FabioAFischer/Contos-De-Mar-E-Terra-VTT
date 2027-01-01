@@ -1186,8 +1186,13 @@
           "RoundStart": "Início da rodada",
           "TurnEnd": "Fim do turno",
           "AttackHit": "Após acertar ataque",
+          "AttackMiss": "Após errar ataque",
           "DefenseBlockWon": "Após vencer a disputa com Bloqueio",
+          "DefenseBlockLost": "Após perder a disputa com Bloqueio",
           "DefenseDodgeWon": "Após vencer a disputa com Esquiva",
+          "DefenseDodgeLost": "Após perder a disputa com Esquiva",
+          "TokenMoved": "Após movimento do token",
+          "TargetSelected": "Após seleção de alvo (manual)",
           "Reaction": "Reação (acionamento manual)"
         },
         "UseResets": {
@@ -1378,6 +1383,13 @@
         "ResourceChanged": "Recurso alterado",
         "TurnStart": "Início do turno",
         "TurnEnd": "Fim do turno",
+        "CombatStart": "Início do combate",
+        "RoundStart": "Início da rodada",
+        "DefenseBlockWon": "Bloqueio venceu a disputa",
+        "DefenseBlockLost": "Bloqueio perdeu a disputa",
+        "DefenseDodgeWon": "Esquiva venceu a disputa",
+        "DefenseDodgeLost": "Esquiva perdeu a disputa",
+        "TokenMoved": "Movimento voluntário concluído",
         "CombatEnd": "Fim do combate"
       },
       "Costs": {

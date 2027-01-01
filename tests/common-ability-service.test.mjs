@@ -42,6 +42,7 @@ const {
   canUseCommonAbility,
   executeCommonAbility,
   executeCommonAbilityPassiveManual,
+  handleCommonAbilityTriggerContext,
   executeCommonAbilityReaction,
   getCommonAbilityReactionAvailability,
   getCommonAbilityActivationType,
@@ -419,6 +420,43 @@ test("teste configurado rola e executa o grupo de sucesso na mesma ativação se
   assert.ok(messages.some(({ content }) => String(content).includes("CMET.Ability.Resolutions.GroupCompleted")));
 });
 
+test("gatilho com teste sequencial resolve uma vez por evento antes de liberar o grupo", async () => {
+  let rollCount = 0;
+  globalThis.Roll = class EventConfiguredRoll {
+    constructor(formula) { this.formula = formula; this.total = 12; this.dice = [{ results: [{ result: 12, active: true }] }]; }
+    async evaluate() { rollCount++; return this; }
+    toJSON() { return { formula: this.formula, total: this.total }; }
+    async toMessage(data) { return { ...data, roll: this.toJSON() }; }
+  };
+  globalThis.game.user = { id: "event-owner", isGM: false };
+  globalThis.game.users = [{ id: "event-owner", active: true, isGM: false }];
+  globalThis.ChatMessage = { getSpeaker: ({ actor: speakerActor }) => ({ actor: speakerActor.id }), create: async () => ({}) };
+  globalThis.foundry.applications.handlebars = { renderTemplate: async () => "skill-card" };
+  const { actor, item } = commonAbility({
+    testSteps: [{ id: "event-test", name: "Teste do evento", sequence: 1, trigger: "attackHit", type: "skill", actorMode: "user", skillKey: "fortitude", successGroup: "event-success", failureGroup: "event-failure" }],
+    manualResolutions: [
+      { id: "event-success-heal", name: "Efeito após sucesso", type: "resource", executionGroup: "event-success", trigger: "attackHit", resourceKey: "vida", direction: "recover", amount: 1, targetMode: "self" },
+      { id: "event-failure", name: "Efeito após falha", type: "manual", executionGroup: "event-failure", trigger: "attackHit", description: "Aplique somente a consequência definida para a falha." }
+    ]
+  });
+  actor.system = {
+    attributes: { fisico: { value: 0, skills: { fortitude: 40 } }, mental: { value: 0 }, magia: { value: 0 }, social: { value: 0 }, combate: { value: 0 } },
+    resources: { vida: { value: 4 }, mana: { value: 2 }, sanidade: { value: 2 } }
+  };
+  actor.items = [item];
+  actor.update = async (changes) => {
+    for (const [path, value] of Object.entries(changes)) actor.system.resources.vida.value = value;
+    return actor;
+  };
+  const event = { dispatchable: true, trigger: "attackHit", eventId: "event-sequence-once", actor, phase: "afterDamage", targetTokens: [] };
+  await handleCommonAbilityTriggerContext(event);
+  assert.equal(actor.system.resources.vida.value, 5);
+  assert.equal(rollCount, 1);
+  await handleCommonAbilityTriggerContext(event);
+  assert.equal(actor.system.resources.vida.value, 5);
+  assert.equal(rollCount, 1, "evento repetido não repete teste nem consequência");
+});
+
 test("efeito configurado contra alvo não pede confirmação redundante após o teste", async () => {
   globalThis.Roll = class ConfiguredRoll {
     constructor(formula) { this.formula = formula; this.total = 12; this.dice = [{ results: [{ result: 12, active: true }] }]; }
@@ -785,28 +823,27 @@ test("resultado final de Bloqueio executa na autoridade do defensor, uma vez, e 
     defenseRoll: { success: true, degree: "normalSuccess" }, comparisonResult: { winner: "defense", reason: "absoluteTie" },
     attackerAuthorityId: attackerUser.id, defenderAuthorityId: defenderUser.id, damageApplied: false
   };
-  const defenseHook = testHookListeners.get("cmetCombatDefenseResolved")?.at(-1);
-  assert.equal(typeof defenseHook, "function");
-  await defenseHook(event);
+  const defenseDispatch = handleCommonAbilityDefenseEvent(event, { requesterId: attackerUser.id });
+  await defenseDispatch;
   await lastDefenseEventDispatch;
   assert.equal(defenderActor.system.resources.vida.value, 7);
   assert.equal(defenderActor.flags.commonAbilityUses[`common-ability:${item.uuid}:yokei-base`].remaining, 0);
   assert.equal(defenderActor.flags.commonAbilityUses[`common-ability:${item.uuid}:yokei-upgrade`], undefined);
 
-  await defenseHook(event);
+  await handleCommonAbilityDefenseEvent(event, { requesterId: attackerUser.id });
   assert.equal(defenderActor.system.resources.vida.value, 7, "o mesmo evento não recupera Vida novamente");
 
   defenderActor.flags.commonAbilityUses = {};
   defenderActor.flags.commonAbilityTriggerEvents = [];
   item.system.acquiredUpgradeIds = ["yokei-recovery"];
   const upgradedEvent = { ...event, eventId: "attack-next:token-defend", attackId: "attack-next" };
-  await defenseHook(upgradedEvent);
+  await handleCommonAbilityDefenseEvent(upgradedEvent, { requesterId: attackerUser.id });
   await lastDefenseEventDispatch;
   assert.equal(defenderActor.system.resources.vida.value, 10, "o aprimoramento adquirido acrescenta +1 ao efeito base");
 
   defenderActor.items.contents = [];
   const notAcquiredEvent = { ...event, eventId: "attack-without-embedded-ability:token-defend", attackId: "attack-without-embedded-ability" };
-  await defenseHook(notAcquiredEvent);
+  await handleCommonAbilityDefenseEvent(notAcquiredEvent, { requesterId: attackerUser.id });
   await lastDefenseEventDispatch;
   assert.equal(defenderActor.system.resources.vida.value, 10, "Item de compêndio fora dos Items do Actor não é executado como adquirido");
 });
@@ -843,11 +880,9 @@ test("roundStart restaura usos para todos os Combatants, não apenas quem começ
     actor.flags.commonAbilityUses = { [`common-ability:${item.uuid}:per-round`]: { max: 1, remaining: 0 } };
     return actor;
   });
-  const combatants = new Map(actors.map((actor, index) => [`combatant-${index}`, { id: `combatant-${index}`, actor }]));
-  const combat = { id: "round-combat", combatants };
-  const turnChange = testHookListeners.get("combatTurnChange")?.at(-1);
-  assert.equal(typeof turnChange, "function");
-  await turnChange(combat, { combatantId: "combatant-1", round: 1, turn: 1 }, { combatantId: "combatant-0", round: 2, turn: 0 });
+  for (const [index, actor] of actors.entries()) {
+    await handleCommonAbilityTriggerContext({ dispatchable: true, trigger: "roundStart", eventId: `round-2:${index}`, actor, phase: "roundStart", targetTokens: [] });
+  }
   for (const actor of actors) {
     const item = actor.items.contents[0];
     assert.equal(actor.flags.commonAbilityUses[`common-ability:${item.uuid}:per-round`].remaining, 1);
@@ -882,10 +917,9 @@ test("turnStart não expira bônus de outro Actor e remove o modificador quando 
     ["other-combatant", { id: "other-combatant", actor: otherActor }]
   ]);
   const combat = { id: "turn-expiry-combat", combatants };
-  const turnChange = testHookListeners.get("combatTurnChange")?.at(-1);
-  await turnChange(combat, { combatantId: "owner-combatant", round: 1, turn: 0 }, { combatantId: "other-combatant", round: 1, turn: 1 });
+  await handleCommonAbilityTriggerContext({ dispatchable: true, trigger: "turnStart", eventId: "turn-other", actor: otherActor, phase: "turnStart", targetTokens: [] });
   assert.equal(ownerActor.flags.spellModifiers.length, 1);
-  await turnChange(combat, { combatantId: "other-combatant", round: 1, turn: 1 }, { combatantId: "owner-combatant", round: 1, turn: 2 });
+  await handleCommonAbilityTriggerContext({ dispatchable: true, trigger: "turnStart", eventId: "turn-owner", actor: ownerActor, phase: "turnStart", targetTokens: [] });
   assert.equal(ownerActor.flags.spellModifiers.length, 0);
 });
 

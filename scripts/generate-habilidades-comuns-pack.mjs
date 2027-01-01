@@ -235,13 +235,14 @@ function validateStructuredResolution(item, resolution) {
     throw new Error(`${field} ${detail} em ${item.name} (${resolution.name}).`);
   };
   const type = resolution.type;
-  if (["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
+  if (["defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost"].includes(resolution.trigger)
     && !(type === "resource" && resolution.targetMode === "self")
-    && !(type === "modifier" && resolution.targetMode === "self" && resolution.modifierExpiry)) {
-    fail("Gatilho de defesa", "exige uma operação resource ou modifier acumulável direcionada ao próprio Actor");
+    && !(type === "modifier" && resolution.targetMode === "self" && resolution.modifierExpiry)
+    && !(type === "movement" && resolution.trigger === "defenseBlockWon" && resolution.targetMode === "self" && resolution.movementDirection === "away")) {
+    fail("Gatilho de defesa", "exige uma operação de recurso, modificador compatível ou recuo próprio após Bloqueio vencido");
   }
   if (resolution.targetMode === "eventTargets") {
-    if (resolution.trigger !== "attackHit") fail("Gatilho de alvo do evento", "deve ser attackHit");
+    if (!["attackHit", "attackMiss", "defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost", "tokenMoved"].includes(resolution.trigger)) fail("Gatilho de alvo do evento", "não fornece alvos elegíveis");
     if (!["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(type)) {
       fail("Operação compatível com alvos do evento");
     }
@@ -370,7 +371,8 @@ function validateSourceResolutions(item) {
       throw new Error(`Gatilho inválido em ${item.name} (${resolution.name}).`);
     }
     if (resolution.targetMode === "eventTargets"
-      && (resolution.trigger !== "attackHit" || !["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type))) {
+      && (!["attackHit", "attackMiss", "defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost", "tokenMoved"].includes(resolution.trigger)
+        || !["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type))) {
       throw new Error(`Alvos de evento incompatíveis com o gatilho ou operação em ${item.name} (${resolution.name}).`);
     }
     const maxUses = Number(resolution.maxUses ?? 0);
@@ -395,12 +397,13 @@ function validateSourceResolutions(item) {
         && (resolution.trigger ?? "activation") === "activation"
         && [undefined, "", "self"].includes(resolution.targetMode)
         && !(Number(resolution.maxUses) > 0);
-      const eventTriggered = resolution.trigger === "attackHit"
+      const eventTriggered = ["attackHit", "attackMiss", "tokenMoved", "defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost"].includes(resolution.trigger)
         && resolution.targetMode === "eventTargets"
         && ["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"].includes(resolution.type);
-      const resolvedDefense = ["defenseBlockWon", "defenseDodgeWon"].includes(resolution.trigger)
+      const resolvedDefense = ["defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost"].includes(resolution.trigger)
         && resolution.targetMode === "self"
-        && (resolution.type === "resource" || resolution.type === "modifier" && resolution.modifierExpiry === "ownerTurnStart");
+        && (resolution.type === "resource" || resolution.type === "modifier" && resolution.modifierExpiry === "ownerTurnStart"
+          || resolution.type === "movement" && resolution.trigger === "defenseBlockWon" && resolution.movementDirection === "away");
       if (!checkmarkSynchronized && !eventTriggered && !resolvedDefense) throw new Error(`A resolução passiva de ${item.name} (${resolution.name}) não é sincronizada pelo checkmark nem vinculada a um evento compatível.`);
     }
   }
@@ -412,7 +415,10 @@ function validateSourceResolutions(item) {
     const groupNames = new Set(resolutions.map(({ executionGroup }) => executionGroup));
     for (const step of [...item.testSteps].sort((a, b) => Number(a.sequence) - Number(b.sequence))) {
       if (!step.id || ids.has(step.id)) throw new Error(`ID de etapa ausente ou duplicado em ${item.name}.`);
-      if (!Number.isInteger(Number(step.sequence)) || Number(step.sequence) < 1 || sequences.has(Number(step.sequence))) throw new Error(`Ordem de etapas inválida ou duplicada em ${item.name}.`);
+      const stepTrigger = step.trigger ?? "activation";
+      const sequenceKey = `${stepTrigger}:${Number(step.sequence)}`;
+      if (!triggerKeys.has(stepTrigger)) throw new Error(`Gatilho de etapa inválido em ${item.name}.`);
+      if (!Number.isInteger(Number(step.sequence)) || Number(step.sequence) < 1 || sequences.has(sequenceKey)) throw new Error(`Ordem de etapas inválida ou duplicada em ${item.name}.`);
       if (!["skill", "resistance", "opposed", "attribute"].includes(step.type)) throw new Error(`Tipo de etapa inválido em ${item.name}.`);
       if (!["user", "target", "eachTarget"].includes(step.actorMode)) throw new Error(`Responsável pela etapa inválido em ${item.name}.`);
       if (step.type === "attribute") {
@@ -420,11 +426,11 @@ function validateSourceResolutions(item) {
       } else if (!skillKeys.has(step.skillKey)) throw new Error(`Perícia de etapa inválida em ${item.name}.`);
       if (step.type === "opposed" && !skillKeys.has(step.opposedSkill)) throw new Error(`Oposição inválida em ${item.name}.`);
       if (!Number.isInteger(Number(step.modifier ?? 0))) throw new Error(`Modificador de etapa inválido em ${item.name}.`);
-      if (step.conditionStepId && !ids.has(step.conditionStepId)) throw new Error(`A condição de etapa deve referenciar uma etapa anterior em ${item.name}.`);
+      if (step.conditionStepId && ![...item.testSteps].some((prior) => prior.id === step.conditionStepId && (prior.trigger ?? "activation") === stepTrigger && Number(prior.sequence) < Number(step.sequence))) throw new Error(`A condição de etapa deve referenciar uma etapa anterior no mesmo gatilho em ${item.name}.`);
       if (!["success", "failure"].includes(step.conditionResult ?? "success") || !["success", "failure"].includes(step.resultMode ?? "success")) throw new Error(`Resultado de etapa inválido em ${item.name}.`);
       for (const group of [step.successGroup, step.failureGroup].filter(Boolean)) if (!groupNames.has(group)) throw new Error(`Grupo de etapa ausente em ${item.name}: ${group}.`);
       ids.add(step.id);
-      sequences.add(Number(step.sequence));
+      sequences.add(sequenceKey);
     }
   }
   if (test) {

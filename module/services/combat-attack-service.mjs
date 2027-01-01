@@ -538,6 +538,18 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         }
         await updateSkillRollMessage(attackMessage, "AttackMiss");
         if (attackMode === "pull") await sendPullOutcomeToChat({ actor, attackerName, defenderName, weaponName: item.name, attack });
+        Hooks.callAll("cmetAttackConfirmed", {
+          attackId: norisAttackId,
+          actor,
+          item,
+          attackerToken,
+          targetTokens: selectedTargets,
+          effectiveHitTargets: [],
+          attack,
+          attackMode,
+          physicalProjectile: isPhysicalProjectileAttack(item, { thrownAttack }),
+          reaction: reaction === true
+        });
         // A failed attack roll never enters a defense contest, so it has no
         // resolved-defense event to publish.
         return;
@@ -694,8 +706,11 @@ async function prepareWeaponAttack({ actor, item, targetToken, targetTokens = nu
         actor,
         item,
         attackerToken,
+        targetTokens: selectedTargets,
         effectiveHitTargets: [...effectiveHitTargets],
         attack,
+        attackMode,
+        reaction: reaction === true,
         physicalProjectile: isPhysicalProjectileAttack(item, { thrownAttack })
       });
     }
@@ -942,7 +957,7 @@ function movementMethod(movement) {
     .filter(Boolean);
 }
 
-function isVoluntaryMovement(movement, token = null) {
+export function isVoluntaryMovement(movement, token = null) {
   if (isForcedPullMovement(token, movement)) return false;
   const methods = movementMethod(movement);
   const forced = movementHasFlag(movement, ["forced", "isForced", "forcedMovement"])

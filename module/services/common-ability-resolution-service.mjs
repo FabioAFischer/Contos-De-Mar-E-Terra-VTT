@@ -35,7 +35,7 @@ const MOVEMENT_DIRECTION_KEYS = new Set(COMMON_ABILITY_MOVEMENT_DIRECTIONS.map((
 const MOVEMENT_KIND_KEYS = new Set(COMMON_ABILITY_MOVEMENT_KINDS.map(({ key }) => key));
 const MOVEMENT_TARGET_MODES = new Set(COMMON_ABILITY_MOVEMENT_TARGET_MODES.map(({ key }) => key));
 const ABILITY_TRIGGERS = new Set(COMMON_ABILITY_TRIGGERS.map(({ key }) => key));
-const DEFENSE_RESULT_TRIGGERS = new Set(["defenseBlockWon", "defenseDodgeWon"]);
+const DEFENSE_RESULT_TRIGGERS = new Set(["defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost"]);
 const EVENT_TARGET_OPERATION_TYPES = new Set(["damage", "damageReduction", "modifier", "conditionAdd", "conditionRemove"]);
 const CONDITION_KEYS = new Set(CONDITION_DEFINITIONS.map(({ key }) => key));
 const REDUCTION_CHARACTERISTICS = new Map(Object.entries(ARMOR_REDUCTION_RULES));
@@ -183,8 +183,8 @@ async function reserveTriggerEvent(actor, trigger, eventId) {
 
 function resolveOperationTargets(actor, operation, context = {}) {
   if (operation?.targetMode !== "eventTargets") return resolveCommonAbilityTargets(actor, operation);
-  if (operation?.trigger !== "attackHit") return { targets: [], targetMode: "eventTargets", reason: "unsupportedEvent" };
-  const tokens = collectionContents(context?.effectiveHitTargets);
+  if (!["attackHit", "attackMiss", "defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost", "tokenMoved"].includes(operation?.trigger)) return { targets: [], targetMode: "eventTargets", reason: "unsupportedEvent" };
+  const tokens = collectionContents(context?.targetTokens ?? context?.effectiveHitTargets);
   if (!tokens.length) return { targets: [], targetMode: "eventTargets", reason: "missing" };
   return resolveCommonAbilityTargets(actor, {
     ...operation,
@@ -777,7 +777,7 @@ function movementBlockedLabel(reason) {
   return localize(`CMET.Ability.Resolutions.Movement.Blocked.${keys[reason] ?? "Unknown"}`);
 }
 
-async function executeMovement({ actor, item, operation, confirmOtherActors = true }) {
+async function executeMovement({ actor, item, operation, confirmOtherActors = true, context = {} }) {
   const mode = operation.targetMode ?? "self";
   if (!MOVEMENT_TARGET_MODES.has(mode)
     || !MOVEMENT_DIRECTION_KEYS.has(operation.movementDirection ?? "manual")
@@ -819,17 +819,21 @@ async function executeMovement({ actor, item, operation, confirmOtherActors = tr
   }
 
   const sourceToken = tokenForActor(actor);
+  const eventAnchor = operation.trigger === "defenseBlockWon" && operation.movementDirection === "away"
+    ? collectionContents(context.targetTokens)[0] ?? null
+    : null;
+  const directionSourceToken = eventAnchor ?? sourceToken;
   if (operation.movementDirection !== "manual" && !sourceToken) {
     notify("MovementMissingUserToken");
     return null;
   }
-  if (operation.movementDirection !== "manual" && targetToken === sourceToken) {
+  if (operation.movementDirection !== "manual" && directionSourceToken === targetToken) {
     notify("MovementChooseDirection");
     return null;
   }
   let direction = operation.movementDirection === "manual"
     ? await chooseMovementDirection(operation)
-    : movementDirectionFromTokens(sourceToken, targetToken, operation.movementDirection);
+    : movementDirectionFromTokens(directionSourceToken, targetToken, operation.movementDirection);
   if (direction == null) return { operation, target, cancelled: true };
   if (!direction.x && !direction.y) {
     notify("MovementChooseDirection");
@@ -1009,7 +1013,7 @@ async function executeAttack({ actor, item, operation, target = null, targets = 
 }
 
 async function executeOperationBody({ actor, item, operation, confirmOtherActors = true, context = {} }) {
-  if (operation.type === "movement") return executeMovement({ actor, item, operation, confirmOtherActors });
+  if (operation.type === "movement") return executeMovement({ actor, item, operation, confirmOtherActors, context });
   if (operation.type === "effectRoll") return executeEffectRoll({ actor, item, operation });
   if (operation.type === "attack" && operation.attackMode === "golpeDeRetaguarda") {
     const targetMode = operation.targetMode === "self" ? "selected" : operation.targetMode;
@@ -1085,15 +1089,23 @@ export async function executeCommonAbilityOperation({ actor, item, operation, co
       notify("InvalidTrigger", { operation: operationLabel(operation) });
       return null;
     }
-    if (DEFENSE_RESULT_TRIGGERS.has(operation.trigger)
+  if (DEFENSE_RESULT_TRIGGERS.has(operation.trigger)
       && !(operation.type === "resource" && operation.targetMode === "self")
-      && !(operation.type === "modifier" && validTriggeredModifier(operation).valid)) {
+    && !(operation.type === "modifier" && validTriggeredModifier(operation).valid)
+    && !(operation.type === "movement" && operation.trigger === "defenseBlockWon" && operation.targetMode === "self" && operation.movementDirection === "away")
+    && !(operation.targetMode === "eventTargets" && EVENT_TARGET_OPERATION_TYPES.has(operation.type))) {
       notify("InvalidTrigger", { operation: operationLabel(operation) });
       return null;
     }
     if (operation.targetMode === "eventTargets"
-      && (operation.trigger !== "attackHit" || !EVENT_TARGET_OPERATION_TYPES.has(operation.type)
-        || !collectionContents(context?.effectiveHitTargets).length)) {
+      && (!EVENT_TARGET_OPERATION_TYPES.has(operation.type)
+        || !["attackHit", "attackMiss", "defenseBlockWon", "defenseBlockLost", "defenseDodgeWon", "defenseDodgeLost", "tokenMoved"].includes(operation.trigger)
+        || !collectionContents(context?.targetTokens ?? context?.effectiveHitTargets).length)) {
+      notify("InvalidTrigger", { operation: operationLabel(operation) });
+      return null;
+    }
+    if (operation.type === "movement" && operation.trigger === "defenseBlockWon" && operation.movementDirection === "away"
+      && !collectionContents(context?.targetTokens).length) {
       notify("InvalidTrigger", { operation: operationLabel(operation) });
       return null;
     }
@@ -1116,10 +1128,10 @@ export async function executeCommonAbilityOperation({ actor, item, operation, co
   }
 }
 
-export async function executeCommonAbilityGroup({ actor, item, groupName, confirmOtherActors = true } = {}) {
+export async function executeCommonAbilityGroup({ actor, item, groupName, confirmOtherActors = true, context = {} } = {}) {
   const name = text(groupName);
   if (!actor || !item || !name) return { status: "failed", applied: [], pending: [] };
-  const group = getCommonAbilityGroups(item, { availableOnly: true }).find((entry) => entry.name === name);
+  const group = getCommonAbilityGroups(item, { includeTriggered: true, availableOnly: true }).find((entry) => entry.name === name);
   if (!group) return { status: "failed", applied: [], pending: [] };
   const groupKey = `${item.uuid ?? item.id}:group:${name}`;
   if (groupLocks.has(groupKey)) return { status: "locked", applied: [], pending: group.operations };
@@ -1135,7 +1147,7 @@ export async function executeCommonAbilityGroup({ actor, item, groupName, confir
   try {
     for (let index = 0; index < operations.length; index++) {
       const operation = operations[index];
-      const result = await executeCommonAbilityOperation({ actor, item, operation, confirmOtherActors });
+      const result = await executeCommonAbilityOperation({ actor, item, operation, confirmOtherActors, context });
       if (!successfulOperationResult(result)) {
         const cancelled = result?.cancelled === true;
         const pending = operations.slice(index + 1);
@@ -1157,25 +1169,39 @@ export async function executeCommonAbilityGroup({ actor, item, groupName, confir
   }
 }
 
-export async function executeCommonAbilityTrigger({ actor, trigger, context = {}, eventId = context?.eventId } = {}) {
+export async function executeCommonAbilityTrigger({ actor, trigger, context = {}, eventId = context?.eventId, reserved = false } = {}) {
   if (!actor || !ABILITY_TRIGGERS.has(trigger) || trigger === "activation" || trigger === "reaction") return [];
-  if (!await reserveTriggerEvent(actor, trigger, eventId)) return [];
+  if (!reserved && !await reserveTriggerEvent(actor, trigger, eventId)) return [];
   await resetCommonAbilityOperationUses({ actor, trigger });
   const items = collectionContents(actor.items).filter((item) => item.type === "habilidade");
   const results = [];
   for (const item of items) {
     if (item.system?.activationType === "passiva" && item.system?.active !== true) continue;
-    for (const operation of getCommonAbilityResolutions(item, { availableOnly: true }).filter((entry) => entry.trigger === trigger)) {
-      results.push(await executeCommonAbilityOperation({
-        actor,
-        item,
-        operation,
-        context,
-        confirmOtherActors: operation.targetMode !== "eventTargets"
-      }));
+    const itemId = item.uuid ?? item.id;
+    if (collectionContents(context?.blockedTestItems).includes(itemId)) continue;
+    const operations = getCommonAbilityResolutions(item, { availableOnly: true }).filter((entry) => entry.trigger === trigger);
+    const groups = new Map();
+    for (const operation of operations) {
+      const name = text(operation.executionGroup);
+      if (!name) {
+        results.push(await executeCommonAbilityOperation({ actor, item, operation, context, confirmOtherActors: operation.targetMode !== "eventTargets" }));
+        continue;
+      }
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(operation);
+    }
+    for (const [name, groupOperations] of groups) {
+      // The event has already established its affected tokens. The group is
+      // executed once so operations in the same activation stay ordered.
+      const groupItem = { ...item, system: { ...item.system, manualResolutions: groupOperations } };
+      results.push(await executeCommonAbilityGroup({ actor, item: groupItem, groupName: name, confirmOtherActors: false, context }));
     }
   }
   return results;
+}
+
+export async function reserveCommonAbilityTriggerEvent(actor, trigger, eventId) {
+  return reserveTriggerEvent(actor, trigger, eventId);
 }
 
 export const CommonAbilityResolutionService = Object.freeze({
@@ -1189,6 +1215,7 @@ export const CommonAbilityResolutionService = Object.freeze({
   executeCommonAbilityOperation,
   executeCommonAbilityGroup,
   executeCommonAbilityTrigger,
+  reserveCommonAbilityTriggerEvent,
   resetCommonAbilityOperationUses,
   removeCommonAbilityReductionSources,
   getCommonAbilityOperationUseState,

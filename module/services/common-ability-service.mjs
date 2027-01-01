@@ -2,11 +2,12 @@ import { ABILITY_ACTIVATION_TYPES } from "../config/ability-config.mjs";
 import { ITEM_TYPES } from "../config/constants.mjs";
 import { resolveItemRollSkill, rollConfiguredItemSkill } from "./item-roll-service.mjs";
 import { compareSkillRolls, findSkillDefinition, resolveActorSkillValue, rollAttributeTest } from "./skill-roll-service.mjs";
-import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityOperationUseState, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
+import { executeCommonAbilityGroup as runCommonAbilityGroup, executeCommonAbilityOperation, executeCommonAbilityTrigger, getCommonAbilityGroups, getCommonAbilityOperationDefinition, getCommonAbilityOperationUseState, getCommonAbilityPassiveUnsupportedOperations, getCommonAbilityResolutions, removeCommonAbilityReductionSources, reserveCommonAbilityTriggerEvent, resolveCommonAbilityTargets, syncCommonAbilityPassiveEffects, syncCommonAbilityPassiveReductions } from "./common-ability-resolution-service.mjs";
 import { getActorUpdateAuthority } from "./combat-authority-service.mjs";
 import { expireTemporaryModifiersAtOwnerTurnStart } from "./spell-modifier-service.mjs";
 import { CombatActionService } from "./combat-action-service.mjs";
 import { getMissingCommonAbilityUpgradeChoices } from "./common-ability-upgrade-service.mjs";
+import { registerAbilityTriggerContextHooks } from "./ability-trigger-context-service.mjs";
 
 const ACTIVATION_TYPES = new Map(ABILITY_ACTIVATION_TYPES.map((entry) => [entry.key, entry]));
 let commonAbilityHooksRegistered = false;
@@ -176,6 +177,7 @@ export async function toggleCommonAbility({ item, active } = {}) {
 export function registerCommonAbilityHooks() {
   if (commonAbilityHooksRegistered || !globalThis.Hooks) return;
   commonAbilityHooksRegistered = true;
+  registerAbilityTriggerContextHooks();
   registerCommonAbilityTestSocket();
   Hooks.on("deleteItem", async (item) => {
     if (item?.type !== ITEM_TYPES.HABILIDADE || !item.parent) return;
@@ -191,55 +193,46 @@ export function registerCommonAbilityHooks() {
       await syncCommonAbilityPassiveEffects({ actor: item.parent, item, active: item.system?.active === true });
     } catch (error) { console.warn("CMET | Não foi possível sincronizar os efeitos da habilidade passiva.", error); }
   });
-  Hooks.on("combatTurnChange", async (combat, prior, current) => {
-    const currentCombatant = current?.combatantId ? combat.combatants.get(current.combatantId) : null;
-    const previousCombatant = prior?.combatantId ? combat.combatants.get(prior.combatantId) : null;
-    const handle = async (combatant, trigger, eventId) => {
-      const actor = combatant?.actor;
-      if (!actor || getActorUpdateAuthority(actor)?.id !== game.user?.id) return;
-      if (trigger === "turnStart") {
-        const turnKey = Number.isInteger(current?.round) && Number.isInteger(current?.turn) && current.combatantId
-          ? `${combatId}:${current.round}:${current.turn}:${current.combatantId}`
-          : eventId;
-        await expireTemporaryModifiersAtOwnerTurnStart(actor, turnKey);
-      }
-      await executeCommonAbilityTrigger({ actor, trigger, eventId, context: { combat, combatant, eventId } });
-    };
-    const combatId = combat?.id ?? "combat";
-    if (!prior?.combatantId && current?.combatantId) {
-      await handle(currentCombatant, "combatStart", `${combatId}:start:${current.round ?? "?"}`);
+  Hooks.on("cmetAbilityTriggerContext", handleCommonAbilityTriggerContext);
+}
+
+export async function handleCommonAbilityTriggerContext(event) {
+  if (!event?.dispatchable || !event.trigger) return [];
+  if (event.source === "cmetCombatDefenseResolved") return handleCommonAbilityDefenseEvent(event.rawEvent);
+  const actor = event.actor;
+  if (!actor || getActorUpdateAuthority(actor)?.id !== game.user?.id) return [];
+  if (!await reserveCommonAbilityTriggerEvent(actor, event.trigger, event.eventId)) return [];
+  if (event.trigger === "turnStart") await expireTemporaryModifiersAtOwnerTurnStart(actor, event.eventId);
+  const context = {
+    ...event,
+    eventId: event.eventId,
+    targetTokens: event.targetTokens,
+    effectiveHitTargets: event.trigger === "attackHit" ? event.targetTokens : undefined,
+    combatant: event.source === "combatTurnChange" ? event.combat?.combatants?.get?.(event.result?.combatantId) ?? null : null
+  };
+  const blockedTestItems = new Set();
+  for (const item of documentItems(actor).filter((entry) => entry.type === ITEM_TYPES.HABILIDADE
+    && entry.system?.testSteps?.some((step) => (step.trigger ?? "activation") === event.trigger))) {
+    if (item.system?.activationType === "passiva" && item.system?.active !== true) continue;
+    const testResult = await executeConfiguredAbilitySequence({ actor, item, eventContext: context });
+    if (!testResult) {
+      blockedTestItems.add(item.uuid ?? item.id);
+      continue;
     }
-    if (prior?.combatantId && (current?.combatantId !== prior.combatantId || current?.round !== prior?.round)) {
-      await handle(previousCombatant, "turnEnd", `${combatId}:${prior.round ?? "?"}:${prior.turn ?? "?"}:${prior.combatantId}:turnEnd`);
-    }
-    if (current?.combatantId && (current?.combatantId !== prior?.combatantId || current?.round !== prior?.round)) {
-      await handle(currentCombatant, "turnStart", `${combatId}:${current.round ?? "?"}:${current.turn ?? "?"}:${current.combatantId}:turnStart`);
-    }
-    if (Number.isInteger(current?.round) && current.round > Number(prior?.round ?? 0)) {
-      const combatants = Array.isArray(combat.combatants?.contents)
-        ? combat.combatants.contents
-        : typeof combat.combatants?.values === "function"
-          ? [...combat.combatants.values()]
-          : [...(combat.combatants ?? [])];
-      for (const combatant of combatants) {
-        if (!combatant?.actor) continue;
-        await handle(combatant, "roundStart", `${combatId}:${current.round}:${combatant.id}:roundStart`);
-      }
-    }
-  });
-  Hooks.on("cmetAttackConfirmed", async (payload) => {
-    if (!payload?.actor || !payload.effectiveHitTargets?.length || getActorUpdateAuthority(payload.actor)?.id !== game.user?.id) return;
-    if (!payload.attackId) return;
-    await executeCommonAbilityTrigger({ actor: payload.actor, trigger: "attackHit", eventId: payload.attackId, context: payload });
-  });
-  Hooks.on("cmetCombatDefenseResolved", (event) => handleCommonAbilityDefenseEvent(event));
+    // The sequence itself applies only its configured result groups. Any
+    // additional trigger resolutions need an explicit group/test link.
+    blockedTestItems.add(item.uuid ?? item.id);
+  }
+  context.blockedTestItems = [...blockedTestItems];
+  return executeCommonAbilityTrigger({ actor, trigger: event.trigger, eventId: event.eventId, context, reserved: true });
 }
 
 function defenseWinTrigger(event) {
   if (event?.eventType !== "attackDefenseResolved" || event.phase !== "afterDamage"
-    || event.comparisonResult?.winner !== "defense" || event.attackRoll?.success !== true || event.defenseRoll?.success !== true) return null;
-  if (event.defenseType === "block") return "defenseBlockWon";
-  if (event.defenseType === "dodge") return "defenseDodgeWon";
+    || !["attack", "defense"].includes(event.comparisonResult?.winner)
+    || event.attackRoll?.success !== true || event.defenseRoll?.success !== true) return null;
+  if (event.defenseType === "block") return event.comparisonResult.winner === "defense" ? "defenseBlockWon" : "defenseBlockLost";
+  if (event.defenseType === "dodge") return event.comparisonResult.winner === "defense" ? "defenseDodgeWon" : "defenseDodgeLost";
   return null;
 }
 
@@ -344,6 +337,7 @@ export async function handleCommonAbilityDefenseEvent(event, { requesterId = glo
         attackerToken,
         defenderToken,
         targetActor: attackerActor,
+        targetTokens: [attackerToken].filter(Boolean),
         attackItem,
         actionType: event.actionType,
         attackMode: event.attackMode,
@@ -553,10 +547,13 @@ function registerCommonAbilityTestSocket() {
   });
 }
 
-function configuredTestValidation(item) {
+function configuredTestValidation(item, { trigger = null } = {}) {
   const system = item?.system ?? {};
   if (Array.isArray(system.testSteps) && system.testSteps.length) {
-    const steps = [...system.testSteps].sort((a, b) => Number(a.sequence) - Number(b.sequence));
+    const steps = [...system.testSteps]
+      .filter((step) => !trigger || (step.trigger ?? "activation") === trigger)
+      .sort((a, b) => Number(a.sequence) - Number(b.sequence));
+    if (!steps.length) return { valid: false, field: "testSteps", sequence: [] };
     const ids = new Set();
     for (const step of steps) {
       if (!step?.id || ids.has(step.id)) return { valid: false, field: "testSteps" };
@@ -587,14 +584,18 @@ function configuredTestValidation(item) {
   return { valid: true, automatic: true, testType, resolutionMode };
 }
 
-async function executeConfiguredAbilitySequence({ actor, item, beforeExecute = null } = {}) {
-  const validation = configuredTestValidation(item);
+async function executeConfiguredAbilitySequence({ actor, item, beforeExecute = null, eventContext = null } = {}) {
+  const sequenceTrigger = eventContext?.trigger ?? "activation";
+  const validation = configuredTestValidation(item, { trigger: sequenceTrigger });
   if (!validation.valid || !validation.sequence?.length) return null;
   const needsTarget = validation.sequence.some((step) => ["target", "eachTarget"].includes(step.actorMode));
   const needsSingleTarget = validation.sequence.some((step) => step.actorMode === "target");
-  let selectedTargets = [...(game.user?.targets ?? [])].filter((token) => token.actor).map((token) => ({ actor: token.actor, token }));
+  let selectedTargets = eventContext
+    ? [...(eventContext.targetTokens ?? [])].map((token) => ({ actor: token.actor ?? token.document?.actor, token })).filter(({ actor: targetActor }) => targetActor)
+    : [...(game.user?.targets ?? [])].filter((token) => token.actor).map((token) => ({ actor: token.actor, token }));
   let selectedTarget = selectedTargets[0] ?? null;
   if (needsTarget && (!selectedTargets.length || needsSingleTarget && selectedTargets.length > 1)) {
+    if (eventContext) return null;
     const candidates = selectedTargets.length
       ? selectedTargets.map(({ token }) => token)
       : [...(globalThis.canvas?.tokens?.placeables ?? [])].filter((token) => token.actor);
@@ -621,6 +622,7 @@ async function executeConfiguredAbilitySequence({ actor, item, beforeExecute = n
   if (beforeExecute && !(await beforeExecute())) return null;
   const actionCost = Number(item.system.testActionCost ?? 0);
   const costMode = item.system.testActionCostMode ?? "current";
+  if (eventContext && actionCost > 0) return null;
   const combatant = actionCost > 0 ? commonAbilityCombatant(actor) : null;
   if (actionCost > 0) {
     if (!combatant) {
@@ -673,6 +675,27 @@ async function executeConfiguredAbilitySequence({ actor, item, beforeExecute = n
     results.push(...targetResults);
   }
   const finalStep = validation.sequence.at(-1);
+  if (eventContext) {
+    const perTarget = finalStep.actorMode === "eachTarget";
+    const targetEntries = perTarget ? selectedTargets : [selectedTarget ?? { actor, token: null }];
+    const groupResults = [];
+    for (const targetEntry of targetEntries) {
+      const outcomeKey = outcomes.get(`${finalStep.id}:${finalStep.actorMode === "eachTarget" ? targetEntry.actor.id : "global"}`)
+        ?? outcomes.get(`${finalStep.id}:global`)
+        ?? "failure";
+      const groupName = text(outcomeKey === "success" ? finalStep.successGroup : finalStep.failureGroup);
+      if (!groupName) continue;
+      const scopedTokens = perTarget ? [targetEntry.token] : finalStep.actorMode === "target" ? [targetEntry.token] : selectedTargets.map(({ token }) => token);
+      const scopedContext = {
+        ...eventContext,
+        targetTokens: scopedTokens.filter(Boolean),
+        effectiveHitTargets: scopedTokens.filter(Boolean)
+      };
+      const groupResult = await executeCommonAbilityGroup({ actor, item, groupName, confirmOtherActors: false, context: scopedContext });
+      groupResults.push({ target: targetEntry.actor, outcome: outcomeKey, groupName, groupResult });
+    }
+    return { configured: true, eventTriggered: true, sequence: results, groupResults, targetOutcomes: [...outcomes.entries()] };
+  }
   const globalOutcome = outcomes.get(`${finalStep.id}:global`);
   const perTargetOutcomes = [...outcomes.entries()].filter(([key]) => key.startsWith(`${finalStep.id}:`)).map(([, value]) => value);
   const finalOutcome = globalOutcome ?? (perTargetOutcomes.length && perTargetOutcomes.every((value) => value === "success") ? "success" : "failure");
