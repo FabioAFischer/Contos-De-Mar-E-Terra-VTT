@@ -13,7 +13,7 @@ import { recoverWeapon, reloadWeapon } from "../../services/item-action-service.
 import { calculateConditionMovement } from "../../services/combat-condition-service.mjs";
 import { getAbilityDaEffects, activateAbilityDaEffect, activateNorisAbilityAction, toggleAbilityDaEffect } from "../../services/ability-da-service.mjs";
 import { CombatActionService } from "../../services/combat-action-service.mjs";
-import { actorHasEmpunhaduraDoMaisForte, getWeaponGripOptions, resolveEffectiveWeaponWielding } from "../../services/weapon-wielding-service.mjs";
+import { actorHasEmpunhaduraDoMaisForte, resolveEffectiveWeaponWielding, validateCombinedWeaponAttack } from "../../services/weapon-wielding-service.mjs";
 import { NORIS_FRENZY_ID, NORIS_FRENZY_MAX } from "../../services/ability-da-noris-service.mjs";
 import { endConcentration, getActiveSpellConcentration, maintainConcentration, openSpellCastingDialog } from "../../services/spell-casting-service.mjs";
 import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
@@ -38,11 +38,11 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     super(...args);
     this._uiState = {
       activeTab: "atributos",
-      scrollByTab: { atributos: 0, equipamentos: 0, habilidades: 0, magias: 0, biografia: 0 }
+      scrollByTab: { atributos: 0, equipamentos: 0, inventario: 0, habilidades: 0, magias: 0, biografia: 0 }
     };
   }
 
-  static DEFAULT_OPTIONS = { classes: ["cmet-sheet", "cmet-actor-sheet"], position: { width: 900, height: 760 }, form: { closeOnSubmit: false, submitOnChange: false } };
+  static DEFAULT_OPTIONS = { classes: ["cmet-sheet", "cmet-actor-sheet"], position: { width: 900, height: 660 }, form: { closeOnSubmit: false, submitOnChange: false } };
   static PARTS = { main: { template: "systems/contos-de-mar-e-terra/templates/actor/personagem-sheet.hbs", root: true } };
 
   async _prepareContext(options) {
@@ -71,11 +71,35 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         }).join(", ");
             const range = system.characteristics?.alcance ?? { enabled: false, spaces: 0 };
         const pull = system.characteristics.puxar;
+        const weaponUse = hands.mainHand === item.id
+          ? (system.characteristics?.duasMaos?.enabled && hands.mainHandGrip === "duasMaos" ? "duasMaos" : "mainHand")
+          : hands.offHand === item.id ? "offHand" : system.equipped ? "equipped" : "unequipped";
+        const weaponUseOptions = [
+          { key: "unequipped", label: "CMET.Inventory.WeaponUse.Unequipped" },
+          { key: "equipped", label: "CMET.Inventory.WeaponUse.EquippedUnassigned" }
+        ];
+        const isTwoHanded = system.characteristics?.duasMaos?.enabled === true;
+        const currentMainWeapon = this.actor.items.get(hands.mainHand);
+        const currentMainCanShareHands = !currentMainWeapon || resolveEffectiveWeaponWielding({ actor: this.actor, item: currentMainWeapon, hand: "mainHand" }).usesOneHand === true;
+        if (!isTwoHanded || actorHasEmpunhaduraDoMaisForte(this.actor)) {
+          weaponUseOptions.push({ key: "mainHand", label: "CMET.Inventory.WeaponUse.MainHand" });
+        }
+        if (isTwoHanded && (!hands.offHand || hands.offHand === item.id)) weaponUseOptions.push({ key: "duasMaos", label: "CMET.Inventory.WeaponUse.TwoHands" });
+        else if (!isTwoHanded && (currentMainCanShareHands || weaponUse === "offHand")) weaponUseOptions.push({ key: "offHand", label: "CMET.Inventory.WeaponUse.OffHand" });
+        if (!weaponUseOptions.some(({ key }) => key === weaponUse)) {
+          weaponUseOptions.push({ key: weaponUse, label: weaponUse === "offHand" ? "CMET.Inventory.WeaponUse.OffHand" : "CMET.Inventory.WeaponUse.MainHand", legacy: true });
+        }
         return {
           id: item.id,
           name: item.name,
           img: item.img,
           equipped: system.equipped,
+          weaponUse,
+          weaponUseOptions: weaponUseOptions.map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === weaponUse })),
+          weaponUseNote: (isTwoHanded && hands.offHand && hands.offHand !== item.id) || (!isTwoHanded && hands.mainHand && !currentMainCanShareHands && hands.offHand !== item.id)
+            ? game.i18n.localize("CMET.Notifications.WeaponRequiresFreeHand")
+            : "",
+          combinedAttackAvailable: hands.mainHand === item.id && validateCombinedWeaponAttack({ actor: this.actor, main: this.actor.items.get(hands.mainHand), off: this.actor.items.get(hands.offHand) }).valid,
           firstMeta: quality ? game.i18n.localize(quality.label) : "",
           secondMeta: combatSkill ? game.i18n.localize(combatSkill.label) : "",
           sideLabel: damageParts.map(({ formula }) => formula).filter(Boolean).join(" + "),
@@ -221,7 +245,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const attributes = ATTRIBUTE_DEFINITIONS.map((definition) => {
       const attribute = this.actor.system.attributes[definition.key];
       const totals = calculateSkillTotals(attribute, definition.skills);
-      return { ...definition, label: game.i18n.localize(definition.label), value: attribute.value, ...totals, invalid: totals.remainingPoints < 0, exceeded: Math.abs(totals.remainingPoints), available: totals.remainingPoints > 0, skills: definition.skills.map((key) => ({ key, label: SKILL_LABELS[key], value: attribute.skills[key] })) };
+      return { ...definition, label: game.i18n.localize(definition.label), value: attribute.value, ...totals, distributionSummary: game.i18n.format("CMET.Fields.DistributionSummary", { distributed: totals.skillsTotal, total: totals.poolTotal }), availableSummary: game.i18n.format("CMET.Fields.AvailableSummary", { available: Math.max(0, totals.remainingPoints) }), invalid: totals.remainingPoints < 0, exceeded: Math.abs(totals.remainingPoints), available: totals.remainingPoints > 0, skills: definition.skills.map((key) => ({ key, label: SKILL_LABELS[key], value: attribute.skills[key] })) };
     });
     const derived = calculateCharacterDerivedData(this.actor.system);
     const resources = {
@@ -260,13 +284,11 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         duration: durationRemaining(modifier.duration)
       }))
     ];
-    const weaponOptions = [{ id: "", name: game.i18n.localize("CMET.Weapon.Fields.None") }, ...groupedItems.armas.map((weapon) => ({ id: weapon.id, name: weapon.name }))];
-    const mainWeapon = this.actor.items.get(hands.mainHand);
-    const mainHandGripOptions = mainWeapon?.system?.characteristics?.duasMaos?.enabled === true
-      ? getWeaponGripOptions(this.actor, mainWeapon, "mainHand").map((entry) => ({ ...entry, label: game.i18n.localize(entry.label), selected: entry.key === hands.mainHandGrip }))
-      : [];
+    const knownLanguages = Array.isArray(this.actor.system.identity.idiomas) ? this.actor.system.identity.idiomas : [];
+    const languagesSkill = Number(this.actor.system.attributes.mental.skills.linguas) || 0;
+    const additionalLanguages = Math.floor(Math.max(0, languagesSkill - 10) / 10);
     const { habilidadesDa, ...itemsWithoutSeparateDaList } = groupedItems;
-    return { ...context, actor: this.actor, attributes, derived, resources, customResources, activeConcentration, activeSpells, activeSummons, temporarySpellEffects, weaponOptions, hands, mainHandGripOptions, ...itemsWithoutSeparateDaList, habilidades: [...groupedItems.habilidades, ...habilidadesDa] };
+    return { ...context, actor: this.actor, attributes, derived, resources, customResources, activeConcentration, activeSpells, activeSummons, temporarySpellEffects, hands, knownLanguages, additionalLanguages, languageAllowanceLabel: game.i18n.format("CMET.CharacterLanguages.SkillAllowance", { count: additionalLanguages }), ...itemsWithoutSeparateDaList, habilidades: [...groupedItems.habilidades, ...habilidadesDa] };
   }
 
   _onRender(context, options) {
@@ -342,6 +364,14 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       this.#saveScrollPosition();
       return item.update({ "system.equipped": equippedInput.checked });
     }
+    const weaponUseInput = event.target.closest("[data-weapon-use]");
+    if (weaponUseInput) {
+      const item = this.actor.items.get(weaponUseInput.closest("[data-item-id]")?.dataset.itemId);
+      if (item?.type !== ITEM_TYPES.ARMA) return;
+      event.preventDefault();
+      this.#saveScrollPosition();
+      return this.#setWeaponUse(item, weaponUseInput.value);
+    }
     const input = event.target.closest("[name]");
     if (!input) return;
     event.preventDefault();
@@ -409,6 +439,14 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (!result.valid) { ui.notifications.warn(game.i18n.localize("CMET.Notifications.SkillPoolExceeded")); return this.render(); }
       return this.actor.update({ [path]: result.value });
     }
+    if (parts[1] === "identity" && parts[2] === "idiomas") {
+      const languages = foundry.utils.deepClone(this.actor.system.identity.idiomas ?? []);
+      const index = Number(parts[3]);
+      if (!Number.isInteger(index) || index < 0) return;
+      while (languages.length <= index) languages.push("");
+      languages[index] = value;
+      return this.actor.update({ "system.identity.idiomas": languages });
+    }
     if (parts[1] === "attributes" && parts[3] === "value") {
       const nextSystem = foundry.utils.deepClone(this.actor.system);
       nextSystem.attributes[parts[2]].value = Math.max(0, value);
@@ -426,6 +464,71 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return this.actor.update({ [path]: Math.min(Math.max(0, value), max) });
     }
     return this.actor.update({ [path]: value });
+  }
+
+  async #setWeaponUse(item, use) {
+    const hands = this.actor.system.hands ?? { mainHand: "", offHand: "", mainHandGrip: "duasMaos", offHandGrip: "umaMao" };
+    const nextHands = { ...hands, mainHand: hands.mainHand === item.id ? "" : hands.mainHand, offHand: hands.offHand === item.id ? "" : hands.offHand };
+    const twoHanded = item.system.characteristics?.duasMaos?.enabled === true;
+    const hasGripException = actorHasEmpunhaduraDoMaisForte(this.actor);
+    const updates = {};
+
+    if (use === "mainHand") {
+      if (twoHanded && !hasGripException) {
+        ui.notifications.warn(game.i18n.localize("CMET.Notifications.EmpunhaduraUnavailable"));
+        return this.render();
+      }
+      nextHands.mainHand = item.id;
+      if (twoHanded) nextHands.mainHandGrip = "umaMao";
+    } else if (use === "duasMaos") {
+      if (!twoHanded) return this.render();
+      if (nextHands.offHand) {
+        ui.notifications.warn(game.i18n.localize("CMET.Notifications.WeaponRequiresFreeHand"));
+        return this.render();
+      }
+      nextHands.mainHand = item.id;
+      nextHands.mainHandGrip = "duasMaos";
+    } else if (use === "offHand") {
+      if (twoHanded) return this.render();
+      const main = this.actor.items.get(nextHands.mainHand);
+      if (main?.system?.characteristics?.duasMaos?.enabled === true) {
+        if (!hasGripException) {
+          ui.notifications.warn(game.i18n.localize("CMET.Notifications.WeaponRequiresFreeHand"));
+          return this.render();
+        }
+        if (nextHands.mainHandGrip !== "umaMao") {
+          ui.notifications.warn(game.i18n.localize("CMET.Notifications.WeaponRequiresFreeHand"));
+          return this.render();
+        }
+      }
+      nextHands.offHand = item.id;
+    } else if (use !== "unequipped" && use !== "equipped") {
+      return this.render();
+    }
+
+    if (use === "unequipped") updates["system.equipped"] = false;
+    else updates["system.equipped"] = true;
+
+    const handChanged = hands.mainHand !== nextHands.mainHand || hands.offHand !== nextHands.offHand;
+    if (game.combat?.started && handChanged) {
+      const combatant = getSheetCombatant(this.actor);
+      if (!combatant || game.combat.combatant?.id !== combatant.id) {
+        ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.Notifications.NotActiveTurn"));
+        return this.render();
+      }
+      try { await CombatActionService.spendAction(combatant); } catch {
+        ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.Notifications.ActionInsufficient"));
+        return this.render();
+      }
+    }
+
+    await item.update(updates);
+    return this.actor.update({
+      "system.hands.mainHand": nextHands.mainHand,
+      "system.hands.offHand": nextHands.offHand,
+      "system.hands.mainHandGrip": nextHands.mainHandGrip,
+      "system.hands.offHandGrip": nextHands.offHandGrip
+    });
   }
 
   async #onClick(event) {
@@ -495,6 +598,18 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const custom = foundry.utils.deepClone(this.actor.system.resources.custom ?? []);
       custom.push({ id: foundry.utils.randomID(), name: game.i18n.localize("CMET.AbilityDa.Resources.New"), current: 0, initial: 0, max: 0, resetRule: "manual", description: "", enabled: true });
       return this.actor.update({ "system.resources.custom": custom });
+    }
+    if (action.dataset.action === "add-known-language") {
+      const languages = foundry.utils.deepClone(this.actor.system.identity.idiomas ?? []);
+      languages.push("");
+      return this.actor.update({ "system.identity.idiomas": languages });
+    }
+    if (action.dataset.action === "remove-known-language") {
+      const languages = foundry.utils.deepClone(this.actor.system.identity.idiomas ?? []);
+      const index = Number(action.dataset.languageIndex);
+      if (!Number.isInteger(index) || index < 0 || index >= languages.length) return;
+      languages.splice(index, 1);
+      return this.actor.update({ "system.identity.idiomas": languages });
     }
     if (action.dataset.action === "delete-custom-resource") {
       const custom = foundry.utils.deepClone(this.actor.system.resources.custom ?? []);

@@ -221,6 +221,7 @@
     },
     "Actions": {
       "ChangeImage": "Alterar imagem",
+      "Details": "Detalhes",
       "Roll": "Rolar",
       "Create": "+ Criar",
       "Edit": "Editar",
@@ -264,6 +265,7 @@
       }
     },
     "CombatAttack": {
+      "AttackShort": "Atacar",
       "Attacked": "atacou",
       "Defended": "se defendeu",
       "Attack": "Ataque",
@@ -352,10 +354,13 @@
       "Pool": "Pool total",
       "Distributed": "Distribuído",
       "DistributedShort": "distribuídos",
+      "DistributionSummary": "{distributed} de {total} distribuídos",
+      "AvailableSummary": "{available} disponíveis",
       "Remaining": "Disponível",
       "Available": "Pontos disponíveis",
       "AllDistributed": "Todos os pontos distribuídos",
       "Exceeded": "Distribuição excedida em",
+      "ExceededShort": "Excesso",
       "Bonus": "Bônus",
       "AdditionalDamage": "Dano adicional",
       "CriticalAdditionalDamage": "Dano crítico adicional"
@@ -377,7 +382,26 @@
       "NoWeapons": "Nenhuma arma adicionada.",
       "ArmorsAndClothing": "Armaduras e Trajes",
       "CreateArmor": "+ Nova Armadura",
-      "NoArmors": "Nenhuma armadura ou traje adicionado."
+      "NoArmors": "Nenhuma armadura ou traje adicionado.",
+      "WeaponUse": {
+        "Label": "Uso",
+        "Unequipped": "Desequipada",
+        "EquippedUnassigned": "Equipado, sem mão",
+        "MainHand": "Mão principal",
+        "OffHand": "Mão secundária",
+        "TwoHands": "Duas mãos"
+      }
+    },
+    "CharacterResources": {
+      "Title": "Recursos da personagem"
+    },
+    "CharacterLanguages": {
+      "Title": "Idiomas conhecidos",
+      "Add": "+ Adicionar idioma",
+      "Entry": "Idioma",
+      "Empty": "Nenhum idioma registrado.",
+      "SkillAllowance": "Idiomas adicionais por Línguas: {count}.",
+      "RacialDataMissing": "Os idiomas oferecidos por cada raça ainda não estão cadastrados; registre-os manualmente."
     },
     "NoItems": "Nenhum item",
     "Skills": {
@@ -1584,8 +1608,11 @@
     },
     "Navigation": {
       "Label": "Seções da ficha",
+      "Progression": "Identidade e progressão",
       "Attributes": "Atributos",
       "Equipment": "Equipamentos",
+      "CombatEquipment": "Combate",
+      "Inventory": "Inventário",
       "Abilities": "Habilidades",
       "Spells": "Magias",
       "Biography": "Biografia"
