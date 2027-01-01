@@ -18,6 +18,8 @@ test("compêndio DA contém as seis habilidades de Hrodnar, quatro de Marco e qu
   assert.equal(pack.length, 20);
   assert.equal(items.length, 20);
   assert.ok(pack.every((entry) => entry.type === "habilidadeDa"));
+  assert.ok(items.every(({ _id }) => /^[A-Za-z0-9]{16}$/.test(_id)));
+  assert.equal(new Set(items.map(({ _id }) => _id)).size, 20);
   assert.deepEqual(items.map(({ name }) => name), [
     "Empunhadura do Mais Forte",
     "Investida Brutal",
@@ -85,6 +87,22 @@ test("Última Centelha usa Evocação, ação, alcance 5 e não possui custo de 
   assert.deepEqual(effect.rolls.map(({ skillKey }) => skillKey), ["evocacao"]);
   assert.equal(effect.targets.range, 5);
   assert.equal(effect.operations[0].formula, "1d6");
+});
+
+test("testes DA são configurados uma vez, inclusive resistências condicionais por ramificação", () => {
+  const entries = items.flatMap((item) => item.system.effects.flatMap((effect) => [
+    ...effect.rolls.map((roll) => ({ item, effect, roll, branch: null })),
+    ...effect.branches.flatMap((branch) => branch.rolls.map((roll) => ({ item, effect, roll, branch })))
+  ]));
+  assert.equal(entries.length, 7);
+  assert.equal(new Set(entries.map(({ item, roll }) => `${item.name}:${roll.id}`)).size, 7);
+  const investida = items.find(({ name }) => name === "Investida Brutal").system.effects[0];
+  assert.deepEqual(investida.rolls.map(({ skillKey }) => skillKey), ["empurrar"]);
+  assert.deepEqual(investida.branches[1].rolls.map(({ skillKey, resultMode }) => ({ skillKey, resultMode })), [{ skillKey: "fortitude", resultMode: "failure" }]);
+  const queda = items.find(({ name }) => name === "Queda do Predador").system.effects[0];
+  assert.deepEqual(queda.branches[0].rolls.map(({ skillKey, resultMode }) => ({ skillKey, resultMode })), [{ skillKey: "fortitude", resultMode: "failure" }]);
+  const sifao = items.find(({ name }) => name === "Sifão de Mana").system.effects[0];
+  assert.deepEqual(sifao.rolls.map(({ type, skillKey, resultMode }) => ({ type, skillKey, resultMode })), [{ type: "resistance", skillKey: "fortitude", resultMode: "failure" }]);
 });
 
 test("Postura de Jotun possui custo de ação e cura 2d6 estruturados", () => {

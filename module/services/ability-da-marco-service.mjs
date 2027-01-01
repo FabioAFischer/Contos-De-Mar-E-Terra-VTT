@@ -317,7 +317,9 @@ export async function activateLastSpark(actor, item, effect, { targetToken = nul
   const cost = (effect.costs ?? []).find((entry) => entry.timing === "activation") ?? { type: "actions", amount: 1, timing: "activation" };
   const check = canPayAbilityDaCost(actor, cost);
   if (!check.valid) return { valid: false, reason: check.reason };
-  const roll = await requestMarcoSkillRoll(actor, "evocacao", { type: "abilityDa", itemName: item.name, effectName: effect.name });
+  const rollDefinition = (effect.rolls ?? []).find((entry) => entry.type === "skill" && entry.skillKey);
+  if (!rollDefinition) return { valid: false, reason: "missingCastTest" };
+  const roll = await requestMarcoSkillRoll(actor, rollDefinition.skillKey, { type: "abilityDa", itemName: item.name, effectName: effect.name });
   if (!roll) return { valid: false, reason: "cancelled" };
   await payAbilityDaCost(actor, cost);
   if (!roll.success) return { valid: true, roll, hit: false, damage: 0 };

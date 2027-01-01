@@ -564,6 +564,15 @@ export async function executeCommonAbility({ actor, item, mode = "activation", b
     ? `<p><strong>${escape(localize("CMET.Ability.Tests.ActionCost"))}:</strong> ${escape(actionCost)} — ${escape(localize(`CMET.Ability.Tests.ActionCostModes.${executionItem.system.testActionCostMode === "reserved" ? "Reserved" : "Current"}`))}</p>`
     : "";
   const content = `<div class="cmet-skill-roll-dialog cmet-ability-execution-dialog"><header><h2>${escape(item.name)}</h2></header><p><strong>${escape(localize("CMET.Ability.Fields.ActivationType"))}:</strong> ${escape(localize(activation.label))}</p><p><strong>${escape(localize("CMET.Ability.Fields.AcquisitionCost"))}:</strong> ${escape(executionItem.system.cost ?? 0)}</p>${actionCostSummary}<p><strong>${escape(localize("CMET.Ability.Tests.Type"))}:</strong> ${escape(localize(`CMET.Ability.Tests.Types.${(executionItem.system.testType ?? "manual")[0].toUpperCase()}${(executionItem.system.testType ?? "manual").slice(1)}`))}${testLabel ? ` — ${escape(testLabel)}` : ""}</p>${targetChoice}${base !== null && Number.isFinite(Number(base)) ? `<p><span>${escape(localize("CMET.Rolling.BaseValue"))}:</span> <strong>${escape(base)}</strong></p><p><span>${escape(localize("CMET.Rolling.Modifier"))}:</span> <strong>${escape(automaticTest ? executionItem.system.testModifier ?? 0 : 0)}</strong></p><p><span>${escape(localize("CMET.Rolling.RollType"))}:</span> <strong>${escape(localize("CMET.Rolling.Normal"))}</strong></p>` : ""}${groupIsConfigured ? `<p><strong>${escape(localize("CMET.Ability.Tests.Consequence"))}:</strong> ${escape(executionItem.system.testSuccessGroup || "—")} / ${escape(executionItem.system.testFailureGroup || "—")}</p>` : ""}${selectGroup ? `<label>${escape(localize("CMET.Ability.Resolutions.ExecuteGroup"))}<select name="abilityGroup">${groupOptions}</select></label>` : ""}${!automaticTest && !executionChoices.length ? `<p class="hint">${escape(localize("CMET.Ability.Chat.ManualResolution"))}</p>` : ""}</div>`;
+
+  // Clicking Execute is already the player's confirmation to roll. Keep a target
+  // picker only when there are several plausible targets; do not ask a second
+  // time whether to perform the configured test.
+  if (automaticTest && (!needsTarget || (selectedTarget && targetCandidates.length === 1))) {
+    if (beforeExecute && !(await beforeExecute())) return null;
+    return executeConfiguredAbilityTest({ actor, item: executionItem, selectedTarget });
+  }
+
   const { DialogV2 } = foundry.applications.api;
   const selection = await DialogV2.wait({
     window: { title: `${item.name} — ${localize(activation.label)}` },

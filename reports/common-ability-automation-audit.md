@@ -8,13 +8,13 @@ Estado recalculado a partir de packs/habilidades-comuns.db e do manifesto. As li
 - Resoluções: 499.
 - Por tipo: conditionAdd 2; damage 2; damageReduction 1; manual 488; movement 3; resource 3.
 - Classificação por habilidade: totalmente estruturadas 0; mistas 9; totalmente manuais 242.
-- Testes automáticos configurados: 11; custos explícitos de ação ligados a esses testes: 9.
+- Testes automáticos configurados: 14; custos explícitos de ação ligados a esses testes: 12. A auditoria de momento, responsável e lacunas está em [ability-roll-audit.md](ability-roll-audit.md).
 
 ## Comparação com os mecanismos do sistema
 
 | Mecânica | Estado neste trabalho | Limite ou cobertura |
 |---|---|---|
-| Testes de perícia, resistência e oposição | Fluxo automático existente; nove testes com custo explícito agora cobram ponto atual ou reservado antes de aplicar grupos. | Escolhas entre perícias, testes condicionais e resistências repetidas seguem manuais. Ações com custo exigem combate e Combatant rastreável. |
+| Testes de perícia, resistência e oposição | Fluxo automático existente; 12 testes com custo explícito cobram ponto atual ou reservado antes de aplicar grupos. | Escolhas entre perícias, testes condicionais e resistências repetidas seguem manuais. Ações com custo exigem combate e Combatant rastreável. |
 | Dano, recurso e redução | Operações e serviços existentes, aplicando o resultado no Actor; redução persistente já usa o serviço de modificadores. | Materiais/recursos fora dos campos atuais e tipos de dano ou requisitos de elegibilidade não registrados permanecem manuais. |
 | Bônus, penalidades e vantagem | Modificador persistente por perícia já existe e o checkmark sincroniza modificadores incondicionais. | Bônus de defesa/ataque filtrados por evento, alvo ou condição não cabem em uma perícia persistente simples. |
 | Ataque e ações adicionais | Operação de ataque já inicia os serviços de arma/ataque natural. | Modos que alteram uma rolagem existente, ataques em cadeia e custos por reação/ataque precisam do contexto de combate e da quantidade de ações definida. |

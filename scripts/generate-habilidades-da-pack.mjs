@@ -52,8 +52,8 @@ export function readSourceItems() {
   if (items.some((item) => item.type !== "habilidadeDa")) {
     throw new Error("A fonte contém um registro que não é do tipo habilidadeDa.");
   }
-  if (items.some((item) => !item._id || !item.name)) {
-    throw new Error("Todo Item precisa de _id e name.");
+  if (items.some((item) => !/^[A-Za-z0-9]{16}$/.test(item._id ?? "") || !item.name)) {
+    throw new Error("Todo Item precisa de _id Foundry de 16 caracteres alfanuméricos e name.");
   }
   if (JSON.stringify(items.map(({ name }) => name)) !== JSON.stringify(expectedNames)) {
     throw new Error("A ordem ou os nomes dos Items não correspondem ao compêndio esperado.");
