@@ -1,0 +1,2395 @@
+{
+  "source": {
+    "title": "Contos de Mar e Terra — Livro V2 — Regras Universais",
+    "url": "https://docs.google.com/document/d/1eG58mo1uIkdnOZI5vvQUbDCyfccbO4tU2W1pljWuF54/edit",
+    "sections": [
+      "Tabela de Dano das armas iniciais",
+      "Qualidade dos itens"
+    ]
+  },
+  "section": "Tabela de Dano das armas iniciais",
+  "generatedItems": [
+    {
+      "id": "a4b87d5ee45c1e4a",
+      "name": "Espada Bastarda",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Espadas",
+      "damage": [
+        {
+          "formula": "2d8",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": [
+            "cortante",
+            "perfurante"
+          ]
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": true
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "18813893b3e2f06c",
+      "name": "Claymore",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Espadas",
+      "damage": [
+        {
+          "formula": "2d12",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": true
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": true,
+          "damageFormula": "1d10"
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "7f1ddb61bf493ef5",
+      "name": "Cimitarra",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Espadas",
+      "damage": [
+        {
+          "formula": "2d8",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": true
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "1f3a6ad7e37f9558",
+      "name": "Katana",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Espadas",
+      "damage": [
+        {
+          "formula": "2d10",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": [
+            "cortante",
+            "perfurante"
+          ]
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": true
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": true
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": true
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "3df32f75365cca00",
+      "name": "Florete",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Espadas",
+      "damage": [
+        {
+          "formula": "1d8",
+          "nature": "physical",
+          "type": "perfurante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": true,
+          "damageFormula": "1d8"
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": true,
+          "damageFormula": "1d10",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "c98b935cc45f07a6",
+      "name": "Lança",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Haste",
+      "damage": [
+        {
+          "formula": "1d10",
+          "nature": "physical",
+          "type": "perfurante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": true,
+          "damageFormula": "1d8"
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": true,
+          "spaces": 0,
+          "damageFormula": "1d10"
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "A fonte informa a fórmula de Arma de Haste, mas não informa espaços; o parâmetro permanece 0."
+      ]
+    },
+    {
+      "id": "6cea0967185f6d53",
+      "name": "Alabarda",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Haste",
+      "damage": [
+        {
+          "formula": "1d12",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": [
+            "cortante",
+            "perfurante"
+          ]
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": true,
+          "spaces": 0,
+          "damageFormula": "2d6"
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": true
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "A fonte informa a fórmula de Arma de Haste, mas não informa espaços; o parâmetro permanece 0."
+      ]
+    },
+    {
+      "id": "cf3e45f83116d45f",
+      "name": "Naginata",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Haste",
+      "damage": [
+        {
+          "formula": "1d10",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": true
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": true,
+          "spaces": 0,
+          "damageFormula": "2d6"
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "A fonte informa a fórmula de Arma de Haste, mas não informa espaços; o parâmetro permanece 0."
+      ]
+    },
+    {
+      "id": "f86017d6cf311549",
+      "name": "Tridente",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Haste",
+      "damage": [
+        {
+          "formula": "2d8",
+          "nature": "physical",
+          "type": "perfurante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": true,
+          "spaces": 0,
+          "damageFormula": "1d8"
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": true,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "A fonte informa a fórmula de Arma de Haste, mas não informa espaços; o parâmetro permanece 0."
+      ]
+    },
+    {
+      "id": "7b3d9c27cb2b1d39",
+      "name": "Bastão",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Haste",
+      "damage": [
+        {
+          "formula": "2d6",
+          "nature": "physical",
+          "type": "impacto",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": true
+        },
+        "armaDeHaste": {
+          "enabled": true,
+          "spaces": 0,
+          "damageFormula": "2d6"
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "A fonte informa a fórmula de Arma de Haste, mas não informa espaços; o parâmetro permanece 0."
+      ]
+    },
+    {
+      "id": "24e40f8298877aff",
+      "name": "Martelo de guerra",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Impacto",
+      "damage": [
+        {
+          "formula": "2d10",
+          "nature": "physical",
+          "type": "impacto",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": true
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": true
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": true,
+          "damageFormula": "1d12"
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "199cbc90e82a1e95",
+      "name": "Picareta",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Impacto",
+      "damage": [
+        {
+          "formula": "2d6",
+          "nature": "physical",
+          "type": "impacto",
+          "availableTypes": [
+            "impacto",
+            "perfurante"
+          ]
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": true
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": true
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "6f570acf3249c87a",
+      "name": "Maça",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Impacto",
+      "damage": [
+        {
+          "formula": "2d6",
+          "nature": "physical",
+          "type": "impacto",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": true
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": true
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "a2fc3ebc8d8f8ebf",
+      "name": "Nunchaku",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Armas De Impacto",
+      "damage": [
+        {
+          "formula": "2d10",
+          "nature": "physical",
+          "type": "impacto",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": true
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": true
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "8036a268f42fda42",
+      "name": "Machado de guerra",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Lâminas",
+      "damage": [
+        {
+          "formula": "2d12",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": true
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": true
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "090ae806c3ed0710",
+      "name": "Machadinha",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Lâminas",
+      "damage": [
+        {
+          "formula": "2d10",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": true,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": true
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "ddd4648c3de89cfa",
+      "name": "Adaga",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Lâminas",
+      "damage": [
+        {
+          "formula": "2d6",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": true,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": true,
+          "damageFormula": "+2",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "790868009c15f7c7",
+      "name": "Punhal",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Lâminas",
+      "damage": [
+        {
+          "formula": "1d6",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": true,
+          "damageFormula": "1d8",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": true,
+          "damageFormula": "+2",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "3228218b164f5dba",
+      "name": "Katar",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Lâminas",
+      "damage": [
+        {
+          "formula": "1d10",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": true
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": true,
+          "damageFormula": "+3",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "04514f91a487baef",
+      "name": "Foice",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Lâminas",
+      "damage": [
+        {
+          "formula": "2d10",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": true
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": true,
+          "damageFormula": "+3",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "d2e4cac395767cc5",
+      "name": "Açoite",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Chicotes",
+      "damage": [
+        {
+          "formula": "2d8",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": true,
+          "spaces": 2,
+          "damageFormula": "+2",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": true,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [
+        "Prender"
+      ],
+      "reviewNotes": [
+        "Prender",
+        "A fonte não informa quantidade de espaços para Puxar; o parâmetro permanece 0."
+      ]
+    },
+    {
+      "id": "c8625a9779819ead",
+      "name": "Kusarigama",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Chicotes",
+      "damage": [
+        {
+          "formula": "2d10",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": [
+            "cortante",
+            "impacto"
+          ]
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": true
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": true
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": true
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "2d969fe482a0d4c5",
+      "name": "Kusarifundo",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "Chicotes",
+      "damage": [
+        {
+          "formula": "1d10",
+          "nature": "physical",
+          "type": "cortante",
+          "availableTypes": [
+            "cortante",
+            "perfurante"
+          ]
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": true
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": true,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [
+        "Prender"
+      ],
+      "reviewNotes": [
+        "Prender",
+        "A fonte não informa quantidade de espaços para Puxar; o parâmetro permanece 0.",
+        "A fonte lista tipos alternativos de dano sem marcar Versátil; os tipos ficam em availableTypes, sem virar parcelas acumuladas."
+      ]
+    },
+    {
+      "id": "f8dce0e7e713d8d2",
+      "name": "Arco curto",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "A distancia",
+      "damage": [
+        {
+          "formula": "2d8",
+          "nature": "physical",
+          "type": "perfurante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": true,
+          "spaces": 6,
+          "damageFormula": "+1",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": true,
+          "damageFormula": "1d8",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": true,
+          "damageFormula": "1d12"
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "Categoria da fonte ‘A distancia’ não corresponde a uma perícia de arma definida; associação deixada vazia."
+      ]
+    },
+    {
+      "id": "152e76c4f6878f05",
+      "name": "Arco longo",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "A distancia",
+      "damage": [
+        {
+          "formula": "1d10",
+          "nature": "physical",
+          "type": "perfurante",
+          "availableTypes": [
+            "perfurante",
+            "impacto"
+          ]
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": true,
+          "spaces": 10,
+          "damageFormula": "+1",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": false
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": true,
+          "damageFormula": "1d6",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [
+        "Pancada"
+      ],
+      "reviewNotes": [
+        "Pancada",
+        "Categoria da fonte ‘A distancia’ não corresponde a uma perícia de arma definida; associação deixada vazia.",
+        "A fonte lista tipos alternativos de dano sem marcar Versátil; os tipos ficam em availableTypes, sem virar parcelas acumuladas."
+      ]
+    },
+    {
+      "id": "fb0518054300b4c4",
+      "name": "Besta de mão",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "A distancia",
+      "damage": [
+        {
+          "formula": "1d6",
+          "nature": "physical",
+          "type": "perfurante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": true
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": true,
+          "spaces": 3,
+          "damageFormula": "+1",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": true
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": false
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "Categoria da fonte ‘A distancia’ não corresponde a uma perícia de arma definida; associação deixada vazia."
+      ]
+    },
+    {
+      "id": "21af0415e8c9a1fa",
+      "name": "Besta pesada",
+      "type": "arma",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "A distancia",
+      "damage": [
+        {
+          "formula": "1d12",
+          "nature": "physical",
+          "type": "perfurante",
+          "availableTypes": []
+        }
+      ],
+      "characteristics": {
+        "umaMao": {
+          "enabled": false
+        },
+        "duasMaos": {
+          "enabled": false
+        },
+        "pontoFraco": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "impacto": {
+          "enabled": false
+        },
+        "armaDeHaste": {
+          "enabled": false,
+          "spaces": 0,
+          "damageFormula": ""
+        },
+        "alcance": {
+          "enabled": true,
+          "spaces": 14,
+          "damageFormula": "+1",
+          "damagePartIndex": 0
+        },
+        "versatil": {
+          "enabled": false
+        },
+        "arremessavel": {
+          "enabled": false,
+          "throwRange": 0
+        },
+        "puxar": {
+          "enabled": false,
+          "spaces": 0
+        },
+        "retaliar": {
+          "enabled": true
+        },
+        "apunhalhar": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "sequencial": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "golpeDeRetaguarda": {
+          "enabled": false
+        },
+        "recarregar": {
+          "enabled": true
+        },
+        "executar": {
+          "enabled": false,
+          "damageFormula": ""
+        },
+        "armaDeManobra": {
+          "enabled": false,
+          "damageFormula": "",
+          "damagePartIndex": 0
+        },
+        "cortarProjeteis": {
+          "enabled": false
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": [
+        "Categoria da fonte ‘A distancia’ não corresponde a uma perícia de arma definida; associação deixada vazia."
+      ]
+    }
+  ],
+  "reviewNotes": [
+    "A fonte lista a categoria ‘A distancia’, sem perícia correspondente; combatSkill ficou vazio nos quatro itens.",
+    "A tabela contém tipos múltiplos de dano em Arco longo sem marcar Versátil; foram preservados como availableTypes, sem criar dano acumulativo.",
+    "‘Armas de Haste’ e ‘Puxar’ aparecem sem espaços configurados em algumas armas; os parâmetros ausentes permanecem 0.",
+    "Prender e Pancada permanecem texto manual na descrição e em flags do Item."
+  ]
+}

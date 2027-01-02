@@ -12,7 +12,8 @@
     "generate:pack:habilidades-da": "node scripts/generate-habilidades-da-pack.mjs",
     "update:pack:habilidades-da": "node scripts/update-habilidades-da-pack.mjs --replace",
     "generate:pack:magias": "node scripts/generate-magias-pack.mjs",
-    "generate:pack:focos": "node scripts/generate-focos-pack.mjs"
+    "generate:pack:focos": "node scripts/generate-focos-pack.mjs",
+    "generate:packs:itens-iniciais": "node scripts/generate-initial-item-packs.mjs"
   },
   "keywords": [],
   "author": "",

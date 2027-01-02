@@ -62,6 +62,22 @@
       "path": "packs/focos",
       "type": "Item",
       "private": false
+    },
+    {
+      "name": "armas-iniciais",
+      "label": "Armas Iniciais",
+      "system": "contos-de-mar-e-terra",
+      "path": "packs/armas-iniciais",
+      "type": "Item",
+      "private": false
+    },
+    {
+      "name": "armaduras-iniciais",
+      "label": "Armaduras Iniciais",
+      "system": "contos-de-mar-e-terra",
+      "path": "packs/armaduras-iniciais",
+      "type": "Item",
+      "private": false
     }
   ],
   "documentTypes": {

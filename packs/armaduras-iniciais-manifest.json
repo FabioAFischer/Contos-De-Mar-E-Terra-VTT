@@ -1,0 +1,283 @@
+{
+  "source": {
+    "title": "Contos de Mar e Terra — Livro V2 — Regras Universais",
+    "url": "https://docs.google.com/document/d/1eG58mo1uIkdnOZI5vvQUbDCyfccbO4tU2W1pljWuF54/edit",
+    "sections": [
+      "Armaduras e Trajes",
+      "Qualidade dos itens"
+    ]
+  },
+  "section": "Armaduras e Trajes",
+  "generatedItems": [
+    {
+      "id": "997d754c73a24720",
+      "name": "Túnica",
+      "type": "armadura",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "armadura",
+      "damage": null,
+      "characteristics": {
+        "encouracado": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "absorcao": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "carapaca": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "selo": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "revestimento": {
+          "enabled": false,
+          "element": "",
+          "reduction": 0
+        },
+        "discreto": {
+          "enabled": true,
+          "bonus": 5
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "19b2f82488f2312e",
+      "name": "Jaqueta de Couro",
+      "type": "armadura",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "armadura",
+      "damage": null,
+      "characteristics": {
+        "encouracado": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "absorcao": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "carapaca": {
+          "enabled": true,
+          "reduction": 5
+        },
+        "selo": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "revestimento": {
+          "enabled": false,
+          "element": "",
+          "reduction": 0
+        },
+        "discreto": {
+          "enabled": false,
+          "bonus": 0
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "2efe8ecff14bfd7a",
+      "name": "Hobbie arcano",
+      "type": "armadura",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "armadura",
+      "damage": null,
+      "characteristics": {
+        "encouracado": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "absorcao": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "carapaca": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "selo": {
+          "enabled": true,
+          "reduction": 4
+        },
+        "revestimento": {
+          "enabled": false,
+          "element": "",
+          "reduction": 0
+        },
+        "discreto": {
+          "enabled": false,
+          "bonus": 0
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "b92243b9c37d8671",
+      "name": "Gibão",
+      "type": "armadura",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "armadura",
+      "damage": null,
+      "characteristics": {
+        "encouracado": {
+          "enabled": true,
+          "reduction": 5
+        },
+        "absorcao": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "carapaca": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "selo": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "revestimento": {
+          "enabled": false,
+          "element": "",
+          "reduction": 0
+        },
+        "discreto": {
+          "enabled": false,
+          "bonus": 0
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "2d4f173f782676c5",
+      "name": "Cota acolchoada",
+      "type": "armadura",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "armadura",
+      "damage": null,
+      "characteristics": {
+        "encouracado": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "absorcao": {
+          "enabled": true,
+          "reduction": 2
+        },
+        "carapaca": {
+          "enabled": true,
+          "reduction": 3
+        },
+        "selo": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "revestimento": {
+          "enabled": false,
+          "element": "",
+          "reduction": 0
+        },
+        "discreto": {
+          "enabled": false,
+          "bonus": 0
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "4953d1d459873235",
+      "name": "Placas",
+      "type": "armadura",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "armadura",
+      "damage": null,
+      "characteristics": {
+        "encouracado": {
+          "enabled": true,
+          "reduction": 3
+        },
+        "absorcao": {
+          "enabled": true,
+          "reduction": 2
+        },
+        "carapaca": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "selo": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "revestimento": {
+          "enabled": false,
+          "element": "",
+          "reduction": 0
+        },
+        "discreto": {
+          "enabled": false,
+          "bonus": 0
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    },
+    {
+      "id": "90fc1d76cd7d3851",
+      "name": "Lorinca de guerra",
+      "type": "armadura",
+      "quality": "inicial",
+      "equipped": false,
+      "sourceCategory": "armadura",
+      "damage": null,
+      "characteristics": {
+        "encouracado": {
+          "enabled": true,
+          "reduction": 2
+        },
+        "absorcao": {
+          "enabled": true,
+          "reduction": 2
+        },
+        "carapaca": {
+          "enabled": true,
+          "reduction": 2
+        },
+        "selo": {
+          "enabled": false,
+          "reduction": 0
+        },
+        "revestimento": {
+          "enabled": false,
+          "element": "",
+          "reduction": 0
+        },
+        "discreto": {
+          "enabled": false,
+          "bonus": 0
+        }
+      },
+      "manualCharacteristics": [],
+      "reviewNotes": []
+    }
+  ],
+  "reviewNotes": [
+    "O pedido informa seis armaduras, mas a tabela-fonte contém sete linhas; as sete foram importadas.",
+    "‘Hobbie arcano’ e ‘Lorinca de guerra’ foram preservados literalmente como aparecem na fonte."
+  ]
+}
