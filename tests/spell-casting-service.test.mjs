@@ -85,6 +85,21 @@ test("validação aplica Eficiência somente ao foco embutido equipado nas duas 
   assert.equal(validateSpellCast({ actor: caster, item: spell(), validateTargets: false }).code, "insufficientMana");
 });
 
+test("a conjuração exige seleção explícita quando há vários focos e aplica somente o selecionado", () => {
+  const caster = actor();
+  const first = { id: "first", type: "focoConjuracao", system: { equipped: true, characteristics: { eficiencia: { enabled: true, manaReduction: 1 } } } };
+  const second = { id: "second", type: "focoConjuracao", system: { equipped: true, characteristics: { eficiencia: { enabled: true, manaReduction: 2 } } } };
+  caster.items = { contents: [first, second] };
+  caster.system.hands = { mainHand: second.id, offHand: second.id };
+
+  assert.equal(validateSpellCast({ actor: caster, item: spell(), validateTargets: false }).code, "multipleEquippedFoci");
+  assert.equal(validateSpellCast({ actor: caster, item: spell(), selectedFocusId: first.id, validateTargets: false }).cost, 6);
+  const selected = validateSpellCast({ actor: caster, item: spell(), selectedFocusId: second.id, validateTargets: false });
+  assert.equal(selected.valid, true);
+  assert.equal(selected.cost, 4);
+  assert.equal(selected.focusId, second.id);
+});
+
 test("Persistência chega ao resolver como duração derivada sem gravar no Item de magia", () => {
   const caster = actor();
   const focus = {

@@ -17,6 +17,7 @@ import { CombatActionService } from "../../services/combat-action-service.mjs";
 import { actorHasEmpunhaduraDoMaisForte, resolveEffectiveWeaponWielding, validateCombinedWeaponAttack } from "../../services/weapon-wielding-service.mjs";
 import { NORIS_FRENZY_ID, NORIS_FRENZY_MAX } from "../../services/ability-da-noris-service.mjs";
 import { endConcentration, getActiveSpellConcentration, maintainConcentration, openSpellCastingDialog } from "../../services/spell-casting-service.mjs";
+import { setOwnedFocusEquipped } from "../../services/focus-equipment-service.mjs";
 import { getActiveBarriers } from "../../services/spell-barrier-service.mjs";
 import { getActiveSpellModifiers } from "../../services/spell-modifier-service.mjs";
 import { durationRemaining } from "../../services/spell-effect-duration-service.mjs";
@@ -35,10 +36,10 @@ function prepareFocusItemContext(actor, item, hands) {
   const system = item.system;
   const use = hands.mainHand === item.id && hands.offHand === item.id
     ? "duasMaos"
-    : system.equipped === true ? "equipped" : "unequipped";
-  const useOptions = ["unequipped", "equipped", "duasMaos"].map((key) => ({
+    : "semEmpunhadura";
+  const useOptions = ["semEmpunhadura", "duasMaos"].map((key) => ({
     key,
-    label: game.i18n.localize(`CMET.Inventory.FocusUse.${key === "duasMaos" ? "TwoHands" : key === "equipped" ? "Equipped" : "Unequipped"}`),
+    label: game.i18n.localize(`CMET.Inventory.FocusUse.${key === "duasMaos" ? "TwoHands" : "NoGrip"}`),
     selected: use === key
   }));
   const core = FOCUS_CORES.find(({ key }) => key === system.core);
@@ -397,8 +398,12 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const equippedInput = event.target.closest("[data-item-equipped]");
     if (equippedInput) {
       const item = this.actor.items.get(equippedInput.closest("[data-item-id]")?.dataset.itemId);
-      if (!item || ![ITEM_TYPES.ARMA, ITEM_TYPES.ARMADURA].includes(item.type)) return;
+      if (!item || ![ITEM_TYPES.ARMA, ITEM_TYPES.ARMADURA, ITEM_TYPES.FOCO_CONJURACAO].includes(item.type)) return;
       this.#saveScrollPosition();
+      if (item.type === ITEM_TYPES.FOCO_CONJURACAO) {
+        event.preventDefault();
+        return this.#setFocusEquipped(item, equippedInput.checked);
+      }
       return item.update({ "system.equipped": equippedInput.checked });
     }
     const focusUseInput = event.target.closest("[data-focus-use]");
@@ -407,7 +412,7 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (item?.type !== ITEM_TYPES.FOCO_CONJURACAO) return;
       event.preventDefault();
       this.#saveScrollPosition();
-      return this.#setFocusUse(item, focusUseInput.value);
+      return this.#setFocusGrip(item, focusUseInput.value);
     }
     const weaponUseInput = event.target.closest("[data-weapon-use]");
     if (weaponUseInput) {
@@ -576,8 +581,40 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
   }
 
-  async #setFocusUse(item, use) {
-    if (!["unequipped", "equipped", "duasMaos"].includes(use)) return this.render();
+  async #setFocusEquipped(item, equipped) {
+    const hands = this.actor.system.hands ?? { mainHand: "", offHand: "" };
+    const nextHands = equipped ? hands : {
+      ...hands,
+      mainHand: hands.mainHand === item.id ? "" : hands.mainHand,
+      offHand: hands.offHand === item.id ? "" : hands.offHand
+    };
+    const handChanged = hands.mainHand !== nextHands.mainHand || hands.offHand !== nextHands.offHand;
+    if (handChanged && game.combat?.started) {
+      const combatant = getSheetCombatant(this.actor);
+      if (!combatant || game.combat.combatant?.id !== combatant.id) {
+        ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.Notifications.NotActiveTurn"));
+        return this.render();
+      }
+      try { await CombatActionService.spendAction(combatant); } catch {
+        ui.notifications.warn(game.i18n.localize("CMET.CombatAttack.Notifications.ActionInsufficient"));
+        return this.render();
+      }
+    }
+    await setOwnedFocusEquipped(this.actor, item.id, equipped);
+    if (handChanged) {
+      return this.actor.update({
+        "system.hands.mainHand": nextHands.mainHand,
+        "system.hands.offHand": nextHands.offHand
+      });
+    }
+  }
+
+  async #setFocusGrip(item, use) {
+    if (!["semEmpunhadura", "duasMaos"].includes(use)) return this.render();
+    if (use === "duasMaos" && item.system?.equipped !== true) {
+      ui.notifications.warn(game.i18n.localize("CMET.Focus.Notifications.EquipBeforeGrip"));
+      return this.render();
+    }
     const hands = this.actor.system.hands ?? { mainHand: "", offHand: "" };
     const nextHands = {
       ...hands,
@@ -604,7 +641,6 @@ export class PersonagemSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         return this.render();
       }
     }
-    await item.update({ "system.equipped": use !== "unequipped" });
     return this.actor.update({
       "system.hands.mainHand": nextHands.mainHand,
       "system.hands.offHand": nextHands.offHand

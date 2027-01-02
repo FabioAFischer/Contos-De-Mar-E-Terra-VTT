@@ -397,8 +397,8 @@
         "TwoHands": "Two hands"
       },
       "FocusUse": {
-        "Unequipped": "Unequipped",
-        "Equipped": "Equipped, grip not recorded",
+        "Label": "Grip",
+        "NoGrip": "Not wielded",
         "TwoHands": "Wielded with both hands"
       }
     },
@@ -526,7 +526,7 @@
         "UnavailableSpell": "Unavailable reference ({id})"
       },
       "Sections": { "Characteristics": "Characteristics" },
-      "Notifications": { "HandsOccupied": "Both hands must be free to wield this focus with both hands." },
+      "Notifications": { "HandsOccupied": "Both hands must be free to wield this focus with both hands.", "EquipBeforeGrip": "Mark the focus as equipped before choosing its grip." },
       "Tabs": { "Configuration": "Configuration" }
     },
     "WeaponQualities": {
@@ -666,6 +666,8 @@
         "School": "School",
         "NoSchool": "No school",
         "ManaCost": "Mana Cost",
+        "CastingFocus": "Focus used for this casting",
+        "FocusChoiceManaNote": "The cost will be recalculated with the selected focus.",
         "ManaUnit": "Mana",
         "Casting": "Casting",
         "Verbal": "Verbal",
@@ -955,6 +957,8 @@
       "Notifications": {
         "invalidSpell": "Invalid spell item.",
         "invalidSchool": "The spell has no valid school for this caster.",
+        "multipleEquippedFoci": "Select which equipped focus to use for this casting.",
+        "invalidFocusSelection": "The selected focus is no longer equipped. Reopen casting and choose an available focus.",
         "invalidCondition": "The condition \"{condition}\" is not registered. Correct the spell effect before casting.",
         "insufficientMana": "Not enough Mana.",
         "insufficientActions": "Not enough actions.",

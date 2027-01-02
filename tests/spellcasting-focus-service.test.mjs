@@ -48,12 +48,15 @@ test("Eficiência reduz Mana somente com um foco equipado e registrado nas duas 
   assert.equal(calculateFocusAdjustedManaCost(6, caster), 6);
 });
 
-test("o serviço não escolhe nem acumula focos equipados ambíguos", () => {
+test("o serviço exige escolha explícita e não acumula focos equipados ambíguos", () => {
   const first = focus({ id: "first", characteristics: { eficiencia: { enabled: true, manaReduction: 2 } } });
   const second = focus({ id: "second", characteristics: { eficiencia: { enabled: true, manaReduction: 5 } } });
-  const caster = actor({ foci: [first, second], mainHand: first.id, offHand: first.id });
+  const caster = actor({ foci: [first, second], mainHand: second.id, offHand: second.id });
   assert.equal(resolveCastingFocus(caster).reason, "multipleEquippedFoci");
   assert.equal(calculateFocusAdjustedManaCost(10, caster), 10);
+  assert.equal(resolveCastingFocus(caster, second.id).focus, second);
+  assert.equal(calculateFocusAdjustedManaCost(10, caster, second.id), 5);
+  assert.equal(resolveCastingFocus(caster, "not-equipped").reason, "invalidFocusSelection");
 });
 
 test("Persistência aumenta apenas durações configuradas em turnos e não altera a magia", () => {
