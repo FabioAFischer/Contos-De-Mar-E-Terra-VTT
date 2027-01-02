@@ -19,7 +19,7 @@ import { SpellSummonService } from "./spell-summon-service.mjs";
 import { SpellAbjurationService } from "./spell-abjuration-service.mjs";
 import { createSpellDuration, currentWorldTime } from "./spell-effect-duration-service.mjs";
 import { arePotentialAdversaries, measureTokenDistance } from "./weapon-combat-state-service.mjs";
-import { applyFocusPersistence, calculateFocusAdjustedManaCost, getExplicitTrajectoryDistance, resolveFocusTrajectoryDamagePart } from "./spellcasting-focus-service.mjs";
+import { applyFocusPersistence, calculateFocusAdjustedManaCost, getEquippedCastingFoci, getExplicitTrajectoryDistance, resolveCastingFocus, resolveFocusTrajectoryDamagePart } from "./spellcasting-focus-service.mjs";
 
 const FLAG_SCOPE = () => globalThis.game?.system?.id ?? SYSTEM_ID;
 const ACTIVE_SPELLS_FLAG = "spellEffects";
@@ -223,15 +223,19 @@ function resolveNpcAttribute(actor, key) {
   return null;
 }
 
-export function validateSpellCast({ actor, item, selectedUpgrades = [], targetTokens = [], combat = globalThis.game?.combat, validateTargets = true } = {}) {
+export function validateSpellCast({ actor, item, selectedUpgrades = [], selectedFocusId = null, allowAmbiguousFocus = false, validateMana = true, targetTokens = [], combat = globalThis.game?.combat, validateTargets = true } = {}) {
   if (!actor || !item || item.type !== ITEM_TYPES.MAGIA) return { valid: false, code: "invalidSpell" };
-  const mechanics = applyFocusPersistence(normalizeSpellMechanics(item), actor);
+  const focusResolution = resolveCastingFocus(actor, selectedFocusId);
+  if (focusResolution.reason === "multipleEquippedFoci" && !allowAmbiguousFocus) return { valid: false, code: "multipleEquippedFoci", candidates: focusResolution.candidates };
+  if (focusResolution.reason === "invalidFocusSelection") return { valid: false, code: "invalidFocusSelection" };
+  const focusId = focusResolution.focus?.id ?? null;
+  const mechanics = applyFocusPersistence(normalizeSpellMechanics(item), actor, focusId);
   const conditionValidation = validateSpellConditionKeys(mechanics, selectedUpgrades);
   if (!conditionValidation.valid) return { valid: false, code: "invalidCondition", invalidConditions: conditionValidation.invalid, mechanics };
   const casting = resolveSpellCastingSkill(actor, item);
   if (!casting) return { valid: false, code: "invalidSchool" };
-  const cost = calculateFocusAdjustedManaCost(calculateSpellManaCost(item, selectedUpgrades), actor);
-  if (!Number.isFinite(actorMana(actor)) || actorMana(actor) < cost) return { valid: false, code: "insufficientMana", cost };
+  const cost = calculateFocusAdjustedManaCost(calculateSpellManaCost(item, selectedUpgrades), actor, focusId);
+  if (validateMana && (!Number.isFinite(actorMana(actor)) || actorMana(actor) < cost)) return { valid: false, code: "insufficientMana", cost };
   if (hasActiveConcentration(actor) && mechanics.concentration.required) return { valid: false, code: "alreadyConcentrating", cost, casting };
   const targetValidation = validateTargets ? validateSpellTargets({ actor, mechanics, targetTokens }) : { valid: true, targets: targetTokens };
   if (!targetValidation.valid) return { valid: false, code: targetValidation.code };
@@ -242,7 +246,7 @@ export function validateSpellCast({ actor, item, selectedUpgrades = [], targetTo
     if (state.current < mechanics.actionCost) return { valid: false, code: "insufficientActions", cost, casting, combatant };
     if (combat.combatant && combat.combatant.id !== combatant.id) return { valid: false, code: "notActiveTurn", cost, casting, combatant };
   }
-  return { valid: true, cost, casting, combatant, mechanics, targets: targetValidation.targets };
+  return { valid: true, cost, casting, combatant, mechanics, targets: targetValidation.targets, focusId };
 }
 
 function currentTurnKey(combatant) {
@@ -265,10 +269,10 @@ async function paySpellResources({ actor, combatant, cost, actionCost }) {
   return { manaBefore, manaAfter: manaBefore - cost, actionCost };
 }
 
-export async function beginSpellAttempt({ actor, item, selectedUpgrades = [], targetTokens = [], combat = globalThis.game?.combat } = {}) {
+export async function beginSpellAttempt({ actor, item, selectedUpgrades = [], selectedFocusId = null, targetTokens = [], combat = globalThis.game?.combat } = {}) {
   const key = `${actor?.uuid ?? actor?.id}:${item?.uuid ?? item?.id}`;
   if (activeAttempts.has(key)) throw new SpellCastingError("duplicateAttempt", game.i18n.localize("CMET.Spell.Notifications.duplicateAttempt"));
-  const validation = validateSpellCast({ actor, item, selectedUpgrades, targetTokens, combat });
+  const validation = validateSpellCast({ actor, item, selectedUpgrades, selectedFocusId, targetTokens, combat });
   if (!validation.valid) {
     const notification = validation.code === "invalidCondition"
       ? game.i18n.format("CMET.Spell.Notifications.invalidCondition", { condition: validation.invalidConditions?.[0]?.conditionKey || "" })
@@ -1008,7 +1012,7 @@ async function sendSpellOutcome({ actor, item, effects, onlyFailures = false }) 
 }
 
 export async function resolveSpellCast({ actor, item, selectedUpgrades = [], selectedModifiers = {}, selectedArmorReductions = {}, targetTokens = [], areaPlacement = null, summonPlacement = null, trajectoryDistances = null, castingResult, validation } = {}) {
-  const mechanics = validation?.mechanics ?? applyFocusPersistence(normalizeSpellMechanics(item), actor);
+  const mechanics = validation?.mechanics ?? applyFocusPersistence(normalizeSpellMechanics(item), actor, validation?.focusId ?? null);
   if (!castingResult?.success) {
     return { success: false, effects: [], targets: [], concentration: null };
   }
@@ -1035,7 +1039,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
           const result = await SpellBarrierService.createAreaBarrier({ actor, sourceActor: actor, sourceItem: item, spellInstanceId: instanceId, effect: areaBarrierEffect, mechanics, center: areaCenter });
           if (!result.barrier) throw new SpellCastingError("barrierApplyFailed", game.i18n.localize("CMET.Spell.Notifications.barrierApplyFailed"));
           areaRegion = result.region;
-          areaEffects.push({ type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created, area: true, position: areaCenter, radius: mechanics.targeting.areaSize, durationUnit: mechanics.durationUnit, durationValue: mechanics.durationValue, manaCost: calculateFocusAdjustedManaCost(calculateSpellManaCost(item, selectedUpgrades), actor) });
+          areaEffects.push({ type: "barrier", barrierId: result.barrier.id, maximum: result.barrier.maximum, current: result.barrier.current, created: result.created, area: true, position: areaCenter, radius: mechanics.targeting.areaSize, durationUnit: mechanics.durationUnit, durationValue: mechanics.durationValue, manaCost: calculateFocusAdjustedManaCost(calculateSpellManaCost(item, selectedUpgrades), actor, validation?.focusId ?? null) });
         } catch (cause) {
           console.error("CMET | Falha ao aplicar barreira de área.", cause);
           throw cause;
@@ -1078,7 +1082,7 @@ export async function resolveSpellCast({ actor, item, selectedUpgrades = [], sel
     for (const outcome of outcomes) {
       if (outcome.defense.effect === "manual" || outcome.defense.prevented) continue;
       const distanceSpaces = getExplicitTrajectoryDistance(outcome, trajectoryDistances);
-      const trajectory = resolveFocusTrajectoryDamagePart({ actor, mechanics, distanceSpaces, damageParts });
+      const trajectory = resolveFocusTrajectoryDamagePart({ actor, mechanics, distanceSpaces, damageParts, focusId: validation?.focusId ?? null });
       if (!trajectory.part) continue;
       const rolledTrajectory = await DamageRollService.rollConfiguredDamage([trajectory.part]);
       if (rolledTrajectory) trajectoryRolls.set(outcome, rolledTrajectory);
@@ -1246,7 +1250,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
       beforeRoll: async () => {
         if (cancelled) return false;
         try {
-          await beginSpellAttempt({ actor, item, selectedUpgrades, targetTokens });
+          await beginSpellAttempt({ actor, item, selectedUpgrades, selectedFocusId: validation.focusId, targetTokens });
           const reaction = await SpellReactionService.openCounterspellWindow({ caster: actor, item, cost: validation.cost, casterToken: actor?.token?.object ?? actor?.token, spellInstanceId: `spell-attempt:${actor?.uuid ?? actor?.id}:${item?.uuid ?? item?.id}:${Date.now()}` });
           if (reaction.cancelled) {
             cancelled = true;
@@ -1266,7 +1270,7 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
     }));
   }
   try {
-    await beginSpellAttempt({ actor, item, selectedUpgrades, targetTokens });
+    await beginSpellAttempt({ actor, item, selectedUpgrades, selectedFocusId: validation.focusId, targetTokens });
     const reaction = await SpellReactionService.openCounterspellWindow({ caster: actor, item, cost: validation.cost, casterToken: actor?.token?.object ?? actor?.token, spellInstanceId: `spell-attempt:${actor?.uuid ?? actor?.id}:${item?.uuid ?? item?.id}:${Date.now()}` });
     if (reaction.cancelled) {
       finishSpellAttempt({ actor, item });
@@ -1285,7 +1289,10 @@ async function runCastingRoll({ actor, item, validation, selectedUpgrades, selec
 
 export async function openSpellCastingDialog({ actor, item, trajectoryDistances = null } = {}) {
   const targets = [...(game.user?.targets ?? [])];
-  const initial = validateSpellCast({ actor, item, targetTokens: targets, validateTargets: false });
+  const equippedFoci = getEquippedCastingFoci(actor);
+  const initialFocusId = equippedFoci.length === 1 ? equippedFoci[0].id : null;
+  const hasAmbiguousFoci = equippedFoci.length > 1;
+  const initial = validateSpellCast({ actor, item, selectedFocusId: initialFocusId, allowAmbiguousFocus: true, validateMana: !hasAmbiguousFoci, targetTokens: targets, validateTargets: false });
   if (!initial.valid) {
       ui.notifications.warn(game.i18n.localize(spellNotificationKey(initial.code)));
     return null;
@@ -1314,22 +1321,25 @@ export async function openSpellCastingDialog({ actor, item, trajectoryDistances 
     ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.TargetAreaInfo.Area")}</legend><p>${game.i18n.localize("CMET.Spell.TargetAreaInfo.Automatic")}</p><p>${game.i18n.format("CMET.Spell.TargetAreaInfo.Details", { size: mechanics.targeting.areaSize, origin: game.i18n.localize(`CMET.Spell.AreaOrigins.${mechanics.targeting.areaOrigin === "point" ? "Point" : "Caster"}`) })}</p></fieldset>`
     : null;
   const summonText = hasSummon ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Summons.PlacementTitle")}</legend><p>${game.i18n.localize("CMET.Spell.Summons.PlacementHint")}</p></fieldset>` : null;
+  const focusChoices = hasAmbiguousFoci
+    ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.CastingFocus")}</legend>${equippedFoci.map((focus) => `<label><input type="radio" name="spell-casting-focus" data-spell-focus="${foundry.utils.escapeHTML(focus.id)}" />${foundry.utils.escapeHTML(focus.name)}</label>`).join("")}<small>${game.i18n.localize("CMET.Spell.Fields.FocusChoiceManaNote")}</small></fieldset>`
+    : "";
   const targetInputType = mechanics.targeting.type === "single" ? "radio" : "checkbox";
   const targetInputName = mechanics.targeting.type === "single" ? "spell-single-target" : "";
   const targetChoices = areaText ?? summonText ?? (candidateTokens.length ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Targets.Selected")}</legend>${candidateTokens.map((target) => `<label><input type="${targetInputType}" ${targetInputName ? `name="${targetInputName}"` : ""} data-spell-target="${target.document?.id ?? target.id}" ${targets.includes(target) ? "checked" : ""} />${foundry.utils.escapeHTML(getTargetLabel(target))}</label>`).join("")}</fieldset>` : `<p>${targetText}</p>`);
-  const content = `<div class="cmet-spell-cast-dialog"><p><strong>${foundry.utils.escapeHTML(item.name)}</strong></p><p>${game.i18n.localize("CMET.Spell.Fields.ManaCost")}: <strong data-spell-total-cost>${initial.cost}</strong></p>${targetChoices}${upgrades ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Upgrades")}</legend>${upgrades}</fieldset>` : ""}${modifierChoices || armorReductionChoices ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Effects")}</legend>${modifierChoices}${armorReductionChoices}</fieldset>` : ""}<p>${game.i18n.localize("CMET.Spell.Chat.AttemptWarning")}</p></div>`;
+  const content = `<div class="cmet-spell-cast-dialog"><p><strong>${foundry.utils.escapeHTML(item.name)}</strong></p><p>${game.i18n.localize("CMET.Spell.Fields.ManaCost")}: <strong data-spell-total-cost>${initial.cost}</strong></p>${focusChoices}${targetChoices}${upgrades ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Upgrades")}</legend>${upgrades}</fieldset>` : ""}${modifierChoices || armorReductionChoices ? `<fieldset><legend>${game.i18n.localize("CMET.Spell.Fields.Effects")}</legend>${modifierChoices}${armorReductionChoices}</fieldset>` : ""}<p>${game.i18n.localize("CMET.Spell.Chat.AttemptWarning")}</p></div>`;
   const { DialogV2 } = foundry.applications.api;
   const selection = await DialogV2.wait({
     window: { title: game.i18n.localize("CMET.Spell.Actions.Cast") },
     content,
     buttons: [
       { action: "cancel", label: game.i18n.localize("CMET.Hotbar.Actions.Cancel"), type: "button", callback: () => null },
-      { action: "confirm", label: game.i18n.localize("CMET.Spell.Actions.Confirm"), type: "button", default: true, callback: (_event, button) => ({ selectedUpgrades: [...button.form.querySelectorAll("[data-spell-upgrade]")].map((input) => ({ id: input.dataset.spellUpgrade, applications: Number(input.value) || 0 })).filter(({ applications }) => applications > 0), selectedModifiers: Object.fromEntries([...button.form.querySelectorAll("[data-spell-modifier]")].map((input) => [input.dataset.spellModifier, { propertyKey: input.value, ...(button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`) ? { modifierTarget: button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`).value } : {}) }])), selectedArmorReductions: Object.fromEntries([...button.form.querySelectorAll("[data-spell-armor]")].map((input) => [input.dataset.spellArmor, { firstProperty: input.value, secondProperty: button.form.querySelector(`[data-spell-armor-second=\"${input.dataset.spellArmor}\"]`)?.value ?? "" }])), targetTokens: [...button.form.querySelectorAll("[data-spell-target]:checked")].map((input) => candidateTokens.find((target) => (target.document?.id ?? target.id) === input.dataset.spellTarget)).filter(Boolean) }) }
+      { action: "confirm", label: game.i18n.localize("CMET.Spell.Actions.Confirm"), type: "button", default: true, callback: (_event, button) => ({ selectedFocusId: button.form.querySelector("[data-spell-focus]:checked")?.dataset.spellFocus ?? initialFocusId, selectedUpgrades: [...button.form.querySelectorAll("[data-spell-upgrade]")].map((input) => ({ id: input.dataset.spellUpgrade, applications: Number(input.value) || 0 })).filter(({ applications }) => applications > 0), selectedModifiers: Object.fromEntries([...button.form.querySelectorAll("[data-spell-modifier]")].map((input) => [input.dataset.spellModifier, { propertyKey: input.value, ...(button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`) ? { modifierTarget: button.form.querySelector(`[data-spell-modifier-target=\"${input.dataset.spellModifier}\"]`).value } : {}) }])), selectedArmorReductions: Object.fromEntries([...button.form.querySelectorAll("[data-spell-armor]")].map((input) => [input.dataset.spellArmor, { firstProperty: input.value, secondProperty: button.form.querySelector(`[data-spell-armor-second=\"${input.dataset.spellArmor}\"]`)?.value ?? "" }])), targetTokens: [...button.form.querySelectorAll("[data-spell-target]:checked")].map((input) => candidateTokens.find((target) => (target.document?.id ?? target.id) === input.dataset.spellTarget)).filter(Boolean) }) }
     ]
   });
   if (!selection) return null;
   const selectedTargets = isArea ? [] : (selection.targetTokens ?? targets);
-  const targetValidation = validateSpellCast({ actor, item, selectedUpgrades: selection.selectedUpgrades, targetTokens: selectedTargets });
+  const targetValidation = validateSpellCast({ actor, item, selectedUpgrades: selection.selectedUpgrades, selectedFocusId: selection.selectedFocusId, targetTokens: selectedTargets });
   if (!targetValidation.valid) {
     ui.notifications.warn(game.i18n.localize(spellNotificationKey(targetValidation.code)));
     return null;

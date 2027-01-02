@@ -2,11 +2,11 @@
 
 Fonte consultada: [Contos de Mar e Terra — Livro V2 — Regras Universais](https://docs.google.com/document/d/1eG58mo1uIkdnOZI5vvQUbDCyfccbO4tU2W1pljWuF54/edit), seção “Focos de conjuração”.
 
-Os efeitos automáticos abaixo consultam apenas Focos de Conjuração embutidos no Actor. O serviço não atualiza Items compartilhados de compêndios nem grava mudanças no Item de magia. Quando há mais de um foco equipado, os efeitos dependentes de um foco ativo ficam sem resolução automática porque a fonte não define escolha ou empilhamento.
+Os efeitos automáticos abaixo consultam apenas Focos de Conjuração embutidos no Actor. O serviço não atualiza Items compartilhados de compêndios nem grava mudanças no Item de magia. Quando há mais de um foco equipado, a janela de conjuração exige escolher um deles; só o escolhido participa dos efeitos e nenhum empilhamento é aplicado.
 
 | Característica ou núcleo | Estado | Conexões | Regra ou dado ainda necessário | Testes adicionados/atualizados |
 | --- | --- | --- | --- | --- |
-| Eficiência | Automatizada | `focus-config.mjs`, `foco-conjuracao-data.mjs`, `personagem-sheet.mjs`, `spellcasting-focus-service.mjs`, `spell-casting-service.mjs` | Aplicada ao custo total validado quando existe exatamente um foco equipado, marcado nas duas mãos, com Eficiência ativa e valor configurado. Dois ou mais focos equipados deixam a redução manual, pois empilhamento/escolha não foi definido. | `spellcasting-focus-service.test.mjs`, `spell-casting-service.test.mjs` |
+| Eficiência | Automatizada | `focus-config.mjs`, `foco-conjuracao-data.mjs`, `personagem-sheet.mjs`, `spellcasting-focus-service.mjs`, `spell-casting-service.mjs` | Aplicada ao custo total validado somente se o foco escolhido estiver equipado, marcado nas duas mãos, com Eficiência ativa e valor configurado. Com vários focos equipados, a ficha pede escolha explícita; apenas o escolhido é avaliado. Empilhamento não está definido e não é aplicado. | `spellcasting-focus-service.test.mjs`, `spell-casting-service.test.mjs`, `focus-sheet-contract.test.mjs` |
 | Âncora | Manual | `focus-config.mjs`, `foco-conjuracao-data.mjs`, `foco-conjuracao-sheet.mjs` | O documento diz que a magia pode ser canalizada pelo foco, mas não define alteração verificável no teste, alcance ou resolução. O fluxo atual não registra se a conjuração foi canalizada pelo foco. | `focus-data-model.test.mjs`, `focus-sheet-contract.test.mjs` |
 | Projeção | Manual | `focus-config.mjs`, `foco-conjuracao-data.mjs`, `foco-conjuracao-sheet.mjs` | O parâmetro de espaços é armazenado e exibido. O fluxo não posiciona nem move um token de foco, nem escolhe esse token como origem da magia; alcance normal do conjurador não comprova alcance de reposicionamento do foco. | `focus-data-model.test.mjs`, `focus-sheet-contract.test.mjs` |
 | Deflexão | Manual | `focus-config.mjs`, `foco-conjuracao-data.mjs`, `foco-conjuracao-sheet.mjs`, `spell-reaction-service.mjs` | O texto não define janela de reação, custo de ação, disputa, resultado de sucesso ou efeito de aparar. A defesa de Bloqueio já existente para magias configuradas não representa automaticamente esta característica. | `focus-data-model.test.mjs`, `focus-sheet-contract.test.mjs` |
@@ -19,8 +19,9 @@ Os efeitos automáticos abaixo consultam apenas Focos de Conjuração embutidos 
 
 ## Testes
 
-- Adicionados `focus-data-model.test.mjs`, `focus-pack.test.mjs`, `focus-sheet-contract.test.mjs` e `spellcasting-focus-service.test.mjs`.
+- Adicionados `focus-data-model.test.mjs`, `focus-pack.test.mjs`, `focus-sheet-contract.test.mjs`, `focus-equipment-service.test.mjs` e `spellcasting-focus-service.test.mjs`.
 - Atualizados `spell-casting-service.test.mjs` e `spell-damage-execution.test.mjs` para validar Eficiência, Persistência, Trajetória com distância explícita e ausência de estimativa automática.
+- Nesta integração, `node --test tests/focus-sheet-contract.test.mjs tests/focus-equipment-service.test.mjs tests/spellcasting-focus-service.test.mjs tests/spell-casting-service.test.mjs tests/weapon-wielding-service.test.mjs` passou em 38/38 testes.
 - A suíte completa também cobre as fichas e serviços existentes de armas, armaduras, magias e equipamentos.
 - Verificação final: os testes focados passaram (53/53). `npm test` passou em 426/434; os mesmos oito testes já falhavam antes desta implementação: `o LevelDB do compêndio contém Hrodnar, Marco, Draumma e Noris`, `hook do Foundry retorna síncrono e persiste a macro CMET no slot`, `NPC layout reserves six tab columns without changing the character selector`, `shared DA execution resolves NPC tests and manual resource maxima`, `Arma de Manobra preserva a tipagem mágica e a seleção Versátil`, `Duas mãos considera apenas adjacência lateral`, `detecta saída e entrada do alcance, mas não movimento interno` e `Golpe de Retaguarda reutiliza a rolagem base e compõe bônus por alvo`.
 

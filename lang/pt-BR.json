@@ -397,8 +397,8 @@
         "TwoHands": "Duas mãos"
       },
       "FocusUse": {
-        "Unequipped": "Desequipado",
-        "Equipped": "Equipado, sem empunhadura registrada",
+        "Label": "Empunhadura",
+        "NoGrip": "Sem empunhadura",
         "TwoHands": "Empunhado com as duas mãos"
       }
     },
@@ -526,7 +526,7 @@
         "UnavailableSpell": "Referência indisponível ({id})"
       },
       "Sections": { "Characteristics": "Características" },
-      "Notifications": { "HandsOccupied": "As duas mãos precisam estar livres para empunhar este foco com ambas." },
+      "Notifications": { "HandsOccupied": "As duas mãos precisam estar livres para empunhar este foco com ambas.", "EquipBeforeGrip": "Marque o foco como equipado antes de escolher sua empunhadura." },
       "Tabs": { "Configuration": "Configuração" }
     },
     "WeaponQualities": {
@@ -660,6 +660,8 @@
         "School": "Escola",
         "NoSchool": "Nenhuma escola",
         "ManaCost": "Custo de Mana",
+        "CastingFocus": "Foco usado nesta conjuração",
+        "FocusChoiceManaNote": "O custo será recalculado com o foco selecionado.",
         "ManaUnit": "Mana",
         "Casting": "Conjuração",
         "Verbal": "Verbal",
@@ -958,6 +960,8 @@
       "Notifications": {
         "invalidSpell": "Item de magia inválido.",
         "invalidSchool": "A magia não possui uma escola válida para o conjurador.",
+        "multipleEquippedFoci": "Selecione qual foco equipado será usado nesta conjuração.",
+        "invalidFocusSelection": "O foco selecionado não está mais equipado. Abra a conjuração novamente e escolha um foco disponível.",
         "invalidCondition": "A condição \"{condition}\" não está registrada. Corrija o efeito da magia antes de conjurar.",
         "insufficientMana": "Mana insuficiente.",
         "insufficientActions": "Ações insuficientes.",

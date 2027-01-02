@@ -10,8 +10,12 @@ export function getEquippedCastingFoci(actor) {
   return actorItems(actor).filter((item) => item?.type === ITEM_TYPES.FOCO_CONJURACAO && item.system?.equipped === true);
 }
 
-export function resolveCastingFocus(actor) {
+export function resolveCastingFocus(actor, focusId = null) {
   const equipped = getEquippedCastingFoci(actor);
+  if (focusId) {
+    const focus = equipped.find((item) => item.id === focusId);
+    return focus ? { focus, reason: null } : { focus: null, reason: "invalidFocusSelection", candidates: equipped };
+  }
   if (equipped.length === 0) return { focus: null, reason: "noEquippedFocus" };
   if (equipped.length > 1) return { focus: null, reason: "multipleEquippedFoci", candidates: equipped };
   return { focus: equipped[0], reason: null };
@@ -23,22 +27,22 @@ export function isFocusHeldWithTwoHands(actor, focus) {
   return hands.mainHand === focus.id && hands.offHand === focus.id;
 }
 
-export function calculateFocusManaReduction(actor) {
-  const { focus } = resolveCastingFocus(actor);
+export function calculateFocusManaReduction(actor, focusId = null) {
+  const { focus } = resolveCastingFocus(actor, focusId);
   const efficiency = focus?.system?.characteristics?.eficiencia;
   if (!focus || efficiency?.enabled !== true || !isFocusHeldWithTwoHands(actor, focus)) return 0;
   const reduction = Number(efficiency.manaReduction);
   return Number.isInteger(reduction) && reduction > 0 ? reduction : 0;
 }
 
-export function calculateFocusAdjustedManaCost(cost, actor) {
+export function calculateFocusAdjustedManaCost(cost, actor, focusId = null) {
   const baseCost = Number(cost);
   if (!Number.isFinite(baseCost)) return cost;
-  return Math.max(0, Math.trunc(baseCost) - calculateFocusManaReduction(actor));
+  return Math.max(0, Math.trunc(baseCost) - calculateFocusManaReduction(actor, focusId));
 }
 
-export function applyFocusPersistence(mechanics, actor) {
-  const { focus } = resolveCastingFocus(actor);
+export function applyFocusPersistence(mechanics, actor, focusId = null) {
+  const { focus } = resolveCastingFocus(actor, focusId);
   const persistence = focus?.system?.characteristics?.persistencia;
   const baseTurns = Number(mechanics?.durationTurns);
   const increase = Number(persistence?.durationTurns);
@@ -53,8 +57,8 @@ export function applyFocusPersistence(mechanics, actor) {
  * supplied by the caller. The current casting dialog does not measure that
  * path, so no caster-to-target estimate is made here.
  */
-export function resolveFocusTrajectoryDamagePart({ actor, mechanics, distanceSpaces, damageParts = [] } = {}) {
-  const { focus, reason } = resolveCastingFocus(actor);
+export function resolveFocusTrajectoryDamagePart({ actor, mechanics, distanceSpaces, damageParts = [], focusId = null } = {}) {
+  const { focus, reason } = resolveCastingFocus(actor, focusId);
   if (!focus) return { part: null, reason };
   const trajectory = focus.system?.characteristics?.trajetoria;
   if (trajectory?.enabled !== true) return { part: null, reason: "trajectoryDisabled" };
